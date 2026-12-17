@@ -8,7 +8,7 @@ export const SCALES = [
 // ready가 false인 현상은 이름만 보이고 열리지 않는다. lo·hi는 그 현상의 크기다.
 // parent: 크기는 한 칸 아래지만 그것을 만드는 현상의 규모에 둔다 (토네이도: 200 m~2 km, 중규모 뇌우에서 생긴다).
 export const SIMS = [
-  { id: 'rossby-wave', scale: 'planetary', title: '로스비파', lo: 1e7, hi: 4e7, about: '중위도 서풍을 구불거리게 하는 지구 규모의 물결', ready: false },
+  { id: 'rossby-wave', scale: 'planetary', title: '로스비파', lo: 1e7, hi: 4e7, about: '중위도 서풍을 구불거리게 하는 지구 규모의 물결', ready: true },
   { id: 'cyclone', scale: 'synoptic', title: '온대저기압', lo: 2e6, hi: 1e7, about: '남북 기온차에서 힘을 얻어 자라는 저기압', ready: false },
   { id: 'squall-line', scale: 'meso', title: '스콜선과 시어', lo: 2e4, hi: 2e5, about: '줄지어 선 뇌우와 하층 시어', ready: false },
   { id: 'mountain-wave', scale: 'meso', title: '산악파와 강풍', lo: 2e4, hi: 2e5, about: '산을 넘는 공기의 파동과 풍하측 강풍', ready: false },
