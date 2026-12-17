@@ -31,7 +31,7 @@
 
 ```bash
 agy --mode plan -p "<파일>의 물리 설명에서 틀린 점을 찾아라. 줄 번호와 근거(식 또는 DOI)를 적을 것. 다른 파일은 열지 말 것"
-codex exec -s read-only "<파일>의 <함수>만 검토. 틀렸다고 보이는 줄과 이를 드러내는 입력값을 적을 것. 다른 파일은 열지 말 것"
+codex exec -s read-only "<파일>의 <함수>만 검토. 틀렸다고 보이는 줄과 이를 드러내는 입력값을 적을 것. 다른 파일은 열지 말 것" < /dev/null   # 입력을 닫지 않으면 멈춘다
 ```
 
 - agy의 `--dangerously-skip-permissions`, codex의 `--dangerously-bypass-approvals-and-sandbox`를 쓰지 않는다.

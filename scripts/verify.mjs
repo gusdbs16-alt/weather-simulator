@@ -1,0 +1,60 @@
+// 문헌 벤치마크와 해석해 시험을 돌려 web/data/*.json(화면용)과 docs/verification/*.md(보고서)를 만든다.
+// 합격 범위는 docs/specs에 미리 적은 값이다. 여기서 바꾸지 않는다.
+// 사용: node scripts/verify.mjs [gust-front|tornado]   (--chamber Om noslip 은 내부 호출용)
+import fs from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
+import os from 'node:os';
+import * as C from '../tests/cases.mjs';
+const run = promisify(execFile), self = process.argv[1], arg = process.argv.slice(2);
+if (arg[0] === '--chamber') { const { s, hist, ...o } = C.fiedler({ Om: +arg[1], noslip: arg[2] === '1' }, 60, 10); console.log(JSON.stringify(o)); process.exit(); }
+process.chdir(new URL('..', import.meta.url).pathname); fs.mkdirSync('tmp', { recursive: true });
+const date = new Date().toLocaleDateString('sv-SE'), pct = (v, r) => `${((v / r - 1) * 100).toFixed(1)} %`, want = n => !arg.length || arg.includes(n);
+const row = (name, ref, got, tol, pass) => ({ name, ref, got, tol, pass });
+function save(id, title, rows, extra = '') {
+  const commit = (() => { try { return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { return '-'; } })();
+  fs.writeFileSync(`web/data/${id}.json`, JSON.stringify({ id, date, rows }, null, 1) + '\n');
+  const st = r => r.pass === null ? '비교만' : r.pass ? '통과' : '**미달**';
+  fs.writeFileSync(`docs/verification/${id}.md`, `# 검증 보고서 — ${title}\n\n${date}, 커밋 ${commit} 이후 작업본, Node ${process.version}. \`scripts/verify.mjs\`가 자동으로 만든 문서다.\n\n| 확인한 것 | 기준 | 이 모델 | 합격 범위 | 판정 |\n|---|---|---|---|---|\n${rows.map(r => `| ${r.name} | ${r.ref} | ${r.got} | ${r.tol} | ${st(r)} |`).join('\n')}\n${extra}`);
+  console.log(`${id}: 통과 ${rows.filter(r => r.pass).length}, 미달 ${rows.filter(r => r.pass === false).length}, 비교만 ${rows.filter(r => r.pass === null).length}`); rows.filter(r => r.pass === false).forEach(r => console.log('  ✗', r.name, r.got, '기준', r.ref));
+}
+const py = a => JSON.parse(execFileSync(process.env.PYTHON || 'conda', process.env.PYTHON ? ['verify/analytic.py', ...a] : ['run', '-n', 'cli', 'python', 'verify/analytic.py', ...a], { encoding: 'utf8' }).trim().split('\n').at(-1));
+
+const gw = C.gravityWave(), ek = C.ekman(); fs.writeFileSync('tmp/profiles.json', JSON.stringify({ gw: { x: gw.xs, q: gw.num }, ekman: ek })); const P = py(['tmp']);
+
+if (want('gust-front')) {
+  const r = C.straka(100), f = C.straka(50), band = (v, a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b); return v >= lo - 0.05 * Math.abs(lo) && v <= hi + 0.05 * Math.abs(hi); };
+  const mm = (n, v, a, b, u = 'm/s') => row(n, `${a} (${b}) ${u}`, `${v.toFixed(2)} ${u}`, '두 기준해 범위 ±5 %', band(v, a, b));
+  // 소용돌이: 기압 최저점(둘레보다 0.3 hPa 이상 낮은 국소 최소) 가운데, 전선 앞머리와 같은 방향(음)의 와도가 감싸고 있는 곳
+  const p = r.s.field('p'), eta = r.s.field('vort'), nx = r.s.nx, rot = [], anti = []; for (let k = 3; k < 40; k++) for (let i = 5; i < nx - 5; i++) { const v = p[k * nx + i]; let mn = true, ring = 0, n = 0; for (let a = -5; a <= 5 && mn; a++) for (let b = -5; b <= 5; b++) { const kk = k + a; if (kk < 0 || (!a && !b)) continue; const q = p[kk * nx + i + b]; if (q < v) { mn = false; break; } if (Math.max(Math.abs(a), Math.abs(b)) === 5) { ring += q; n++; } } if (mn && ring / n - v > 30) (eta[k * nx + i] < 0 ? rot : anti).push([((i + 0.5) / 10).toFixed(1), ((k + 0.5) / 10).toFixed(1)]); }
+  const cn = C.closedConservation(), so = C.soundWave();
+  save('gust-front', '돌풍전선', [
+    row('전선 위치 (15분, 지표 θ′ = −1 K)', '15,537 m', `${r.front.toFixed(0)} m (${pct(r.front, 15537)})`, '±1.5 %', Math.abs(r.front / 15537 - 1) <= 0.015),
+    row('θ′ 최저', '−9.77 K', `${r.th[0].toFixed(2)} K`, '±0.5 K', Math.abs(r.th[0] + 9.77) <= 0.5),
+    mm('u 최대', r.u[1], 36.46, 35.02), mm('u 최소', r.u[0], -15.19, -16.32), mm('w 최대', r.w[1], 12.93, 13.28), mm('w 최소', r.w[0], -15.95, -16.11),
+    row('전선과 같은 방향으로 도는 소용돌이 수', '3개', `${rot.length}개 (${rot.map(q => q[0] + ' km').join(', ')}), 반대 방향 ${anti.length}개`, '3개', rot.length === 3),
+    row('p′ 최소, 최대', '−5.14 (−5.55), 2.87 (2.49) hPa', `${r.p[0].toFixed(2)}, ${r.p[1].toFixed(2)} hPa`, '기준 없음', null),
+    row('격자를 50 m로 줄였을 때 전선 위치', '15,537 m', `${f.front.toFixed(0)} m (${pct(f.front, 15537)})`, '기준 없음', null),
+    row('건조 공기 질량 보존', '0', Math.abs(r.dMass).toExponential(1), '10⁻¹² 이하', Math.abs(r.dMass) <= 1e-12),
+    row('온위 총량 보존 (보존형 확산, 닫힌 영역)', '0', cn.theta.toExponential(1), '10⁻¹² 이하', cn.theta <= 1e-12),
+    row('음파 한 주기 (해석해)', '1', so.amp.toFixed(4), '±0.5 %', Math.abs(so.amp - so.expect) <= 0.005),
+    row('선형 중력파 (Python 급수해)', '0', `상대 L2 오차 ${(P.gravity_wave_l2 * 100).toFixed(1)} %`, '5 % 이하', P.gravity_wave_l2 <= 0.05),
+  ], '\n기준값: Straka et al. (1993) Table IV(전선 위치), Table V(나머지). 괄호는 같은 논문의 엇갈린 격자 기준해 REFS.\n');
+}
+
+if (want('tornado')) {
+  const ref = [[0.01, 1, .32, .94, .58, -.14], [0.025, 1, .68, 1.30, 1.37, -.29], [0.08, 1, .88, .59, .64, -.52], [0.01, 0, .56, .71, .67, -.13], [0.025, 0, .69, .65, .59, -.15], [0.08, 0, .78, .58, .57, -.14]];
+  const q = [...ref], out = []; await Promise.all(Array.from({ length: Math.min(6, os.cpus().length - 1) }, async () => { for (let c; (c = q.shift());) { const { stdout } = await run(process.execPath, [self, '--chamber', c[0], c[1]]); out.push([c, JSON.parse(stdout)]); console.log('실험통', c[0], c[1], stdout.trim()); } }));
+  const get = (o, n) => out.find(([c]) => c[0] === o && c[1] === n)[1], rows = [], cmp = (n, v, r, t) => row(n, r.toFixed(2), `${v.toFixed(2)} (${pct(v, r)})`, t ? `±${t} %` : '기준 없음', t ? Math.abs(v / r - 1) <= t / 100 : null);
+  for (const [om, ns, v, w, f, u] of ref) { const o = get(om, ns), n = `Ω=${om} ${ns ? '마찰' : '자유활강'}`; rows.push(cmp(`${n}: v 최대`, o.vmax, v, 15), cmp(`${n}: w 최대`, o.wmax, w, ns ? 20 : 0), cmp(`${n}: 기압 최대−최소`, o.dphi, f, ns ? 20 : 0), cmp(`${n}: u 최소`, o.umin, u, 0)); }
+  const a = get(0.01, 1), b = get(0.025, 1), c = get(0.08, 1), ax = o => [o.w05, o.w20, o.w60, o.w80].map(x => x.toFixed(2)).join(', ');
+  rows.push(row('Ω=0.01 마찰: 중심축 전체가 상승', '한 세포', `높이 0.05, 0.2, 0.6, 0.8h의 w = ${ax(a)}`, '모두 상승', [a.w05, a.w20, a.w60, a.w80].every(x => x > 0)),
+    row('Ω=0.025 마찰: 아래 제트, 위 하강', '소용돌이 붕괴', `w = ${ax(b)}`, '0.2h 상승, 0.6h 또는 0.8h 하강', b.w20 > 0 && Math.min(b.w60, b.w80) < 0),
+    row('Ω=0.08 마찰: 하강이 지표 부근까지', '두 세포', `w = ${ax(c)}`, '0.2h 이상에서 하강', c.w20 < 0 && c.w60 < 0),
+    row('Ω=0.025 마찰: 상승이 하강으로 바뀌는 높이', '0.45h (본문)', b.zb === null ? '없음' : `${b.zb.toFixed(2)}h`, '기준 없음', null),
+    row('Ω=0.08 마찰: 마지막 10 시간 단위의 순간값 범위', 'w 0.59, 기압 0.64', `w ${c.wr.map(x => x.toFixed(2)).join('~')}, 기압 ${c.pr.map(x => x.toFixed(2)).join('~')}`, '기준 없음', null));
+  const lo = C.lambOseen(), so = C.solidBody(), cy = C.closedConservation('cyl');
+  rows.push(row('Lamb–Oseen 소용돌이 감쇠 (해석해)', `${lo.exact.toFixed(3)} m/s`, `${lo.vmax.toFixed(3)} m/s`, '±2 %', lo.err <= 0.02), row('강체 회전 유지', '0', so.err.toExponential(1), '10⁻³ 이하', so.err <= 1e-3 && so.uw <= 1e-3),
+    row('선형 Ekman 층 (Python 경계값 풀이)', '0', `u ${(P.ekman_u * 100).toFixed(1)} %, v ${(P.ekman_v * 100).toFixed(1)} %`, '5 % 이하', P.ekman_u <= 0.05 && P.ekman_v <= 0.05), row('각운동량 총량 보존 (마찰 없음)', '0', cy.ang.toExponential(1), '10⁻¹² 이하', cy.ang <= 1e-12), row('각운동량이 처음 최댓값을 넘지 않음', '0', `${(cy.over * 100).toFixed(3)} %`, '1 % 이하', cy.over <= 0.01));
+  save('tornado', '토네이도 형성', rows, '\n기준값: Rotunno (2013) Fig. 10(마찰), Fig. 11(자유활강)에 적힌 최소·최대. 모두 W로 나눈 무차원 값이며 마지막 10 시간 단위의 평균이다.\n원문은 위쪽 절반에서 점성을 키웠지만 식을 확인하지 못했다. 이 모델은 꼭대기에서 5배가 되는 함수를 추정해 쓴다. 점성을 일정하게 두면 v 최대가 기준을 크게 벗어나므로(Ω=0.025 마찰에서 1.11), 통과한 항목도 이 추정에 의존한다. 민감도 표는 docs/specs/06-tornado.md에 있다.\n');
+}
