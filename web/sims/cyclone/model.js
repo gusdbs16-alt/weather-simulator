@@ -15,12 +15,12 @@ export function tilt(s, m) {
 export default {
   id: 'cyclone', kind: 'map',
   params: [
-    { key: 'dU', label: '제트의 상하 바람 차', unit: 'm/s', sub: () => '클수록 남북 온도차가 큽니다', min: 0, max: 40, step: 1, def: 25 },
-    { key: 'm', label: '처음 흔들림의 파장', unit: 'km', fmt: v => `${Math.round(12000 / v).toLocaleString('en')} km`, sub: p => `12,000 km 안에 파동 ${p.m}개`, min: 2, max: 8, step: 1, def: 3 },
+    { key: 'dU', label: '제트의 상하층 바람 차', unit: 'm/s', sub: () => '남북 온위 경도에 비례', min: 0, max: 40, step: 1, def: 25 },
+    { key: 'm', label: '초기 섭동의 파장', unit: 'km', fmt: v => `${Math.round(12000 / v).toLocaleString('en')} km`, sub: p => `동서 영역 12,000 km에 파동 ${p.m}개`, min: 2, max: 8, step: 1, def: 3 },
     { key: 'lat', label: '위도', unit: '°', fmt: v => `북위 ${v}°`, min: 35, max: 55, step: 1, def: 45 },
-    { key: 'N', label: '안정도 N', unit: '1/s', fmt: v => `${v.toFixed(3)} /s`, min: 0.008, max: 0.02, step: 0.001, def: 0.01 },
-    { key: 'Lj', label: '제트 폭', unit: 'km', sub: () => '바람이 중심의 약 60 %로 줄어드는 거리', min: 700, max: 1500, step: 50, def: 900 },
-    { key: 'r', label: '지표 마찰', unit: '/일', sub: p => p.r ? `하층 회전이 약 ${(1 / p.r).toFixed(0)}일에 1/3로 줄어듭니다` : '마찰 없음', min: 0, max: 0.5, step: 0.05, def: 0.2 },
+    { key: 'N', label: '부력 진동수 N', unit: 's⁻¹', fmt: v => `${v.toFixed(3)} s⁻¹`, min: 0.008, max: 0.02, step: 0.001, def: 0.01 },
+    { key: 'Lj', label: '제트 폭', unit: 'km', sub: () => '풍속이 중심 최댓값의 약 60 %가 되는 거리', min: 700, max: 1500, step: 50, def: 900 },
+    { key: 'r', label: '지표 마찰', unit: '/일', sub: p => p.r ? `하층 와도의 e-감쇠 시간 약 ${(1 / p.r).toFixed(0)}일` : '마찰 없음', min: 0, max: 0.5, step: 0.05, def: 0.2 },
   ],
   view: { x: [0, 12], z: [0, 8], unit: 1e6, wrap: 1.2e7, vec: ['u', 'v'], gap: 34, marks: true, xlabel: '동서 거리 (천 km)', zlabel: '남북 거리 (천 km)', where: (x, z) => `동쪽으로 ${(x * 1000).toFixed(0)} km, 제트 축에서 ${z >= 4 ? '북' : '남'}쪽 ${(Math.abs(z - 4) * 1000).toFixed(0)} km` },
   tMax: 10 * DAY,
@@ -30,6 +30,6 @@ export default {
     const z = s.field('z2'), w = s.field('w'), b = s.budget(); let lo = 0, hi = 0, wm = 0; for (let i = 0; i < z.length; i++) { lo = Math.min(lo, z[i]); hi = Math.max(hi, z[i]); wm = Math.max(wm, w[i]); }
     return { lo, hi, w: wm * 100, bc: b.bc * DAY, bt: b.bt * DAY, fric: -b.fric * DAY, energy: b.energy, tilt: tilt(s, p.m), ro: s.rossby() };
   },
-  note(s) { return `로스비 수(상대와도/f₀) 최대 ${s.rossby().toFixed(2)}`; },
-  stop(s) { return s.rossby() > 1 ? '상대와도가 코리올리 인자보다 커져 멈췄습니다. 준지균 근사는 상대와도가 훨씬 작을 때만 정확합니다.' : null; },
+  note(s) { return `최대 로스비 수(|ζ|/f₀) ${s.rossby().toFixed(2)}`; },
+  stop(s) { return s.rossby() > 1 ? '로스비 수(|ζ|/f₀)가 1을 초과하여 적분을 중단했습니다. 준지균 근사는 로스비 수가 1보다 충분히 작을 때 유효합니다.' : null; },
 };

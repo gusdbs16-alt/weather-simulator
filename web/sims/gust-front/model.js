@@ -27,9 +27,9 @@ export function coldPoolC(s, front) {
 export default {
   id: 'gust-front',
   params: [
-    { key: 'dT', label: '냉기의 온도 섭동', unit: 'K', min: -20, max: -3, step: 1, def: -15 },
-    { key: 'zc', label: '냉기 중심 높이', unit: 'km', min: 2, max: 4, step: 0.25, def: 3 },
-    { key: 'xr', label: '냉기 수평 반경', unit: 'km', min: 2, max: 6, step: 0.5, def: 4 },
+    { key: 'dT', label: '초기 온도 섭동', unit: 'K', min: -20, max: -3, step: 1, def: -15 },
+    { key: 'zc', label: '한기 중심 고도', unit: 'km', min: 2, max: 4, step: 0.25, def: 3 },
+    { key: 'xr', label: '한기 수평 반경', unit: 'km', min: 2, max: 6, step: 0.5, def: 4 },
     { key: 'K', label: '점성·확산 계수', unit: 'm²/s', min: 40, max: 200, step: 5, def: 75 },
   ],
   view: { x: [0, 25.6], z: [0, 6.4], unit: 1000 },
@@ -53,5 +53,5 @@ export default {
     const speed = h.length > 1 && h.at(-1)[0] - h[0][0] >= 30 ? (h.at(-1)[1] - h[0][1]) / (h.at(-1)[0] - h[0][0]) : NaN;
     return { front: front ? front / 1000 : NaN, speed, C: front > 4000 ? coldPoolC(s, front) : NaN, gust: Math.max(...ui), thmin: s.minmax('th')[0] };
   },
-  stop(s) { return frontPos(s) > 23000 ? '전선이 벽에 가까워져 멈췄습니다. 이후 결과는 벽의 영향을 받습니다.' : null; },
+  stop(s) { return frontPos(s) > 23000 ? '전선이 측면 경계에 접근하여 적분을 중단했습니다. 이후의 결과는 경계의 영향을 받습니다.' : null; },
 };

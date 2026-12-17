@@ -14,8 +14,8 @@ const note = () => model.note ? model.note(s, st, p) : `건조 공기 질량의 
 /** 발산, 시간 간격 한계, 모델이 정한 적용 범위를 확인해 dead에 멈춘 이유를 적는다 */
 function check() {
   const h = s.health();
-  if (!h.ok) dead = '계산이 발산해 멈췄습니다. 이 설정의 결과는 쓸 수 없습니다.';
-  else if (h.cfl > (h.limit || 1.4)) dead = `바람이 시간 간격에 비해 너무 강해 멈췄습니다 (쿠랑 수 ${h.cfl.toFixed(2)}).`;
+  if (!h.ok) dead = '수치해가 발산하여 적분을 중단했습니다. 이 설정의 결과는 유효하지 않습니다.';
+  else if (h.cfl > (h.limit || 1.4)) dead = `쿠랑 수가 안정 한계를 초과하여 적분을 중단했습니다 (${h.cfl.toFixed(2)}).`;
   else dead = model.stop(s, p);
 }
 function frame(extra = {}) {
