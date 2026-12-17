@@ -117,7 +117,7 @@ function table(rep) {
   return `<div class="tw"><table><thead><tr><th>확인한 것</th><th>기준</th><th>이 모델</th><th>합격 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${r.name}</td><td>${r.ref}</td><td>${r.got}</td><td>${r.tol}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${rep.date} 실행. 합격 범위는 계산 전에 정했고, 이 표는 검증 프로그램이 자동으로 만듭니다.</p>`;
 }
 
-const load = f => fetch(f).then(r => r.ok ? r.json() : null).catch(() => null), report = id => load(`data/${id}.json`);
+const load = (f, n = 1) => fetch(f).then(r => r.ok ? r.json() : null).catch(() => n ? new Promise(ok => setTimeout(ok, 300)).then(() => load(f, n - 1)) : null), report = id => load(`data/${id}.json`);
 let turns = 0;
 async function route() {
   const id = location.hash.slice(1), sim = SIMS.find(s => s.id === id && s.ready), turn = ++turns;
@@ -130,4 +130,4 @@ async function route() {
   const [m, c, rep] = await Promise.all([loadModel(sim.id), loadContent(sim.id), report(sim.id)]); if (turn !== turns) return;
   document.title = `${c.title} | 기상 현상 실험실`; lab = window.__lab = new Lab(m, c, rep); scrollTo(0, 0);
 }
-addEventListener('hashchange', route); route();
+addEventListener('hashchange', route); route().then(() => sessionStorage.removeItem('again'), e => { console.error(e); again(); });

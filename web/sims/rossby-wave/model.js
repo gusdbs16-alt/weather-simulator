@@ -38,6 +38,6 @@ export default {
     if (p.amp && !p.h) { o.cth = phaseSpeed(p) * DAY * DEG; const ph = -Math.atan2(s.z[1][q], s.z[0][q]) / p.m, L = st.l; if (!L) st.l = [s.t, ph]; else { let d = ph - L[1]; const w = 2 * Math.PI / p.m, g = phaseSpeed(p) * (s.t - L[0]); d += w * Math.round((g - d) / w); if (s.t > L[0]) { st.c = d / (s.t - L[0]) * DAY * DEG; if (s.t - L[0] >= 6 * 3600) st.l = [s.t, ph]; } o.c = st.c ?? NaN; } }
     return o;
   },
-  note(s, st, p) { const e = s.totals().energy; st.e0 ??= e; return p.h ? '산이 있는 실험에는 마찰이 있어 에너지가 일정하지 않음' : `운동에너지의 상대 변화 ${(e / st.e0 - 1).toExponential(1)}`; },
+  note(s, st, p) { const e = s.totals().energy; st.e0 ??= e; return p.h ? '산이 있는 실험에는 마찰과 확산이 있어 에너지가 일정하지 않음' : !st.e0 ? '바람이 없음' : `운동에너지의 상대 변화 ${(e / st.e0 - 1).toExponential(1)}`; },
   stop() { return null; },
 };

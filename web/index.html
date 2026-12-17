@@ -20,6 +20,7 @@
   <p>제작 <strong>Hyeonsik Yoon</strong> <a href="mailto:gusdbs16@knu.ac.kr">gusdbs16@knu.ac.kr</a></p>
   <p>교육용 이상화 모델입니다. 실제 예보나 방재 판단에 쓰지 마세요.</p>
 </footer>
-<script type="module" src="app.js"></script>
+<script>/* 파일 하나를 못 받으면 빈 화면이 되므로 두 번까지 다시 연다 */ var again = function () { var n = +sessionStorage.again || 0; if (n < 2) { sessionStorage.again = n + 1; setTimeout(function () { location.reload(); }, 400); } else document.getElementById('main').textContent = '페이지를 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요.'; };</script>
+<script type="module" src="app.js" onerror="again()"></script>
 </body>
 </html>

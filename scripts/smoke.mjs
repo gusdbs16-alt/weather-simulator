@@ -26,7 +26,7 @@ try {
   const until_ = async (x, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(x)) return true; await new Promise(r => setTimeout(r, 150)); } return false; };
   if (!await until_('!!(window.__lab && __lab.fr)', 20000)) throw new Error('첫 화면이 뜨지 않음');
   if (pre) await ev(pre);
-  await ev(`(()=>{__lab.rate=1e4;__lab.tm=Math.min(__lab.tm,${+until});__lab.setPlay(true)})()`); const t0 = Date.now();
+  await ev(`(()=>{__lab.rate=1e7;__lab.tm=Math.min(__lab.tm,${+until});__lab.setPlay(true)})()`); const t0 = Date.now();
   if (!await until_('__lab.done', 900000)) throw new Error('시간 안에 끝나지 않음');
   const sec = (Date.now() - t0) / 1000, o = await ev('JSON.stringify({t:__lab.fr.t,diag:__lab.fr.diag,health:__lab.fr.health,msg:document.querySelector("#msg").textContent,over:document.documentElement.scrollWidth-innerWidth})');
   console.log(JSON.stringify({ id, 걸린초: +sec.toFixed(1), 배속: +(until / sec).toFixed(0), ...JSON.parse(o) }));
