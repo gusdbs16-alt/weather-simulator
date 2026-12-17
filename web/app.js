@@ -18,8 +18,8 @@ function siblings(sim) {
 }
 
 // 시간 표시: 구름 규모는 분:초, 지구 규모는 일
-const CLOCK = { min: { sec: 60, name: '분', clock: t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, rate: r => `${r}배`, real: r => `실제 ${r.toFixed(0)}배속`, label: '배속' },
-  day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간` : `${r / 86400}일`, real: r => `실제로는 1초에 ${(r / 3600).toFixed(0)}시간`, label: '1초에' } };
+const CLOCK = { min: { sec: 60, name: '분', clock: t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, rate: r => `${r}배`, real: r => `실제 ${r.toFixed(0)}배`, label: '적분 속도' },
+  day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간/초` : `${r / 86400}일/초`, real: r => `실제 ${(r / 3600).toFixed(0)}시간/초`, label: '적분 속도' } };
 
 class Lab {
   constructor(model, content, report) {
@@ -35,24 +35,24 @@ class Lab {
     const c = this.c, g = [...new Set(c.fields.map(f => f.group))];
     main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${c.title}</h1><p class="lead">${c.lead}</p></header>${trial(rep)}
     <div class="lab"><section class="stage" aria-label="시뮬레이션">
-      <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">처음부터</button>
+      <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">초기화</button>
         <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" ${i === c.rate0 ? 'selected' : ''}>${this.T.rate(r)}</option>`).join('')}</select></label>
         <span class="clock"><b id="clk">0:00</b> <span id="real"></span></span></div>
-      <div class="bar"><label>색 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
-        <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>바람</label><label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>
+      <div class="bar"><label>채색 변수 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
+        <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>바람 벡터</label><label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
       <div class="views ${c.globe ? 'globe' : ''}"><figure class="view wide">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas><div class="tip" hidden></div></figure>
-        ${c.swirl ? '<figure class="view"><figcaption>공기 입자가 지나는 길 (비스듬히 본 모습)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>우주에서 본 모습. 끌거나 방향키로 돌리세요</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="지구본에 그린 같은 계산 결과"></canvas></figure>' : ''}</div>
+        ${c.swirl ? '<figure class="view"><figcaption>공기 입자의 이동 경로 (투시도)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>정사도법 투영 (드래그 또는 방향키로 회전)</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="같은 결과의 정사도법 지도"></canvas></figure>' : ''}</div>
       <div class="legend"><span id="lo"></span><canvas id="lg" width="220" height="12"></canvas><span id="hi"></span><span class="say" id="say"></span></div>
       <p class="msg" id="msg" role="status"></p>
     </section>
-    <aside class="side"><h2>조절값</h2><div id="ctl"></div>
-      <div class="row"><button type="button" class="btn" id="apply">이 값으로 실행</button><button type="button" class="btn" id="def">기본값</button></div>
-      <p class="hint">다시 실행하면 이전 결과가 아래 그래프에 회색으로 남아 비교할 수 있습니다.</p></aside></div>
+    <aside class="side"><h2>실험 변수</h2><div id="ctl"></div>
+      <div class="row"><button type="button" class="btn" id="apply">변경값 적용</button><button type="button" class="btn" id="def">기본값</button></div>
+      <p class="hint">다시 실행하면 이전 실험의 시계열이 회색으로 함께 표시됩니다.</p></aside></div>
     <div class="charts" id="charts"></div><p class="csv"><button type="button" class="btn" id="csv">시계열을 CSV로 저장</button></p>
-    <section class="part"><h2>직접 해보기</h2><ol class="steps">${c.lessons.map((l, i) => `<li><h3>${l.title}</h3><p>${l.text}</p>${l.set ? `<button type="button" class="btn" data-l="${i}">${l.btn || '이 설정으로 실행'}</button>` : ''}</li>`).join('')}</ol></section>
-    <section class="part"><h2>왜 이렇게 움직이나</h2><div class="two">${c.why.map(w => `<section><h3>${w.title}</h3>${w.html}</section>`).join('')}</div></section>
-    <section class="part"><h2>한계와 문헌</h2><div class="two"><section><h3>이 모델이 다루지 않는 것</h3><ul>${c.limits.map(x => `<li>${x}</li>`).join('')}</ul></section>
+    <section class="part"><h2>수치 실험</h2><ol class="steps">${c.lessons.map((l, i) => `<li><h3>${l.title}</h3><p>${l.text}</p>${l.set ? `<button type="button" class="btn" data-l="${i}">${l.btn || '이 설정으로 실행'}</button>` : ''}</li>`).join('')}</ol></section>
+    <section class="part"><h2>역학적 해석</h2><div class="two">${c.why.map(w => `<section><h3>${w.title}</h3>${w.html}</section>`).join('')}</div></section>
+    <section class="part"><h2>한계와 참고문헌</h2><div class="two"><section><h3>모델의 한계</h3><ul>${c.limits.map(x => `<li>${x}</li>`).join('')}</ul></section>
       <section><h3>참고문헌</h3><ul>${c.refs.map(x => `<li>${x}</li>`).join('')}</ul></section></div>${proof(rep, c.trust)}</section>`;
     $('#play').onclick = () => this.toggle(); $('#reset').onclick = () => this.restart(false); $('#apply').onclick = () => this.restart(true);
     $('#def').onclick = () => { for (const q of this.m.params) this.p[q.key] = q.def; this.controls(); };
@@ -83,7 +83,7 @@ class Lab {
     this.fr = d; this.busy = false; if (!d.still) { this.charts.forEach(c => c.push(d.t, d.diag)); this.log.push([d.t, d.diag]); }
     this.draw(); if (!this.lastC || performance.now() - this.lastC > 200 || d.t >= this.tm) { this.charts.forEach(c => c.draw()); this.lastC = performance.now(); }
     $('#clk').textContent = this.T.clock(d.t);
-    if (d.dead || d.t >= this.tm - 1e-6) { this.done = true; this.setPlay(false); $('#play').textContent = '다시 실행'; this.say(d.dead || `계산을 마쳤습니다. ${d.note}, 최대 쿠랑 수 ${d.health.cfl.toFixed(2)}.`); return; }
+    if (d.dead || d.t >= this.tm - 1e-6) { this.done = true; this.setPlay(false); $('#play').textContent = '다시 실행'; this.say(d.dead || `적분을 완료했습니다. ${d.note}, 최대 쿠랑 수 ${d.health.cfl.toFixed(2)}.`); return; }
     if (d.still) { if (this.playing) this.next(); return; }
     if (this.playing && d.adv) { const wait = Math.max(0, 1000 * d.adv / this.rate - (performance.now() - this.t0)); const real = d.adv / Math.max((performance.now() - this.t0 + wait) / 1000, 1e-3); this.real = this.real ? 0.9 * this.real + 0.1 * real : real; $('#real').textContent = this.T.real(this.real); setTimeout(() => this.next(), wait); } else if (this.playing) this.next(); // 다시 시작한 뒤의 첫 장면
   }
@@ -97,7 +97,7 @@ class Lab {
   }
   say(t) { $('#msg').textContent = t; }
   csv() {
-    if (!this.log.length) return this.say('아직 저장할 결과가 없습니다. 먼저 실행하세요.'); const ks = Object.keys(this.log[0][1]);
+    if (!this.log.length) return this.say('저장할 결과가 없습니다. 실험을 먼저 실행해야 합니다.'); const ks = Object.keys(this.log[0][1]);
     const t = ['# ' + JSON.stringify(this.active), ['time_s', ...ks].join(','), ...this.log.map(([t, d]) => [t.toFixed(2), ...ks.map(k => Number.isFinite(d[k]) ? +d[k].toPrecision(6) : '')].join(','))].join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/csv' })); a.download = `${this.m.id}.csv`; a.click(); URL.revokeObjectURL(a.href);
   }
@@ -107,7 +107,7 @@ class Lab {
 /** 검증 미달 항목이 있는 탭은 맨 위에서 먼저 알린다 */
 function trial(rep) {
   const bad = rep ? rep.rows.filter(r => r.pass === false) : []; if (rep && !bad.length) return '';
-  return `<p class="trial"><b>시험 중인 탭입니다.</b> ${rep ? `검증 항목 ${bad.length}개가 합격 기준에 들지 못했습니다: ${bad.map(r => r.name).join(' / ')}. 자세한 값은 맨 아래 ‘자세히 보기’에 있습니다.` : '검증 보고서가 아직 없습니다.'}</p>`;
+  return `<p class="trial"><b>검증이 완료되지 않은 실험입니다.</b> ${rep ? `검증 항목 ${bad.length}개가 허용 범위를 벗어났습니다: ${bad.map(r => r.name).join(' / ')}. 상세한 값은 페이지 하단의 ‘자세히 보기’에 있습니다.` : '검증 보고서가 없습니다.'}</p>`;
 }
 
 /** 검증 요약 한 줄. 누르면 설명과 표가 펼쳐진다 */
@@ -118,8 +118,8 @@ function proof(rep, trust) {
 }
 
 function table(rep) {
-  const mark = r => r.pass === null ? '<span class="ref">비교만</span>' : r.pass ? '<span class="ok">✓ 통과</span>' : '<span class="no">✗ 미달</span>';
-  return `<div class="tw"><table><thead><tr><th>확인한 것</th><th>기준</th><th>이 모델</th><th>합격 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${r.name}</td><td>${r.ref}</td><td>${r.got}</td><td>${r.tol}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${rep.date} 실행. 합격 범위는 계산 전에 정했고, 이 표는 검증 프로그램이 자동으로 만듭니다.</p>`;
+  const mark = r => r.pass === null ? '<span class="ref">비교</span>' : r.pass ? '<span class="ok">✓ 통과</span>' : '<span class="no">✗ 미달</span>';
+  return `<div class="tw"><table><thead><tr><th>검증 항목</th><th>기준값</th><th>모의값</th><th>허용 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${r.name}</td><td>${r.ref}</td><td>${r.got}</td><td>${r.tol}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${rep.date} 수행. 허용 범위는 계산 이전에 설정했으며, 이 표는 검증 프로그램이 자동으로 생성합니다.</p>`;
 }
 
 const load = (f, n = 1) => fetch(f).then(r => r.ok ? r.json() : null).catch(() => n ? new Promise(ok => setTimeout(ok, 300)).then(() => load(f, n - 1)) : null), report = id => load(`data/${id}.json`);
