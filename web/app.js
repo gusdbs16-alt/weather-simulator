@@ -2,11 +2,13 @@
 import { SCALES, SIMS, loadModel, loadContent } from './sims/registry.js';
 import { home } from './ui/home.js';
 import { SectionView, SwirlView, fmt } from './ui/view.js';
+import { GlobeView } from './ui/globe.js';
 import { Chart } from './ui/chart.js';
 import { lut } from './ui/colors.js';
 
+const num = (v, p) => typeof v === 'function' ? v(p) : v, show = (q, v) => q.fmt ? q.fmt(v) : `${v}${q.unit ? ' ' + q.unit : ''}`;
 const $ = (q, r = document) => r.querySelector(q), main = $('#main');
-let lab = null;
+let lab = null, leave = null;
 
 const tabs = cur => { $('#tabs').innerHTML = SCALES.map(g => `<a href="#${g.id}" ${g.id === cur ? 'aria-current="true"' : ''}>${g.title}</a>`).join(''); };
 /** 같은 규모의 현상 목록 */
@@ -15,9 +17,13 @@ function siblings(sim) {
   return `<nav class="sub" aria-label="${g.title} 현상"><span class="of">${g.title}</span>${q.map(s => s.ready ? `<a href="#${s.id}" ${s === sim ? 'aria-current="page"' : ''}>${s.title}</a>` : `<span>${s.title} (준비 중)</span>`).join('')}</nav>`;
 }
 
+// 시간 표시: 구름 규모는 분:초, 지구 규모는 일
+const CLOCK = { min: { sec: 60, name: '분', clock: t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, rate: r => `${r}배`, real: r => `실제 ${r.toFixed(0)}배속`, label: '배속' },
+  day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간` : `${r / 86400}일`, real: r => `실제로는 1초에 ${(r / 3600).toFixed(0)}시간`, label: '1초에' } };
+
 class Lab {
   constructor(model, content, report) {
-    this.m = model; this.c = content; this.run = 0; this.playing = false; this.seen = {};
+    this.m = model; this.c = content; this.T = CLOCK[content.time || 'min']; this.run = 0; this.playing = false; this.seen = {};
     this.p = Object.fromEntries(model.params.map(q => [q.key, q.def])); this.rate = content.rates[content.rate0];
     this.field = content.fields[0]; this.html(report); this.worker = new Worker('core/worker.js', { type: 'module' });
     this.worker.onmessage = e => this.on(e.data); this.worker.onerror = e => { this.say('계산 모듈을 불러오지 못했습니다. 로컬에서는 웹서버로 열어야 합니다 (README 참고).'); console.error(e); };
@@ -28,25 +34,25 @@ class Lab {
   html(rep) {
     const c = this.c, g = [...new Set(c.fields.map(f => f.group))];
     main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${c.title}</h1><p class="lead">${c.lead}</p></header>${trial(rep)}
-    <div class="lab"><section class="sheet stage" aria-label="시뮬레이션">
+    <div class="lab"><section class="stage" aria-label="시뮬레이션">
       <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">처음부터</button>
-        <label>배속 <select id="rate">${c.rates.map((r, i) => `<option value="${r}" ${i === c.rate0 ? 'selected' : ''}>${r}배</option>`).join('')}</select></label>
+        <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" ${i === c.rate0 ? 'selected' : ''}>${this.T.rate(r)}</option>`).join('')}</select></label>
         <span class="clock"><b id="clk">0:00</b> <span id="real"></span></span></div>
       <div class="bar"><label>색 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
-        <label class="chk"><input type="checkbox" id="arrows" checked>바람</label><label class="chk"><input type="checkbox" id="particles" ${c.swirl ? '' : 'checked'}>공기 입자</label>
+        <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>바람</label><label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
-      <div class="views"><figure class="view wide">${c.swirl ? '<figcaption>연직 단면</figcaption>' : ''}<canvas id="sec" role="img" aria-label="${c.title} 연직 단면"></canvas><div class="tip" hidden></div></figure>
-        ${c.swirl ? '<figure class="view"><figcaption>공기 입자가 지나는 길 (비스듬히 본 모습)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}</div>
+      <div class="views ${c.globe ? 'globe' : ''}"><figure class="view wide">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas><div class="tip" hidden></div></figure>
+        ${c.swirl ? '<figure class="view"><figcaption>공기 입자가 지나는 길 (비스듬히 본 모습)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>우주에서 본 모습. 끌거나 방향키로 돌리세요</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="지구본에 그린 같은 계산 결과"></canvas></figure>' : ''}</div>
       <div class="legend"><span id="lo"></span><canvas id="lg" width="220" height="12"></canvas><span id="hi"></span><span class="say" id="say"></span></div>
       <p class="msg" id="msg" role="status"></p>
     </section>
     <aside class="side"><h2>조절값</h2><div id="ctl"></div>
       <div class="row"><button type="button" class="btn" id="apply">이 값으로 실행</button><button type="button" class="btn" id="def">기본값</button></div>
       <p class="hint">다시 실행하면 이전 결과가 아래 그래프에 회색으로 남아 비교할 수 있습니다.</p></aside></div>
-    <div class="charts sheet" id="charts"></div><p class="csv"><button type="button" class="btn" id="csv">시계열을 CSV로 저장</button></p>
+    <div class="charts" id="charts"></div><p class="csv"><button type="button" class="btn" id="csv">시계열을 CSV로 저장</button></p>
     <section class="part"><h2>직접 해보기</h2><ol class="steps">${c.lessons.map((l, i) => `<li><h3>${l.title}</h3><p>${l.text}</p>${l.set ? `<button type="button" class="btn" data-l="${i}">${l.btn || '이 설정으로 실행'}</button>` : ''}</li>`).join('')}</ol></section>
     <section class="part"><h2>왜 이렇게 움직이나</h2><div class="two">${c.why.map(w => `<section><h3>${w.title}</h3>${w.html}</section>`).join('')}</div></section>
-    <section class="part"><h2>이 결과를 믿을 수 있나</h2><p class="trust">${c.trust}</p><div class="sheet">${table(rep)}</div></section>
+    <section class="part"><h2>이 결과를 믿을 수 있나</h2><p class="trust">${c.trust}</p>${table(rep)}</section>
     <section class="part"><h2>한계와 문헌</h2><div class="two"><section><h3>이 모델이 다루지 않는 것</h3><ul>${c.limits.map(x => `<li>${x}</li>`).join('')}</ul></section>
       <section><h3>참고문헌</h3><ul>${c.refs.map(x => `<li>${x}</li>`).join('')}</ul></section></div></section>`;
     $('#play').onclick = () => this.toggle(); $('#reset').onclick = () => this.restart(false); $('#apply').onclick = () => this.restart(true);
@@ -55,14 +61,14 @@ class Lab {
     $('#field').onchange = e => { this.setField(e.target.value); }; $('#csv').onclick = () => this.csv();
     for (const id of ['arrows', 'particles', 'contour']) if ($('#' + id)) $('#' + id).onchange = () => this.draw();
     main.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { const l = c.lessons[b.dataset.l]; Object.assign(this.p, Object.fromEntries(this.m.params.map(q => [q.key, q.def])), l.set); if (l.field) { $('#field').value = l.field; this.setField(l.field); } this.controls(); this.restart(true); $('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
-    this.sec = new SectionView($('#sec'), this.m.view, $('.view .tip')); this.sw = c.swirl ? new SwirlView($('#sw'), this.m.view) : null;
-    this.charts = c.charts.map(s => { const d = document.createElement('div'); $('#charts').append(d); return new Chart(d, s, this.tMax()); });
+    this.sec = new SectionView($('#sec'), this.m.view, $('.view .tip')); this.sw = c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : null;
+    this.charts = c.charts.map(s => { const d = document.createElement('div'); $('#charts').append(d); return new Chart(d, s, this.tMax(), this.T); });
     this.ro = new ResizeObserver(() => { this.sec.size(); this.sw?.size(); this.draw(); }); this.ro.observe($('.views')); this.controls();
   }
   controls() {
     $('#ctl').innerHTML = this.m.params.map(q => q.type === 'bool' ? `<p class="ctl"><label class="chk"><input type="checkbox" data-k="${q.key}" ${this.p[q.key] ? 'checked' : ''}>${q.label}</label></p>`
-      : `<div class="ctl"><div><label for="c-${q.key}">${q.label}</label><output>${this.p[q.key]}${q.unit ? ' ' + q.unit : ''}</output></div><input type="range" id="c-${q.key}" data-k="${q.key}" min="${q.min}" max="${q.max}" step="${q.step}" value="${this.p[q.key]}"></div>`).join('');
-    $('#ctl').oninput = e => { const q = this.m.params.find(x => x.key === e.target.dataset.k); this.p[q.key] = q.type === 'bool' ? e.target.checked : +e.target.value; if (q.type !== 'bool') e.target.parentElement.querySelector('output').textContent = `${this.p[q.key]}${q.unit ? ' ' + q.unit : ''}`; };
+      : `<div class="ctl"><div><label for="c-${q.key}">${q.label}</label><output>${show(q, this.p[q.key])}</output></div><input type="range" id="c-${q.key}" data-k="${q.key}" min="${q.min}" max="${q.max}" step="${q.step}" value="${this.p[q.key]}">${q.sub ? `<small>${q.sub(this.p)}</small>` : ''}</div>`).join('');
+    $('#ctl').oninput = e => { const q = this.m.params.find(x => x.key === e.target.dataset.k); this.p[q.key] = q.type === 'bool' ? e.target.checked : +e.target.value; if (q.type !== 'bool') e.target.parentElement.querySelector('output').textContent = show(q, this.p[q.key]); if (q.sub) e.target.parentElement.querySelector('small').textContent = q.sub(this.p); };
   }
   need() { return [...new Set([this.field.key, ...(this.c.contour ? [this.c.contour.key] : [])])]; }
   restart(play) {
@@ -77,17 +83,17 @@ class Lab {
     if (d.type === 'grid') { this.sec.grid(d); this.sw?.grid(d); return; }
     this.fr = d; this.busy = false; if (!d.still) { this.charts.forEach(c => c.push(d.t, d.diag)); this.log.push([d.t, d.diag]); }
     this.draw(); if (!this.lastC || performance.now() - this.lastC > 200 || d.t >= this.tm) { this.charts.forEach(c => c.draw()); this.lastC = performance.now(); }
-    $('#clk').textContent = `${Math.floor(d.t / 60)}:${String(Math.floor(d.t % 60)).padStart(2, '0')}`;
-    if (d.dead || d.t >= this.tm - 1e-6) { this.done = true; this.setPlay(false); $('#play').textContent = '다시 실행'; this.say(d.dead || `계산을 마쳤습니다. 건조 공기 질량의 상대 오차 ${d.health.mass.toExponential(1)}, 최대 쿠랑 수 ${d.health.cfl.toFixed(2)}.`); return; }
+    $('#clk').textContent = this.T.clock(d.t);
+    if (d.dead || d.t >= this.tm - 1e-6) { this.done = true; this.setPlay(false); $('#play').textContent = '다시 실행'; this.say(d.dead || `계산을 마쳤습니다. ${d.note}, 최대 쿠랑 수 ${d.health.cfl.toFixed(2)}.`); return; }
     if (d.still) { if (this.playing) this.next(); return; }
-    if (this.playing && d.adv) { const wait = Math.max(0, 1000 * d.adv / this.rate - (performance.now() - this.t0)); const real = d.adv / Math.max((performance.now() - this.t0 + wait) / 1000, 1e-3); this.real = this.real ? 0.9 * this.real + 0.1 * real : real; $('#real').textContent = `실제 ${this.real.toFixed(0)}배속`; setTimeout(() => this.next(), wait); }
+    if (this.playing && d.adv) { const wait = Math.max(0, 1000 * d.adv / this.rate - (performance.now() - this.t0)); const real = d.adv / Math.max((performance.now() - this.t0 + wait) / 1000, 1e-3); this.real = this.real ? 0.9 * this.real + 0.1 * real : real; $('#real').textContent = this.T.real(this.real); setTimeout(() => this.next(), wait); } else if (this.playing) this.next(); // 다시 시작한 뒤의 첫 장면
   }
   setField(k) { this.field = this.c.fields.find(f => f.key === k); if (this.busy) return; this.busy = true; this.worker.postMessage({ type: 'redraw', fields: this.need(), run: this.run }); }
   draw() {
-    if (!this.fr) return; const f = this.field, data = this.fr.f[f.key]; if (!data) return; const max = typeof f.max === 'function' ? f.max(this.active) : f.max;
+    if (!this.fr) return; const f = this.field, data = this.fr.f[f.key]; if (!data) return; const max = num(f.max, this.active);
     const on = id => $('#' + id)?.checked;
-    this.sec.draw(this.fr, { field: f, max, contour: on('contour') ? this.c.contour : null, particles: on('particles'), arrows: on('arrows'), vscale: this.c.vscale(this.active) }); this.sw?.draw(this.fr);
-    const k = f.key + max + getComputedStyle(document.documentElement).colorScheme; if (this.lgk !== k) { this.lgk = k; const x = $('#lg').getContext('2d'), L = lut(f.kind), n = L.length / 3; for (let i = 0; i < 220; i++) { const j = 3 * Math.floor(i / 220 * n); x.fillStyle = `rgb(${L[j]},${L[j + 1]},${L[j + 2]})`; x.fillRect(i, 0, 1, 12); }
+    const o = { field: f, max, contour: on('contour') ? { ...this.c.contour, step: num(this.c.contour.step, this.active) } : null, particles: on('particles'), arrows: on('arrows'), vscale: this.c.vscale(this.active), pins: this.c.pins?.(this.active) }; this.sec.draw(this.fr, o); this.sw?.draw(this.fr, o);
+    const k = f.key + max; if (this.lgk !== k) { this.lgk = k; const x = $('#lg').getContext('2d'), L = lut(f.kind), n = L.length / 3; for (let i = 0; i < 220; i++) { const j = 3 * Math.floor(i / 220 * n); x.fillStyle = `rgb(${L[j]},${L[j + 1]},${L[j + 2]})`; x.fillRect(i, 0, 1, 12); }
       const sc = f.scale || 1; $('#lo').textContent = f.kind === 'seq' ? '0' : fmt(-max * sc); $('#hi').textContent = `${fmt(max * sc)} ${f.unit}`; $('#say').textContent = f.say; }
   }
   say(t) { $('#msg').textContent = t; }
@@ -111,17 +117,17 @@ function table(rep) {
   return `<div class="tw"><table><thead><tr><th>확인한 것</th><th>기준</th><th>이 모델</th><th>합격 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${r.name}</td><td>${r.ref}</td><td>${r.got}</td><td>${r.tol}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${rep.date} 실행. 합격 범위는 계산 전에 정했고, 이 표는 검증 프로그램이 자동으로 만듭니다.</p>`;
 }
 
-const report = id => fetch(`data/${id}.json`).then(r => r.ok ? r.json() : null).catch(() => null);
+const load = (f, n = 1) => fetch(f).then(r => r.ok ? r.json() : null).catch(() => n ? new Promise(ok => setTimeout(ok, 300)).then(() => load(f, n - 1)) : null), report = id => load(`data/${id}.json`);
 let turns = 0;
 async function route() {
   const id = location.hash.slice(1), sim = SIMS.find(s => s.id === id && s.ready), turn = ++turns;
-  lab?.close(); lab = window.__lab = null; tabs(sim ? sim.scale : id);
+  lab?.close(); lab = window.__lab = null; leave?.(); leave = null; tabs(sim ? sim.scale : id);
   if (!sim) { // 첫 화면. #meso처럼 규모 이름이면 그 자리로 내려간다
-    const open = SIMS.filter(s => s.ready), reps = await Promise.all(open.map(s => report(s.id))); if (turn !== turns) return;
-    document.title = '기상 현상 실험실'; home(main, Object.fromEntries(open.map((s, i) => [s.id, reps[i]])));
+    const open = SIMS.filter(s => s.ready), got = await Promise.all(open.map(async s => ({ s, rep: await report(s.id), m: await loadModel(s.id), c: await loadContent(s.id), snap: await load(`data/snap/${s.id}.json`) }))); if (turn !== turns) return;
+    document.title = '기상 현상 실험실'; leave = home(main, got);
     const g = document.getElementById('scale-' + id); if (g) g.scrollIntoView({ block: 'start' }); else scrollTo(0, 0); return;
   }
   const [m, c, rep] = await Promise.all([loadModel(sim.id), loadContent(sim.id), report(sim.id)]); if (turn !== turns) return;
   document.title = `${c.title} | 기상 현상 실험실`; lab = window.__lab = new Lab(m, c, rep); scrollTo(0, 0);
 }
-addEventListener('hashchange', route); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => lab?.draw()); route();
+addEventListener('hashchange', route); route().then(() => sessionStorage.removeItem('again'), e => { console.error(e); again(); });

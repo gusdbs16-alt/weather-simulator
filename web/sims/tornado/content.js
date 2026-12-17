@@ -1,7 +1,7 @@
 // 토네이도 탭의 설명. 근거: Rotunno (2013) 2.2절, 3.1~3.4절. 명세 docs/specs/06-tornado.md
 const m = s => `<div class="eq"><math display="block">${s}</math></div>`;
 export default {
-  title: '토네이도 형성', swirl: true,
+  title: '토네이도 형성', swirl: true, figcap: '연직 단면',
   lead: '이미 천천히 돌고 있는 공기가 상승류 아래로 모이면 어떤 소용돌이가 될까요? 슈퍼셀에서 토네이도가 생기는 전 과정이 아니라, 회전이 한곳으로 모여 강해지는 부분만 떼어 낸 축대칭 실험통입니다.',
   rates: [10, 20, 40, 80], rate0: 2, vscale: p => 0.55 * p.W,
   fields: [
@@ -34,4 +34,5 @@ export default {
   trust: '닫힌 원통 안에서 부력을 처방한 Fiedler 실험통을 그대로 계산합니다. 해석해 시험과, 총설 논문에 실린 수치해(Re = 10,000)의 값을 비교했습니다. 값은 속도 규모 W로 나눈 것입니다. <b>주의:</b> 논문은 통의 위쪽 절반에서 점성을 키웠는데 그 식을 확인하지 못해, 꼭대기에서 5배가 되는 함수를 추정해 썼습니다. 점성을 일정하게 두면 최대 접선풍이 기준보다 훨씬 커지므로, 통과한 항목도 이 추정에 의존합니다.',
   limits: ['<b>회전이 처음 생기는 과정.</b> 슈퍼셀에서는 수평 와도가 기울어지고, 하강류와 냉기가 지표 회전을 만듭니다. 3차원 과정이라 이 모델에는 없고, 처음부터 전체가 천천히 돕니다.', '<b>지표의 찬 공기를 들어 올리는 과정.</b> 실제로는 하층 메조사이클론이 만드는 위쪽 기압경도력이, 무거워서 올라가기 싫어하는 찬 공기를 끌어올릴 수 있는지가 토네이도 발생을 가르는 중요한 조건입니다. 이 실험통에는 찬 공기가 없습니다.', '구름과 비, 우박. 부력은 계산된 잠열이 아니라 정해 준 값입니다.', '난류와 여러 개의 흡입 소용돌이. 축을 중심으로 완전히 대칭이라고 가정합니다.', '깔때기구름과 먼지는 그리지 않습니다. 점은 공기 입자일 뿐입니다.', '점성이 실제 공기보다 훨씬 커서 소용돌이가 실제보다 굵습니다. 풍속을 실제 토네이도 등급으로 읽지 마세요.'],
   refs: ['Rotunno, R., 2013: The fluid dynamics of tornadoes. <i>Annu. Rev. Fluid Mech.</i>, 45, 59–84. <a href="https://doi.org/10.1146/annurev-fluid-011212-140639">doi</a>', 'Nolan, D. S., and B. F. Farrell, 1999: The structure and dynamics of tornado-like vortices. <i>J. Atmos. Sci.</i>, 56, 2908–2936.', 'Klemp, J. B., W. C. Skamarock, and J. Dudhia, 2007: Conservative split-explicit time integration methods for the compressible nonhydrostatic equations. <i>Mon. Wea. Rev.</i>, 135, 2897–2913. <a href="https://doi.org/10.1175/MWR3440.1">doi</a>'],
+  figure: { set: {}, t: 5400, field: 'v', max: 40, view: { x: [0, 3], z: [0, 7] }, bar: [1000, '1 km', 1 / 6], text: '천천히 돌던 공기가 상승류 아래로 모여 좁고 빠른 소용돌이가 됩니다. 색이 진할수록 중심축 둘레를 빠르게 도는 바람이고, 가장 빠른 곳은 지표 가까이에 있습니다.', cap: '회전비 0.025, 90분 뒤의 연직 단면' },
 };

@@ -1,6 +1,6 @@
 // 문헌 벤치마크와 해석해 시험을 돌려 web/data/*.json(화면용)과 docs/verification/*.md(보고서)를 만든다.
 // 합격 범위는 docs/specs에 미리 적은 값이다. 여기서 바꾸지 않는다.
-// 사용: node scripts/verify.mjs [gust-front|tornado]   (--chamber Om noslip 은 내부 호출용)
+// 사용: node scripts/verify.mjs [gust-front|tornado|rossby-wave|cyclone]   (--chamber Om noslip 은 내부 호출용)
 import fs from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -19,6 +19,11 @@ function save(id, title, rows, extra = '') {
   console.log(`${id}: 통과 ${rows.filter(r => r.pass).length}, 미달 ${rows.filter(r => r.pass === false).length}, 비교만 ${rows.filter(r => r.pass === null).length}`); rows.filter(r => r.pass === false).forEach(r => console.log('  ✗', r.name, r.got, '기준', r.ref));
 }
 const py = a => JSON.parse(execFileSync(process.env.PYTHON || 'conda', process.env.PYTHON ? ['verify/analytic.py', ...a] : ['run', '-n', 'cli', 'python', 'verify/analytic.py', ...a], { encoding: 'utf8' }).trim().split('\n').at(-1));
+
+// 지도형 모델: verify/<현상>.mjs가 표를 만든다. Python 쪽은 verify/waves.py
+const waves = q => { const i = 'tmp/waves_in.json', o = 'tmp/waves_out.json', a = ['verify/waves.py', i, o]; fs.writeFileSync(i, JSON.stringify(q)); execFileSync(process.env.PYTHON || 'conda', process.env.PYTHON ? a : ['run', '-n', 'cli', 'python', ...a], { stdio: 'inherit' }); return JSON.parse(fs.readFileSync(o)); };
+for (const id of ['rossby-wave', 'cyclone']) if (want(id) && fs.existsSync(`verify/${id}.mjs`)) { const V = await import(`../verify/${id}.mjs`); save(id, V.title, V.default({ row, waves }), V.note); }
+if (!want('gust-front') && !want('tornado')) process.exit();
 
 const gw = C.gravityWave(), ek = C.ekman(); fs.writeFileSync('tmp/profiles.json', JSON.stringify({ gw: { x: gw.xs, q: gw.num }, ekman: ek })); const P = py(['tmp']);
 

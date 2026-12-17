@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>기상 현상 실험실</title>
 <meta name="description" content="행성규모에서 미규모까지, 기상 현상을 지배방정식으로 직접 계산하며 배우는 교육용 시뮬레이터">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 24h26M3 24c6 0 8-3 10-8s7-7 11-4 1 8-3 7-2-5 1-4' fill='none' stroke='%238f0f5e' stroke-width='2.6' stroke-linecap='round'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 24h26M3 24c6 0 8-3 10-8s7-7 11-4 1 8-3 7-2-5 1-4' fill='none' stroke='%231f3fae' stroke-width='2.6' stroke-linecap='round'/></svg>">
 <link rel="preload" href="fonts/lab-sans-kr-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/style.css">
@@ -20,6 +20,7 @@
   <p>제작 <strong>Hyeonsik Yoon</strong> <a href="mailto:gusdbs16@knu.ac.kr">gusdbs16@knu.ac.kr</a></p>
   <p>교육용 이상화 모델입니다. 실제 예보나 방재 판단에 쓰지 마세요.</p>
 </footer>
-<script type="module" src="app.js"></script>
+<script>/* 파일 하나를 못 받으면 빈 화면이 되므로 두 번까지 다시 연다 */ var again = function () { var n = +sessionStorage.again || 0; if (n < 2) { sessionStorage.again = n + 1; setTimeout(function () { location.reload(); }, 400); } else document.getElementById('main').textContent = '페이지를 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요.'; };</script>
+<script type="module" src="app.js" onerror="again()"></script>
 </body>
 </html>
