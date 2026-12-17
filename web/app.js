@@ -19,7 +19,8 @@ function siblings(sim) {
 
 // 시간 표시: 구름 규모는 분:초, 지구 규모는 일
 const CLOCK = { min: { sec: 60, name: '분', clock: t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, rate: r => `${r}배`, real: r => `실제 ${r.toFixed(0)}배`, label: '적분 속도' },
-  day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간/초` : `${r / 86400}일/초`, real: r => `실제 ${(r / 3600).toFixed(0)}시간/초`, label: '적분 속도' } };
+  day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간/초` : `${r / 86400}일/초`, real: r => `실제 ${(r / 3600).toFixed(0)}시간/초`, label: '적분 속도' },
+  year: { sec: 31536000, name: '년', clock: t => `${(t / 31536000).toFixed(1)}년`, rate: r => r < 31536000 ? `${(r / 2628000).toFixed(0)}개월/초` : `${r / 31536000}년/초`, real: r => `실제 ${(r / 2628000).toFixed(0)}개월/초`, label: '적분 속도' } };
 
 class Lab {
   constructor(model, content, report) {
@@ -39,10 +40,10 @@ class Lab {
         <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" ${i === c.rate0 ? 'selected' : ''}>${this.T.rate(r)}</option>`).join('')}</select></label>
         <span class="clock"><b id="clk">0:00</b> <span id="real"></span></span></div>
       <div class="bar"><label>채색 변수 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
-        <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>바람 벡터</label><label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>
+        <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>${c.arrowLabel || '바람 벡터'}</label>${c.particles === null ? '' : `<label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>`}
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
-      <div class="views ${c.globe ? 'globe' : ''}"><figure class="view wide">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas><div class="tip" hidden></div></figure>
-        ${c.swirl ? '<figure class="view"><figcaption>공기 입자의 이동 경로 (투시도)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>정사도법 투영 (드래그 또는 방향키로 회전)</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="같은 결과의 정사도법 지도"></canvas></figure>' : ''}</div>
+      <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}"><figure class="view wide">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas><div class="tip" hidden></div></figure>
+        ${c.swirl ? '<figure class="view"><figcaption>공기 입자의 이동 경로 (투시도)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>정사도법 투영 (드래그 또는 방향키로 회전)</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="같은 결과의 정사도법 지도"></canvas></figure>' : ''}${c.hov ? `<figure class="view"><figcaption>${c.hov.cap}</figcaption><canvas id="sw" role="img" aria-label="시간–경도 단면"></canvas></figure>` : ''}</div>
       <div class="legend"><span id="lo"></span><canvas id="lg" width="220" height="12"></canvas><span id="hi"></span><span class="say" id="say"></span></div>
       <p class="msg" id="msg" role="status"></p>
     </section>
@@ -60,7 +61,7 @@ class Lab {
     $('#field').onchange = e => { this.setField(e.target.value); }; $('#csv').onclick = () => this.csv();
     for (const id of ['arrows', 'particles', 'contour']) if ($('#' + id)) $('#' + id).onchange = () => this.draw();
     main.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { const l = c.lessons[b.dataset.l]; Object.assign(this.p, Object.fromEntries(this.m.params.map(q => [q.key, q.def])), l.set); if (l.field) { $('#field').value = l.field; this.setField(l.field); } this.controls(); this.restart(true); $('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
-    this.sec = new SectionView($('#sec'), this.m.view, $('.view .tip')); this.sw = c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : null;
+    this.sec = new SectionView($('#sec'), this.m.view, $('.view .tip')); this.sw = c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : c.hov ? new SectionView($('#sw'), c.hov.view) : null;
     this.charts = c.charts.map(s => { const d = document.createElement('div'); $('#charts').append(d); return new Chart(d, s, this.tMax(), this.T); });
     this.ro = new ResizeObserver(() => { this.sec.size(); this.sw?.size(); this.draw(); }); this.ro.observe($('.views')); this.controls();
   }
@@ -69,7 +70,7 @@ class Lab {
       : `<div class="ctl"><div><label for="c-${q.key}">${q.label}</label><output>${show(q, this.p[q.key])}</output></div><input type="range" id="c-${q.key}" data-k="${q.key}" min="${q.min}" max="${q.max}" step="${q.step}" value="${this.p[q.key]}">${q.sub ? `<small>${q.sub(this.p)}</small>` : ''}</div>`).join('');
     $('#ctl').oninput = e => { const q = this.m.params.find(x => x.key === e.target.dataset.k); this.p[q.key] = q.type === 'bool' ? e.target.checked : +e.target.value; if (q.type !== 'bool') e.target.parentElement.querySelector('output').textContent = show(q, this.p[q.key]); if (q.sub) e.target.parentElement.querySelector('small').textContent = q.sub(this.p); };
   }
-  need() { return [...new Set([this.field.key, ...(this.c.contour ? [this.c.contour.key] : [])])]; }
+  need() { const v = this.c.hov; return [...new Set([this.field.key, ...(v ? [v.key, v.contour.key] : []), ...(this.c.contour ? [this.c.contour.key] : [])])]; }
   restart(play) {
     this.run++; this.busy = true; this.fr = null; this.done = false; this.active = { ...this.p }; this.say(''); this.charts.forEach(c => c.reset(true, this.tMax())); this.tm = this.tMax(); this.log = [];
     this.setPlay(play); this.worker.postMessage({ type: 'init', id: this.m.id, params: this.active, fields: this.need(), run: this.run });
@@ -79,7 +80,7 @@ class Lab {
   next() { if (!this.playing || this.busy) return; this.busy = true; this.t0 = performance.now(); this.worker.postMessage({ type: 'advance', dt: this.rate / 20, budget: 60, tMax: this.tm, fields: this.need(), run: this.run }); }
   on(d) {
     if (d.run !== this.run) return;
-    if (d.type === 'grid') { this.sec.grid(d); this.sw?.grid(d); return; }
+    if (d.type === 'grid') { this.sec.grid(d); this.sw?.grid(this.c.hov ? this.c.hov.grid(d) : d); return; }
     this.fr = d; this.busy = false; if (!d.still) { this.charts.forEach(c => c.push(d.t, d.diag)); this.log.push([d.t, d.diag]); }
     this.draw(); if (!this.lastC || performance.now() - this.lastC > 200 || d.t >= this.tm) { this.charts.forEach(c => c.draw()); this.lastC = performance.now(); }
     $('#clk').textContent = this.T.clock(d.t);
@@ -91,7 +92,7 @@ class Lab {
   draw() {
     if (!this.fr) return; const f = this.field, data = this.fr.f[f.key]; if (!data) return; const max = num(f.max, this.active);
     const on = id => $('#' + id)?.checked;
-    const o = { field: f, max, contour: on('contour') ? { ...this.c.contour, step: num(this.c.contour.step, this.active) } : null, particles: on('particles'), arrows: on('arrows'), vscale: this.c.vscale(this.active), pins: this.c.pins?.(this.active) }; this.sec.draw(this.fr, o); this.sw?.draw(this.fr, o);
+    const o = { field: f, max, contour: on('contour') ? { ...this.c.contour, step: num(this.c.contour.step, this.active) } : null, particles: on('particles'), arrows: on('arrows'), vscale: this.c.vscale(this.active), pins: this.c.pins?.(this.active) }; this.sec.draw(this.fr, o); const v = this.c.hov; this.sw?.draw(this.fr, v ? { field: { key: v.key }, max: v.max, contour: v.contour } : o);
     const k = f.key + max; if (this.lgk !== k) { this.lgk = k; const x = $('#lg').getContext('2d'), L = lut(f.kind), n = L.length / 3; for (let i = 0; i < 220; i++) { const j = 3 * Math.floor(i / 220 * n); x.fillStyle = `rgb(${L[j]},${L[j + 1]},${L[j + 2]})`; x.fillRect(i, 0, 1, 12); }
       const sc = f.scale || 1; $('#lo').textContent = f.kind === 'seq' ? '0' : fmt(-max * sc); $('#hi').textContent = `${fmt(max * sc)} ${f.unit}`; $('#say').textContent = f.say; }
   }
