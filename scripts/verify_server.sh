@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 공용 서버에서 빠른 시험, 검증, 첫 화면 그림 계산을 돌리고 결과 파일만 같은 브랜치에 커밋·push한다.
-# 사용: scripts/verify_server.sh <브랜치> [gust-front tornado ...]   (탭을 안 적으면 모두)
+# 사용: scripts/verify_server.sh <브랜치> [--fresh] [gust-front tornado ...]   (탭을 안 적으면 모두)
+# 입력이 같은 계산은 tmp/verify-cache/의 이전 결과를 다시 쓴다. --fresh는 모두 다시 계산한다.
 # CPU는 VERIFY_CPUS개(기본 32)로 묶고 우선순위를 낮춘다. 코드는 서버에서 고치지 않는다.
 set -euo pipefail
 cd "$(dirname "$0")/.."
