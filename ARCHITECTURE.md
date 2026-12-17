@@ -10,6 +10,8 @@ web/core/worker.js    Web Worker. 화면이 요청한 시간만큼 적분하고 
 web/sims/registry.js  규모(행성·종관·중·미)와 현상 목록
 web/sims/<id>/model.js    초기조건, 경계조건, 조절값 범위, 진단 (시험과 화면이 함께 사용)
 web/sims/tornado/physics.js  토네이도의 물리 설정. 긴 계산은 이 파일과 솔버에만 의존한다
+web/sims/thermal/physics.js  열기포의 물리 설정 (공통 솔버의 축대칭 형태)
+web/sims/enso/physics.js     적도 해양–대기 결합 모델 (모드 전개, 이 탭 전용)
 web/sims/<id>/content.js  설명, 색 필드, 그래프, 실험 과제, 한계, 참고문헌
 web/ui/               첫 화면과 그리기 (색, 단면·지도, 지구본, 등치선, 시계열)
 web/css/tokens.css    색·글꼴·간격. 다른 파일에는 값을 직접 쓰지 않는다 (docs/design.md)
