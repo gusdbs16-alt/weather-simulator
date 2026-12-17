@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 공용 서버에서 검증을 돌리고 결과 파일만 같은 브랜치에 커밋·push한다.
+# 공용 서버에서 빠른 시험, 검증, 첫 화면 그림 계산을 돌리고 결과 파일만 같은 브랜치에 커밋·push한다.
 # 사용: scripts/verify_server.sh <브랜치> [gust-front tornado ...]   (탭을 안 적으면 모두)
 # CPU는 VERIFY_CPUS개(기본 32)로 묶고 우선순위를 낮춘다. 코드는 서버에서 고치지 않는다.
 set -euo pipefail
@@ -17,6 +17,7 @@ code=$(git rev-parse --short HEAD); echo "$(date '+%F %T') $branch $code 검증 
 low="nice -n 10 taskset -c 0-$((cpus - 1))"
 $low node --test tests/
 $low node scripts/verify.mjs "$@"
+$low node scripts/snapshots.mjs "$@"
 
 git add web/data docs/verification
 if git diff --cached --quiet; then echo "결과가 이전과 같습니다."; else
