@@ -11,8 +11,6 @@ export function straka(dx, tEnd = 900) {
   const b = s.totals(), wall = (performance.now() - t0) / 1000;
   return { s, wall, front: frontPos(s), th: s.minmax('th'), u: mm(s.u), w: mm(s.w), p: s.minmax('p').map(v => v / 100), dMass: b.mass / a.mass - 1, dTheta: b.theta / a.theta - 1, dThetaP: (b.theta - a.theta) };
 }
-/** 벤치마크용 촘촘한 격자 */
-export const FINE = { nr: 110, nz: 80, dr0: 0.005, dz0: 0.004, dt: 0.5 };
 export { GRID };
 const mm = a => { let l = Infinity, h = -Infinity; for (const v of a) { if (v < l) l = v; if (v > h) h = v; } return [l, h]; };
 export { mm };

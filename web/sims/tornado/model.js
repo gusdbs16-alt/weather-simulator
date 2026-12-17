@@ -2,7 +2,7 @@
 import { Solver, stretched, CONST } from '../../core/solver.js';
 
 const H = 10000; // 통 높이 [m]
-export const GRID = { nr: 80, nz: 60, dr0: 0.008, dz0: 0.006, dt: 0.5 };
+export const GRID = { nr: 110, nz: 80, dr0: 0.005, dz0: 0.004, dt: 0.4 };
 /** 위로 갈수록 커지는 점성의 배율 ν(z)/ν₀. Fiedler (1994) 식 14, ν₁ = 2×10⁻³ (무차원), ν₀ = 1/Re */
 export const NU1 = 2e-3;
 export const viscProfile = Re => z => 1 + (NU1 * Re - 1) * 0.5 * (1 + Math.tanh(4 * (z / H - 0.7)));
@@ -29,7 +29,7 @@ export default {
   id: 'tornado',
   params: [
     { key: 'Om', label: '회전비 Ω', unit: '', min: 0, max: 0.1, step: 0.005, def: 0.025 },
-    { key: 'W', label: '부력의 속도 규모 W', unit: 'm/s', min: 20, max: 40, step: 5, def: 40 },
+    { key: 'W', label: '부력의 속도 규모 W', unit: 'm/s', min: 20, max: 30, step: 5, def: 30 },
     { key: 'Re', label: '레이놀즈수 Re', unit: '', min: 2000, max: 4000, step: 500, def: 4000 },
     { key: 'noslip', label: '지표 마찰', type: 'bool', def: true },
   ],
