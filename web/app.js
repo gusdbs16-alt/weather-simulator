@@ -1,5 +1,5 @@
 // 탭 전환과 실험 화면. 계산은 전부 core/worker.js에서 한다.
-import { SCALES, SIMS, loadModel, loadContent } from './sims/registry.js';
+import { SCALES, SIMS, heading, loadModel, loadContent } from './sims/registry.js';
 import { home } from './ui/home.js';
 import { SectionView, SwirlView, fmt } from './ui/view.js';
 import { GlobeView } from './ui/globe.js';
@@ -33,7 +33,7 @@ class Lab {
 
   html(rep) {
     const c = this.c, g = [...new Set(c.fields.map(f => f.group))];
-    main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${c.title}</h1><p class="lead">${c.lead}</p></header>${trial(rep)}
+    main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${heading(SIMS.find(s => s.id === this.m.id))}</h1><p class="lead">${c.lead}</p></header>${trial(rep)}
     <div class="lab"><section class="stage" aria-label="시뮬레이션">
       <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">초기화</button>
         <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" ${i === c.rate0 ? 'selected' : ''}>${this.T.rate(r)}</option>`).join('')}</select></label>

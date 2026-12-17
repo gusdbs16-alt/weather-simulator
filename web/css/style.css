@@ -72,6 +72,7 @@ label.chk { display: inline-flex; gap: var(--space-xs); align-items: center; min
 .sub > * { display: flex; align-items: center; min-height: 44px; } .sub span { color: var(--color-muted); } .sub .of { color: var(--color-ink); font-weight: 600; }
 .sub a[aria-current] { color: var(--color-accent); font-weight: 600; text-decoration: none; }
 .head { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-sm) var(--space-xl); align-items: end; margin-bottom: var(--space-xl); } .head h1 { font-size: var(--text-home); line-height: 1.12; }
+.en { display: inline-block; font-size: 0.55em; font-weight: 600; letter-spacing: -0.02em; color: var(--color-muted); }
 .trial { margin-bottom: var(--space-lg); padding: var(--space-sm) var(--space-md); background: var(--color-paper-2); max-width: 88ch; font-size: var(--text-sm); } .trial b { color: var(--color-warn); }
 .lab { display: grid; grid-template-columns: minmax(0, 1fr) 312px; gap: var(--space-xl); align-items: start; }
 .stage { min-width: 0; }

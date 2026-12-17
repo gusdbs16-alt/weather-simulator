@@ -1,5 +1,5 @@
 // 첫 화면. 그림은 모두 모델이 미리 계산해 둔 결과(data/snap/*.json, scripts/snapshots.mjs)이고 장식으로 그린 것은 없다.
-import { SCALES, SIMS } from '../sims/registry.js';
+import { SCALES, SIMS, heading } from '../sims/registry.js';
 import { SectionView } from './view.js';
 import { GlobeView } from './globe.js';
 
@@ -10,7 +10,7 @@ const state = rep => { if (!rep) return '검증 기록이 없습니다'; const b
 const ruler = ([, label, w]) => `<div class="bar-km" aria-hidden="true"><i style="width:${w * 100}%"></i>${label}</div>`;
 
 function article({ s, c, rep }) {
-  const g = c.figure, txt = `<div class="txt"><h3><a href="#${s.id}">${c.title}</a></h3><p>${g.text}</p><p class="st">${g.cap}. ${state(rep)}</p></div>`, cv = (i, l) => `<canvas data-f="${s.id}:${i}" role="img" aria-label="${c.title}: ${l}"></canvas>`;
+  const g = c.figure, txt = `<div class="txt"><h3><a href="#${s.id}">${heading(s)}</a></h3><p>${g.text}</p><p class="st">${g.cap}. ${state(rep)}</p></div>`, cv = (i, l) => `<canvas data-f="${s.id}:${i}" role="img" aria-label="${c.title}: ${l}"></canvas>`;
   if (g.shape === 'trio') return `<article class="fig wide">${txt}<div class="trio">${g.fields.map((f, i) => `<div><p class="cap">${f[2]}</p><div>${cv(i, f[2])}</div>${i ? '' : ruler(g.bar)}</div>`).join('')}</div></article>`;
   if (g.shape === 'wide') return `<article class="fig wide">${txt}<div><div>${cv(0, g.cap)}</div>${ruler(g.bar)}</div></article>`;
   return `<article class="fig side"><div><div>${cv(0, g.cap)}</div>${ruler(g.bar)}</div>${txt}</article>`;
