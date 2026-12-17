@@ -4,6 +4,6 @@ const BLUE = ['#9dc8f7', '#519ced', '#2370cd', '#0f4a96', '#0a2c5c'], RED = ['#f
 const ramp = (stops, n) => { const c = stops.map(hex), o = new Uint8Array(n * 3); for (let i = 0; i < n; i++) { const x = i / (n - 1) * (c.length - 1), a = Math.min(Math.floor(x), c.length - 2), f = x - a; for (let j = 0; j < 3; j++) o[3 * i + j] = c[a][j] + f * (c[a + 1][j] - c[a][j]); } return o; };
 export const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 export function lut(kind) {
-  const mid = css('--mid');
+  const mid = css('--map-mid');
   return kind === 'seq' ? ramp([mid, ...BLUE], 256) : ramp([...BLUE].reverse().concat(mid, RED), 257);
 }
