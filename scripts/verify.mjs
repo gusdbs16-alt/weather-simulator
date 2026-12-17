@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import os from 'node:os';
 import * as C from '../tests/cases.mjs';
 const run = promisify(execFile), self = process.argv[1], arg = process.argv.slice(2);
+if (arg[0] === '--f94') { const { s, hist, ...o } = C.fiedler({ Om: +arg[1] / 2, Re: 1 / +arg[2], noslip: arg[3] === '1', W: 20, f94: true, grid: { ...C.GRID, dt: 0.35 } }, 100, 20); console.log(JSON.stringify(o)); process.exit(); }
 if (arg[0] === '--chamber') { const { s, hist, ...o } = C.fiedler({ Om: +arg[1], noslip: arg[2] === '1' }, 60, 10); console.log(JSON.stringify(o)); process.exit(); }
 process.chdir(new URL('..', import.meta.url).pathname); fs.mkdirSync('tmp', { recursive: true });
 const date = new Date().toLocaleDateString('sv-SE'), pct = (v, r) => `${((v / r - 1) * 100).toFixed(1)} %`, want = n => !arg.length || arg.includes(n);
@@ -49,8 +50,14 @@ if (want('gust-front')) {
 
 if (want('tornado')) {
   const ref = [[0.01, 1, .32, .94, .58, -.14], [0.025, 1, .68, 1.30, 1.37, -.29], [0.08, 1, .88, .59, .64, -.52], [0.01, 0, .56, .71, .67, -.13], [0.025, 0, .69, .65, .59, -.15], [0.08, 0, .78, .58, .57, -.14]];
-  const q = [...ref], out = []; await Promise.all(Array.from({ length: +process.env.VERIFY_JOBS || Math.min(6, os.cpus().length - 1) }, async () => { for (let c; (c = q.shift());) { const { stdout } = await run(process.execPath, [self, '--chamber', c[0], c[1]]); out.push([c, JSON.parse(stdout)]); console.log('실험통', c[0], c[1], stdout.trim()); } }));
-  const get = (o, n) => out.find(([c]) => c[0] === o && c[1] === n)[1], rows = [], cmp = (n, v, r, t) => row(n, r.toFixed(2), `${v.toFixed(2)} (${pct(v, r)})`, t ? `±${t} %` : '기준 없음', t ? Math.abs(v / r - 1) <= t / 100 : null);
+  // Fiedler (1994) Fig. 6, 8, 12: [2Ω, ν₀, 바닥 점착, −u 최소, v 최대, w 최대, −φ 최소, 정상 상태인가]
+  const F94 = [[0, 2.5e-4, 1, .151, 0, .790, 0, 1], [.02, 2.5e-4, 1, .150, .353, .930, .184, 1], [.05, 2.5e-4, 1, .377, .858, 1.58, 1.60, 1], [.07, 2.5e-4, 1, .541, 1.04, 1.70, 1.97, 1], [.10, 2.5e-4, 1, .517, .891, 1.12, 1.24, 1], [.20, 2.5e-4, 1, .507, .836, .382, .580, 1],
+    [0, 1.25e-4, 1, .163, 0, .774, 0, 1], [.02, 1.25e-4, 1, .151, .494, 1.09, .392, 1], [.04, 1.25e-4, 1, .502, 1.09, 1.98, 2.35, 1], [.05, 1.25e-4, 1, .590, 1.08, 1.51, 1.66, 0], [.07, 1.25e-4, 1, .620, 1.04, 1.13, 1.24, 1], [.20, 1.25e-4, 1, .682, 1.11, .512, .685, 0], [.07, 2.5e-4, 0, 0, .9027, .5727, .6644, 1]];
+  const q = [...ref.map(c => ['--chamber', c]), ...F94.map(c => ['--f94', c])], out = []; await Promise.all(Array.from({ length: +process.env.VERIFY_JOBS || Math.min(6, os.cpus().length - 1) }, async () => { for (let j; (j = q.shift());) { const [kind, c] = j, { stdout } = await run(process.execPath, [self, kind, ...c.slice(0, 3)]); out.push([c, JSON.parse(stdout), kind]); console.log(kind, c.slice(0, 3).join(' '), stdout.trim()); } }));
+  const get = (o, n) => out.find(([c, , kind]) => kind === '--chamber' && c[0] === o && c[1] === n)[1], rows = [], cmp = (n, v, r, t) => row(n, r.toFixed(2), `${v.toFixed(2)} (${pct(v, r)})`, t ? `±${t} %` : '기준 없음', t ? Math.abs(v / r - 1) <= t / 100 : null);
+  for (const c of F94) { const o = out.find(x => x[0] === c)[1], [om, nu, ns, u, v, w, f, st] = c, ref = [], got = [];
+    let ok = true; for (const [n, x, r, t, small] of [['v', o.vmax, v, st ? 10 : 15, .03], ['w', o.wmax, w, st ? 10 : 15, .03], ['−φ', -o.pmin, f, st ? 10 : 15, .03], ['−u', -o.umin, u, st ? 15 : 20, .045]]) { if (!r) continue; const pass = Math.abs(x - r) <= (r < 0.3 ? small : r * t / 100); ok &&= pass; ref.push(`${n} ${r.toFixed(2)}`); got.push(`${n} ${x.toFixed(2)} (${pct(x, r)}${pass ? '' : ', 벗어남'})`); }
+    rows.push(row(`Fiedler: 2Ω=${om.toFixed(2)}, ν₀=${(nu * 1e4).toFixed(2)}×10⁻⁴${ns ? '' : ', 자유활강'}`, ref.join(', '), got.join(', '), st ? '±10 % (u ±15 %)' : '±15 % (u ±20 %)', ok)); }
   for (const [om, ns, v, w, f, u] of ref) { const o = get(om, ns), n = `Ω=${om} ${ns ? '마찰' : '자유활강'}`; rows.push(cmp(`${n}: v 최대`, o.vmax, v, 15), cmp(`${n}: w 최대`, o.wmax, w, ns ? 20 : 0), cmp(`${n}: 기압 최대−최소`, o.dphi, f, ns ? 20 : 0), cmp(`${n}: u 최소`, o.umin, u, 0)); }
   const a = get(0.01, 1), b = get(0.025, 1), c = get(0.08, 1), ax = o => [o.w05, o.w20, o.w60, o.w80].map(x => x.toFixed(2)).join(', ');
   rows.push(row('Ω=0.01 마찰: 중심축 전체가 상승', '한 세포', `높이 0.05, 0.2, 0.6, 0.8h의 w = ${ax(a)}`, '모두 상승', [a.w05, a.w20, a.w60, a.w80].every(x => x > 0)),
@@ -61,5 +68,5 @@ if (want('tornado')) {
   const lo = C.lambOseen(), so = C.solidBody(), cy = C.closedConservation('cyl');
   rows.push(row('Lamb–Oseen 소용돌이 감쇠 (해석해)', `${lo.exact.toFixed(3)} m/s`, `${lo.vmax.toFixed(3)} m/s`, '±2 %', lo.err <= 0.02), row('강체 회전 유지', '0', so.err.toExponential(1), '10⁻³ 이하', so.err <= 1e-3 && so.uw <= 1e-3),
     row('선형 Ekman 층 (Python 경계값 풀이)', '0', `u ${(P.ekman_u * 100).toFixed(1)} %, v ${(P.ekman_v * 100).toFixed(1)} %`, '5 % 이하', P.ekman_u <= 0.05 && P.ekman_v <= 0.05), row('각운동량 총량 보존 (마찰 없음)', '0', cy.ang.toExponential(1), '10⁻¹² 이하', cy.ang <= 1e-12), row('각운동량이 처음 최댓값을 넘지 않음', '0', `${(cy.over * 100).toFixed(3)} %`, '1 % 이하', cy.over <= 0.01));
-  save('tornado', '토네이도 형성', rows, '\n기준값: Rotunno (2013) Fig. 10(마찰), Fig. 11(자유활강)에 적힌 최소·최대. 모두 W로 나눈 무차원 값이며 마지막 10 시간 단위의 평균이다.\n원문은 위쪽 절반에서 점성을 키웠지만 식을 확인하지 못했다. 이 모델은 꼭대기에서 5배가 되는 함수를 추정해 쓴다. 점성을 일정하게 두면 v 최대가 기준을 크게 벗어나므로(Ω=0.025 마찰에서 1.11), 통과한 항목도 이 추정에 의존한다. 민감도 표는 docs/specs/06-tornado.md에 있다.\n');
+  save('tornado', '토네이도 형성', rows, '\n기준값: Rotunno (2013) Fig. 10(마찰), Fig. 11(자유활강)에 적힌 최소·최대. 모두 W로 나눈 무차원 값이며 마지막 10 시간 단위의 평균이다. Fiedler로 시작하는 줄은 Fiedler (1994) Fig. 6, 8, 12의 값이고 마지막 20 시간 단위의 평균이다.\n위로 갈수록 커지는 점성은 Fiedler (1994) 식 14를 쓴다. Rotunno (2013)가 꼭대기 값(ν₁ = 2×10⁻³)까지 같게 썼는지는 적혀 있지 않아 추정이다.\n');
 }

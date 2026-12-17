@@ -3,16 +3,16 @@ import { Solver, stretched, CONST } from '../../core/solver.js';
 
 const H = 10000; // 통 높이 [m]
 export const GRID = { nr: 110, nz: 80, dr0: 0.005, dz0: 0.004, dt: 0.5 };
-/** 위쪽 절반의 점성 배율. 원문(Fiedler 1994)도 위쪽에서 점성을 키웠으나 식은 확인하지 못해 1→5의 매끈한 함수를 쓴다 */
-export const KTOP = 5;
-export const viscProfile = (top = KTOP) => z => z <= H / 2 ? 1 : 1 + (top - 1) * (2 * z / H - 1) ** 2;
+/** 위로 갈수록 커지는 점성의 배율 ν(z)/ν₀. Fiedler (1994) 식 14, ν₁ = 2×10⁻³ (무차원), ν₀ = 1/Re */
+export const NU1 = 2e-3;
+export const viscProfile = Re => z => 1 + (NU1 * Re - 1) * 0.5 * (1 + Math.tanh(4 * (z / H - 0.7)));
 
 /** 기본장과 설정. W: 부력이 줄 수 있는 속도 규모 √(2∫b dz) */
 export function config({ Om, Re, noslip, W }, grid = GRID) {
   const om = Om * W / H, b0 = W * W / H; // 중심축에서 ∫b dz = W²/2
   return {
     xf: stretched(2 * H, grid.nr, grid.dr0 * H, 30), zf: stretched(H, grid.nz, grid.dz0 * H),
-    dt: grid.dt, ns: 6, g: 0, geom: 'cyl', swirl: true, K: W * H / Re, Kz: viscProfile(), wallOmega: om,
+    dt: grid.dt, ns: 6, g: 0, geom: 'cyl', swirl: true, K: W * H / Re, Kz: viscProfile(Re), wallOmega: om,
     bc: { bottom: noslip ? 'noslip' : 'free', top: 'noslip', right: 'noslip' },
     force: (r, z) => { const q = Math.hypot(r, z - H / 2) / H; return q <= 0.5 ? b0 * 0.5 * (1 + Math.cos(2 * Math.PI * q)) : 0; },
   };
