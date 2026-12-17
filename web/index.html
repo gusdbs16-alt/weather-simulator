@@ -21,7 +21,7 @@
 </footer>
 <script type="module">
 // 브라우저에 남은 이전 판 파일과 새 파일이 섞이면 화면이 비므로, 모든 파일이 최신인지 먼저 확인한 뒤 연다. 목록은 npm run lint가 검사한다.
-const FILES = `app.js core/fft.js core/particles.js core/qg.js core/solver.js core/sphere.js core/worker.js css/tokens.css css/style.css sims/cyclone/content.js sims/cyclone/model.js sims/gust-front/content.js sims/gust-front/model.js sims/registry.js sims/rossby-wave/content.js sims/rossby-wave/model.js sims/tornado/content.js sims/tornado/model.js sims/tornado/physics.js ui/chart.js ui/colors.js ui/contour.js ui/globe.js ui/home.js ui/view.js`.split(' ');
+const FILES = `app.js core/fft.js core/particles.js core/qg.js core/solver.js core/sphere.js core/worker.js css/tokens.css css/style.css sims/cyclone/content.js sims/cyclone/model.js sims/gust-front/content.js sims/gust-front/model.js sims/registry.js sims/rossby-wave/content.js sims/rossby-wave/model.js sims/thermal/content.js sims/thermal/model.js sims/thermal/physics.js sims/tornado/content.js sims/tornado/model.js sims/tornado/physics.js ui/chart.js ui/colors.js ui/contour.js ui/globe.js ui/home.js ui/view.js`.split(' ');
 const style = href => new Promise((ok, no) => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: ok, onerror: no })));
 const fresh = async (f, n = 3) => { // 넷씩 나눠 받고, 실패한 파일만 세 번까지 다시 받는다
   try { const r = await fetch(f, { cache: 'no-cache' }); if (!r.ok) throw Error(`${f} ${r.status}`); await r.arrayBuffer(); } catch (e) { if (!n) throw e; await new Promise(ok => setTimeout(ok, 100)); await fresh(f, n - 1); }
