@@ -27,7 +27,7 @@ export class SectionView {
   draw(fr, o) {
     if (!this.g) return; this.fr = fr; this.o = o;
     const { ctx, pw, ph, dpr } = this, f = fr.f[o.field.key]; if (!f) return;
-    const key = o.field.kind + css('--mid'); if (this.lk !== key) { this.l = lut(o.field.kind); this.lk = key; }
+    const key = o.field.kind + css('--map-mid'); if (this.lk !== key) { this.l = lut(o.field.kind); this.lk = key; }
     const L = this.l, im = this.im && this.im.width === pw && this.im.height === ph ? this.im : (this.im = this.off.getContext('2d').createImageData(pw, ph)), D = im.data, div = o.field.kind !== 'seq', m = o.max;
     const odd = this.view.mirror && o.field.odd;
     for (let q = 0, n = 0; q < ph; q++) for (let x = 0; x < pw; x++, n += 4) {
@@ -46,7 +46,7 @@ export class SectionView {
   contour(f, step) { // 이동 사각형, 값 단위로 고정 간격
     if (!f) return; const { ctx, pw, ph } = this, s = 4, nx = Math.floor((pw - 1) / s), nz = Math.floor((ph - 1) / s);
     const V = new Float32Array((nx + 1) * (nz + 1)); for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) V[k * (nx + 1) + i] = this.at(f, i * s, k * s) / step;
-    ctx.beginPath(); ctx.strokeStyle = css('--ink'); ctx.globalAlpha = 0.55; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.strokeStyle = css('--color-ink'); ctx.globalAlpha = 0.55; ctx.lineWidth = 0.8;
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
       const c = k * (nx + 1) + i, q = [V[c], V[c + 1], V[c + nx + 2], V[c + nx + 1]], lo = Math.min(...q), hi = Math.max(...q);
       for (let l = Math.ceil(lo - 0.5) + 0.5; l < hi; l++) { // …, -1.5, -0.5, 0.5, … 배
@@ -58,12 +58,12 @@ export class SectionView {
   }
   dots(P) {
     const { ctx } = this, mir = this.view.mirror;
-    for (const [tag, col] of [[0, css('--ink2')], [1, css('--ink')]]) { ctx.fillStyle = col; ctx.globalAlpha = tag ? 0.85 : 0.5; ctx.beginPath();
+    for (const [tag, col] of [[0, css('--color-muted')], [1, css('--color-ink')]]) { ctx.fillStyle = col; ctx.globalAlpha = tag ? 0.85 : 0.5; ctx.beginPath();
       for (let i = 0; i < P.length; i += 4) if (P[i + 3] === tag) { const x = mir && i % 8 ? -P[i] : P[i]; ctx.rect(this.px(x) - 0.8, this.pz(P[i + 1]) - 0.8, 1.7, 1.7); } ctx.fill(); }
     ctx.globalAlpha = 1;
   }
   arrows(u, w, vs) {
-    const { ctx, pw, ph } = this, s = 26; ctx.strokeStyle = css('--ink'); ctx.lineWidth = 1.1; ctx.globalAlpha = 0.8; ctx.beginPath();
+    const { ctx, pw, ph } = this, s = 26; ctx.strokeStyle = css('--color-ink'); ctx.lineWidth = 1.1; ctx.globalAlpha = 0.8; ctx.beginPath();
     for (let z = s / 2 | 0; z < ph; z += s) for (let x = s / 2 | 0; x < pw; x += s) {
       const a = this.at(u, x, z, this.view.mirror), b = this.at(w, x, z), sp = Math.hypot(a, b), L = Math.min(sp / vs, 1.6) * s * 0.9; if (L < 2) continue;
       const cx = a / sp, cy = -b / sp, X = ML + x - cx * L / 2, Y = MT + z - cy * L / 2, ex = X + cx * L, ey = Y + cy * L, h = Math.min(5, L * 0.45);
@@ -72,7 +72,7 @@ export class SectionView {
     ctx.stroke(); ctx.globalAlpha = 1;
   }
   axes() {
-    const { ctx, pw, ph, x0, x1 } = this, z = this.view.z; ctx.font = '12px system-ui,sans-serif'; ctx.fillStyle = css('--ink2'); ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.strokeRect(ML, MT, pw, ph);
+    const { ctx, pw, ph, x0, x1 } = this, z = this.view.z; ctx.font = `12px ${css('--font-num')}`; ctx.fillStyle = css('--color-muted'); ctx.strokeStyle = css('--color-rule'); ctx.lineWidth = 1; ctx.strokeRect(ML, MT, pw, ph);
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; const sx = nice(x1 - x0, pw / 70), sz = nice(z[1] - z[0], Math.max(ph / 45, 2));
     for (let v = Math.ceil(x0 / sx) * sx; v <= x1 + 1e-9; v += sx) { const X = this.px(v * this.view.unit); ctx.fillText(+Math.abs(v).toFixed(2), X, MT + ph + 5); }
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; for (let v = z[0]; v <= z[1] + 1e-9; v += sz) ctx.fillText(+v.toFixed(2), ML - 6, this.pz(v * this.view.unit));
@@ -98,14 +98,14 @@ export class SwirlView {
     const P = fr.P, q = new Float32Array(P.length / 4 * 3);
     for (let i = 0, j = 0; i < P.length; i += 4, j += 3) { const r = P[i] / u, a = P[i + 2]; q[j] = W / 2 + r * Math.cos(a) * sc; q[j + 1] = y0 - P[i + 1] / u * zs + r * Math.sin(a) * sc * tilt; q[j + 2] = r > R ? NaN : Math.sin(a) * r / R; }
     if (fr.t !== this.lt) { this.prev.push(q); if (this.prev.length > 7) this.prev.shift(); this.lt = fr.t; }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, HH); ctx.strokeStyle = css('--line'); ctx.lineWidth = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, HH); ctx.strokeStyle = css('--color-rule'); ctx.lineWidth = 1;
     for (const r of [1, 2, 3, 4, 5]) { ctx.beginPath(); ctx.ellipse(W / 2, y0, r * sc, r * sc * tilt, 0, 0, 2 * Math.PI); ctx.stroke(); }
-    ctx.lineWidth = 1.3; ctx.lineCap = 'round'; const col = [css('--ink2'), css('--s1')], H = this.prev;
+    ctx.lineWidth = 1.3; ctx.lineCap = 'round'; const col = [css('--color-muted'), css('--series-1')], H = this.prev;
     for (const front of [0, 1]) for (const tag of [0, 1]) { ctx.strokeStyle = col[tag]; ctx.globalAlpha = (front ? 0.9 : 0.4) * (tag ? 1 : 0.6); ctx.beginPath();
       for (let j = 0, i = 3; j < q.length; j += 3, i += 4) { if (P[i] !== tag || !(Number.isFinite(q[j + 2])) || (q[j + 2] > 0) !== !!front) continue;
         ctx.moveTo(q[j], q[j + 1]); ctx.lineTo(q[j] + 0.1, q[j + 1]); let x = q[j], y = q[j + 1];
         for (let h = H.length - 2; h >= 0; h--) { const X = H[h][j], Y = H[h][j + 1]; if (Math.hypot(X - x, Y - y) > 40) break; ctx.lineTo(X, Y); x = X; y = Y; } }
       ctx.stroke(); }
-    ctx.globalAlpha = 1; ctx.fillStyle = css('--ink2'); ctx.font = '12px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText('바닥 원의 간격 1 km', W / 2, HH);
+    ctx.globalAlpha = 1; ctx.fillStyle = css('--color-muted'); ctx.font = `12px ${css('--font-num')}`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText('바닥 원의 간격 1 km', W / 2, HH);
   }
 }

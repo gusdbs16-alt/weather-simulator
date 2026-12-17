@@ -1,5 +1,6 @@
 // 탭 전환과 실험 화면. 계산은 전부 core/worker.js에서 한다.
-import { SIMS, loadModel, loadContent } from './sims/registry.js';
+import { SCALES, SIMS, loadModel, loadContent } from './sims/registry.js';
+import { home } from './ui/home.js';
 import { SectionView, SwirlView, fmt } from './ui/view.js';
 import { Chart } from './ui/chart.js';
 import { lut } from './ui/colors.js';
@@ -7,8 +8,11 @@ import { lut } from './ui/colors.js';
 const $ = (q, r = document) => r.querySelector(q), main = $('#main');
 let lab = null;
 
-function tabs(cur) {
-  $('#tabs').innerHTML = SIMS.map(s => s.ready ? `<a href="#${s.id}" ${s.id === cur ? 'aria-current="page"' : ''}>${s.title}</a>` : `<span aria-disabled="true">${s.title}<small>준비 중</small></span>`).join('');
+const tabs = cur => { $('#tabs').innerHTML = SCALES.map(g => `<a href="#${g.id}" ${g.id === cur ? 'aria-current="true"' : ''}>${g.title}</a>`).join(''); };
+/** 같은 규모의 현상 목록 */
+function siblings(sim) {
+  const g = SCALES.find(g => g.id === sim.scale), q = SIMS.filter(s => s.scale === sim.scale).sort((a, b) => b.ready - a.ready);
+  return `<nav class="sub" aria-label="${g.title} 현상"><span class="of">${g.title}</span>${q.map(s => s.ready ? `<a href="#${s.id}" ${s === sim ? 'aria-current="page"' : ''}>${s.title}</a>` : `<span>${s.title} (준비 중)</span>`).join('')}</nav>`;
 }
 
 class Lab {
@@ -23,28 +27,28 @@ class Lab {
 
   html(rep) {
     const c = this.c, g = [...new Set(c.fields.map(f => f.group))];
-    main.innerHTML = `<h1>${c.title}</h1><p class="lead">${c.lead}</p>${trial(rep)}
-    <div class="lab"><section class="card stage" aria-label="시뮬레이션">
-      <div class="bar"><button class="main" id="play">시작</button><button id="reset">처음부터</button>
+    main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${c.title}</h1><p class="lead">${c.lead}</p></header>${trial(rep)}
+    <div class="lab"><section class="sheet stage" aria-label="시뮬레이션">
+      <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">처음부터</button>
         <label>배속 <select id="rate">${c.rates.map((r, i) => `<option value="${r}" ${i === c.rate0 ? 'selected' : ''}>${r}배</option>`).join('')}</select></label>
         <span class="clock"><b id="clk">0:00</b> <span id="real"></span></span></div>
-      <div class="bar" style="margin-top:10px"><label>색 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <div class="bar"><label>색 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" id="arrows" checked>바람</label><label class="chk"><input type="checkbox" id="particles" ${c.swirl ? '' : 'checked'}>공기 입자</label>
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
-      <div class="views"><figure class="view" style="flex:1.25">${c.swirl ? '<figcaption>연직 단면</figcaption>' : ''}<canvas id="sec" role="img" aria-label="${c.title} 연직 단면"></canvas><div class="tip" hidden></div></figure>
+      <div class="views"><figure class="view wide">${c.swirl ? '<figcaption>연직 단면</figcaption>' : ''}<canvas id="sec" role="img" aria-label="${c.title} 연직 단면"></canvas><div class="tip" hidden></div></figure>
         ${c.swirl ? '<figure class="view"><figcaption>공기 입자가 지나는 길 (비스듬히 본 모습)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}</div>
       <div class="legend"><span id="lo"></span><canvas id="lg" width="220" height="12"></canvas><span id="hi"></span><span class="say" id="say"></span></div>
       <p class="msg" id="msg" role="status"></p>
     </section>
-    <aside class="card side"><h3>조절값</h3><div id="ctl"></div>
-      <div class="row"><button class="main" id="apply">이 값으로 실행</button><button id="def">기본값</button></div>
+    <aside class="side"><h2>조절값</h2><div id="ctl"></div>
+      <div class="row"><button type="button" class="btn" id="apply">이 값으로 실행</button><button type="button" class="btn" id="def">기본값</button></div>
       <p class="hint">다시 실행하면 이전 결과가 아래 그래프에 회색으로 남아 비교할 수 있습니다.</p></aside></div>
-    <div class="charts" id="charts"></div><p style="margin:12px 0 0"><button id="csv">시계열을 CSV로 저장</button></p>
-    <h2>직접 해보기</h2><ol class="steps">${c.lessons.map((l, i) => `<li class="card"><h3>${l.title}</h3><p>${l.text}</p>${l.set ? `<button data-l="${i}">${l.btn || '이 설정으로 실행'}</button>` : ''}</li>`).join('')}</ol>
-    <h2>왜 이렇게 움직이나</h2><div class="two">${c.why.map(w => `<section class="card"><h3>${w.title}</h3>${w.html}</section>`).join('')}</div>
-    <h2>이 결과를 믿을 수 있나</h2><div class="card"><p>${c.trust}</p>${table(rep)}</div>
-    <div class="two" style="margin-top:16px"><section class="card"><h3>이 모델이 다루지 않는 것</h3><ul>${c.limits.map(x => `<li>${x}</li>`).join('')}</ul></section>
-      <section class="card"><h3>참고문헌</h3><ul>${c.refs.map(x => `<li>${x}</li>`).join('')}</ul></section></div>`;
+    <div class="charts sheet" id="charts"></div><p class="csv"><button type="button" class="btn" id="csv">시계열을 CSV로 저장</button></p>
+    <section class="part"><h2>직접 해보기</h2><ol class="steps">${c.lessons.map((l, i) => `<li><h3>${l.title}</h3><p>${l.text}</p>${l.set ? `<button type="button" class="btn" data-l="${i}">${l.btn || '이 설정으로 실행'}</button>` : ''}</li>`).join('')}</ol></section>
+    <section class="part"><h2>왜 이렇게 움직이나</h2><div class="two">${c.why.map(w => `<section><h3>${w.title}</h3>${w.html}</section>`).join('')}</div></section>
+    <section class="part"><h2>이 결과를 믿을 수 있나</h2><p class="trust">${c.trust}</p><div class="sheet">${table(rep)}</div></section>
+    <section class="part"><h2>한계와 문헌</h2><div class="two"><section><h3>이 모델이 다루지 않는 것</h3><ul>${c.limits.map(x => `<li>${x}</li>`).join('')}</ul></section>
+      <section><h3>참고문헌</h3><ul>${c.refs.map(x => `<li>${x}</li>`).join('')}</ul></section></div></section>`;
     $('#play').onclick = () => this.toggle(); $('#reset').onclick = () => this.restart(false); $('#apply').onclick = () => this.restart(true);
     $('#def').onclick = () => { for (const q of this.m.params) this.p[q.key] = q.def; this.controls(); };
     $('#rate').onchange = e => { this.rate = +e.target.value; };
@@ -107,9 +111,17 @@ function table(rep) {
   return `<div class="tw"><table><thead><tr><th>확인한 것</th><th>기준</th><th>이 모델</th><th>합격 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${r.name}</td><td>${r.ref}</td><td>${r.got}</td><td>${r.tol}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${rep.date} 실행. 합격 범위는 계산 전에 정했고, 이 표는 검증 프로그램이 자동으로 만듭니다.</p>`;
 }
 
+const report = id => fetch(`data/${id}.json`).then(r => r.ok ? r.json() : null).catch(() => null);
+let turns = 0;
 async function route() {
-  const id = location.hash.slice(1), sim = SIMS.find(s => s.id === id && s.ready) || SIMS[0]; tabs(sim.id); lab?.close(); lab = null;
-  const [m, c, rep] = await Promise.all([loadModel(sim.id), loadContent(sim.id), fetch(`data/${sim.id}.json`).then(r => r.ok ? r.json() : null).catch(() => null)]);
-  document.title = `${c.title} | 중규모 기상 실험실`; lab = new Lab(m, c, rep); window.__lab = lab;
+  const id = location.hash.slice(1), sim = SIMS.find(s => s.id === id && s.ready), turn = ++turns;
+  lab?.close(); lab = window.__lab = null; tabs(sim ? sim.scale : id);
+  if (!sim) { // 첫 화면. #meso처럼 규모 이름이면 그 자리로 내려간다
+    const open = SIMS.filter(s => s.ready), reps = await Promise.all(open.map(s => report(s.id))); if (turn !== turns) return;
+    document.title = '기상 현상 실험실'; home(main, Object.fromEntries(open.map((s, i) => [s.id, reps[i]])));
+    const g = document.getElementById('scale-' + id); if (g) g.scrollIntoView({ block: 'start' }); else scrollTo(0, 0); return;
+  }
+  const [m, c, rep] = await Promise.all([loadModel(sim.id), loadContent(sim.id), report(sim.id)]); if (turn !== turns) return;
+  document.title = `${c.title} | 기상 현상 실험실`; lab = window.__lab = new Lab(m, c, rep); scrollTo(0, 0);
 }
 addEventListener('hashchange', route); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => lab?.draw()); route();

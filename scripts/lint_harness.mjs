@@ -23,8 +23,12 @@ for (const f of files.filter(f => /^web\/.*\.(js|html|css)$/.test(f))) { const t
   if (f === 'web/core/solver.js' && /^\s*import /m.test(t)) err('solver.js가 다른 모듈을 import함', '솔버는 독립이어야 합니다.');
   if (/(from|import\()\s*['"]https?:|<script[^>]+src=["']https?:|@import\s+url\(["']?https?:/.test(t)) err(`${f}: 외부 라이브러리`, '빌드·외부 의존성 없이 작성하세요.'); }
 
+// 색은 tokens.css에서만 정한다 (docs/design.md)
+{ const m = read('web/css/style.css').match(/#[0-9a-f]{3,8}\b(?=[^{]*})|oklch\(|rgba?\(/i); if (m) err(`style.css에 색을 직접 씀: ${m[0]}`, 'web/css/tokens.css에 토큰으로 옮기세요.'); }
+
 // 공개 탭마다 명세, 검증 보고서, 한계, 참고문헌. 미달이 있으면 공개 금지
-const { SIMS } = await import(path.join(root, 'web/sims/registry.js')), specs = fs.readdirSync('docs/specs');
+const { SIMS, SCALES } = await import(path.join(root, 'web/sims/registry.js')), specs = fs.readdirSync('docs/specs');
+for (const s of SIMS) { const g = SCALES.find(g => g.id === s.scale); if (!g || s.lo < g.lo || s.hi > g.hi) err(`${s.id}: 규모 칸과 크기가 맞지 않음`, 'registry.js의 scale, lo, hi를 확인하세요.'); }
 for (const s of SIMS.filter(s => s.ready)) {
   if (!specs.some(x => x.includes(s.id))) err(`${s.id}: 물리 명세 없음`, 'docs/specs/에 합격 기준을 먼저 쓰세요.');
   const j = `web/data/${s.id}.json`; if (!fs.existsSync(j)) err(`${s.id}: 검증 보고서 없음`, 'npm run verify');

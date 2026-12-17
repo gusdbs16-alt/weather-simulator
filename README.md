@@ -1,6 +1,6 @@
-# 중규모 기상 실험실
+# 기상 현상 실험실
 
-돌풍전선, 토네이도 같은 중규모 기상현상을 브라우저에서 **지배방정식을 직접 풀어** 보여주는 교육용 웹사이트입니다.
+돌풍전선, 토네이도 같은 기상 현상을 브라우저에서 **지배방정식을 직접 풀어** 보여주는 교육용 웹사이트입니다.
 화면의 바람, 온위, 기압, 공기 입자는 모두 비정역학 압축성 방정식의 수치해입니다.
 
 | 탭 | 상태 | 검증 |
@@ -29,5 +29,7 @@ Node 22 이상, Python 교차 검증에는 numpy와 scipy가 필요합니다.
 - 계획 `docs/plans/`, 물리 명세 `docs/specs/`, 검토 기록 `docs/reviews/`, 구조 `ARCHITECTURE.md`
 
 교육용 이상화 모델입니다. 실제 예보나 방재 판단에 쓰지 마세요.
+
+화면 디자인은 [Hallmark](https://github.com/Nutlope/hallmark)(MIT)의 Almanac 테마를 바탕으로 했고, 글꼴은 IBM Plex(OFL)를 줄여 이름을 바꾼 것입니다 (`web/fonts/OFL.txt`).
 
 제작: Hyeonsik Yoon (gusdbs16@knu.ac.kr)
