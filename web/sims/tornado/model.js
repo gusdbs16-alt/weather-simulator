@@ -29,7 +29,7 @@ export default {
   id: 'tornado',
   params: [
     { key: 'Om', label: '회전비 Ω', unit: '', min: 0, max: 0.1, step: 0.005, def: 0.025 },
-    { key: 'W', label: '부력의 속도 규모 W', unit: 'm/s', min: 20, max: 30, step: 5, def: 30 },
+    { key: 'W', label: '부력에 의한 속도 규모 W', unit: 'm/s', min: 20, max: 30, step: 5, def: 30 },
     { key: 'Re', label: '레이놀즈수 Re', unit: '', min: 2000, max: 4000, step: 500, def: 4000 },
     { key: 'noslip', label: '지표 마찰', type: 'bool', def: true },
   ],

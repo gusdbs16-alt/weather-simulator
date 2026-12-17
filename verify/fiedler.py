@@ -28,7 +28,7 @@ def d5(q, c, ax):          # 5차 풍상 ∂q/∂(index), q는 유령 셀 포함
     up = (-2*s(-3) + 15*s(-2) - 60*s(-1) + 20*s(0) + 30*s(1) - 3*s(2)) / 60
     dn = (2*s(3) - 15*s(2) + 60*s(1) - 20*s(0) - 30*s(-1) + 3*s(-2)) / 60
     return np.where(c >= 0, np.moveaxis(up, 0, ax), np.moveaxis(dn, 0, ax))
-hc, hf = lambda x: 0.5 * (x[2:] - x[:-2]), None
+hc = lambda x: 0.5 * (x[2:] - x[:-2])
 Jrf, Jrc = hc(np.concatenate([[rf[0]], rf, [rf[-1]]]))[G:-G], hc(np.concatenate([[rc[0]], rc, [rc[-1]]]))[G:-G]
 Jzf, Jzc = hc(np.concatenate([[zf[0]], zf, [zf[-1]]]))[G:-G], hc(np.concatenate([[zc[0]], zc, [zc[-1]]]))[G:-G]
 
@@ -69,8 +69,9 @@ def project(u, w):
 u, v, w = np.zeros((N, N + 1)), np.zeros((N, N)), np.zeros((N + 1, N)); t, nxt, acc, na = 0.0, 0.0, 0, 0
 win = rC <= 0.5; kw = N // 2; jm = np.argmin(abs(zC - 0.5))
 while t < T - 1e-9:
-    c = (np.max(abs(u)[:, 1:] / drC) + 0) ; cfl = max(np.max(np.maximum(abs(u[:, 1:]), abs(u[:, :-1])) / drC + np.maximum(abs(w[1:]), abs(w[:-1])) / dzC[:, None]), 1e-9)
-    dt = min(0.01, 0.9 / cfl, 0.2 * min(drC.min(), dzC.min()) ** 2 / nu0, 0.15 * np.min(dzC ** 2 / nu(zC)), T - t)
+    cfl = max(np.max(np.maximum(abs(u[:, 1:]), abs(u[:, :-1])) / drC + np.maximum(abs(w[1:]), abs(w[:-1])) / dzC[:, None]), 1e-9)
+    # 점성 제한은 가장 큰 점성 ν₁과 가장 좁은 간격으로 정한다 (ν₀을 쓰면 윗부분에서 불안정해진다)
+    dt = min(0.01, 0.9 / cfl, 0.2 * drC.min() ** 2 / 2e-3, 0.2 * np.min(dzC ** 2 / nu(zC)), T - t)
     a = (u, v, w)
     for s in (1/3, 1/2, 1):
         f = rhs(*a); a = tuple(q + s * dt * g for q, g in zip((u, v, w), f)); p = project(a[0], a[2]) / (s * dt)
