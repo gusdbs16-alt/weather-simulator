@@ -30,6 +30,7 @@ try {
   if (!await until_('__lab.done', 900000)) throw new Error('시간 안에 끝나지 않음');
   const sec = (Date.now() - t0) / 1000, o = await ev('JSON.stringify({t:__lab.fr.t,diag:__lab.fr.diag,health:__lab.fr.health,msg:document.querySelector("#msg").textContent,over:document.documentElement.scrollWidth-innerWidth})');
   console.log(JSON.stringify({ id, 걸린초: +sec.toFixed(1), 배속: +(until / sec).toFixed(0), ...JSON.parse(o) }));
+  await ev(`(()=>{__lab.tm=1e9;document.querySelector('[data-l]').click()})()`); if (!await until_('!!(__lab.fr && __lab.fr.t > 0)', 30000)) throw new Error('실험 버튼을 눌러도 계산이 시작되지 않음'); await ev('__lab.setPlay(false)');
   if (shot) { const m = (await cmd('Page.getLayoutMetrics')).result.cssContentSize; const r = await cmd('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: +width, height: m.height, scale: 1 } }); await writeFile(shot, Buffer.from(r.result.data, 'base64')); }
 } catch (e) { console.error(e.message); code = 1; }
 if (errs.length) { console.error('콘솔 오류:', errs); code = 1; }

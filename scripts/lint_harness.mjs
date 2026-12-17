@@ -28,11 +28,12 @@ for (const f of files.filter(f => /^web\/.*\.(js|html|css)$/.test(f))) { const t
 
 // 공개 탭마다 명세, 검증 보고서, 한계, 참고문헌. 미달이 있으면 공개 금지
 const { SIMS, SCALES } = await import(path.join(root, 'web/sims/registry.js')), specs = fs.readdirSync('docs/specs');
-for (const s of SIMS) { const g = SCALES.find(g => g.id === s.scale); if (!g || s.lo < g.lo || s.hi > g.hi) err(`${s.id}: 규모 칸과 크기가 맞지 않음`, 'registry.js의 scale, lo, hi를 확인하세요.'); }
+for (const s of SIMS) { const g = SCALES.find(g => g.id === s.scale); if (!g || s.hi > g.hi || (s.parent ? s.hi < g.lo : s.lo < g.lo)) err(`${s.id}: 규모 칸과 크기가 맞지 않음`, 'registry.js의 scale, lo, hi를 확인하세요.'); }
 for (const s of SIMS.filter(s => s.ready)) {
   if (!specs.some(x => x.includes(s.id))) err(`${s.id}: 물리 명세 없음`, 'docs/specs/에 합격 기준을 먼저 쓰세요.');
   const j = `web/data/${s.id}.json`; if (!fs.existsSync(j)) err(`${s.id}: 검증 보고서 없음`, 'npm run verify');
   else { const r = JSON.parse(read(j)); for (const q of r.rows.filter(q => q.pass === false)) err(`${s.id}: 검증 미달 — ${q.name} (${q.got})`, '고치거나 registry.js에서 ready를 false로 두세요.'); if (!r.rows.some(q => q.pass)) err(`${s.id}: 통과한 검증이 없음`, 'npm run verify'); }
+  if (!fs.existsSync(`web/data/snap/${s.id}.json`)) err(`${s.id}: 첫 화면 그림 없음`, `node scripts/snapshots.mjs ${s.id}`);
   const c = (await import(path.join(root, `web/sims/${s.id}/content.js`))).default; if (!(c.limits?.length >= 3)) err(`${s.id}: 한계 설명 부족`, 'content.js의 limits를 채우세요.'); if (!c.refs?.length) err(`${s.id}: 참고문헌 없음`, 'refs를 채우세요.');
 }
 errs.forEach(e => console.log(e)); console.log(`하네스 검사: 오류 ${errs.length}`); process.exit(errs.length ? 1 : 0);

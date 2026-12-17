@@ -1,46 +1,35 @@
-/* Hallmark · shape: app screen · genre: editorial · theme: Almanac (by fit, Hangul faces) · redesign: full
- * nav: top bar, four scales · signature: the scale chart that is also the index · states: loading, empty, error, full
- * axes: mid/grotesk-sans/chromatic-magenta · posture: restrained · contrast: pass · modes: light+dark · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: H, the home leads with one chart and one action */
-/* 색과 간격은 Hallmark(MIT, Copyright (c) 2026 Hallmark contributors)의 Almanac 테마에서 가져와 다크 모드를 더했다 */
+/* Hallmark · theme: custom · idea: "a sheet of weather-chart paper: every picture on the page is a field the model solved, printed straight onto white" · vibe: "white paper, isobars, cold blue, warm red"
+ * hero: computed low-pressure chart edge to edge with a time slider · nav: four scales · axes: light/grotesk-sans/cool · posture: committed (colour lives in the maps) · modes: light only (사용자 요청: 흰 배경) · v2.0.0 */
 @font-face { font-family: "Lab Sans"; font-weight: 400; font-display: swap; src: url("../fonts/lab-sans-kr-400.woff2") format("woff2"); }
 @font-face { font-family: "Lab Sans"; font-weight: 600; font-display: swap; src: url("../fonts/lab-sans-kr-600.woff2") format("woff2"); }
+@font-face { font-family: "Lab Sans"; font-weight: 700; font-display: swap; src: url("../fonts/lab-sans-kr-700.woff2") format("woff2"); }
 @font-face { font-family: "Lab Greek"; font-weight: 400; font-display: swap; src: url("../fonts/lab-sans-greek-400.woff2") format("woff2"); unicode-range: U+370-3FF, U+2248, U+207B, U+2207; }
 @font-face { font-family: "Lab Greek"; font-weight: 600; font-display: swap; src: url("../fonts/lab-sans-greek-600.woff2") format("woff2"); unicode-range: U+370-3FF, U+2248, U+207B, U+2207; }
 @font-face { font-family: "Lab Mono"; font-weight: 400; font-display: swap; src: url("../fonts/lab-mono-400.woff2") format("woff2"); }
 @font-face { font-family: "Lab Mono"; font-weight: 600; font-display: swap; src: url("../fonts/lab-mono-600.woff2") format("woff2"); }
 
 :root {
-  color-scheme: light dark;
-  --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
-  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.1875rem; --text-xl: 1.4375rem; --text-2xl: 1.75rem; --text-home: 2.5rem;
+  color-scheme: light;
+  --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 72px; --space-3xl: 104px;
+  --text-xs: 0.8125rem; --text-sm: 0.9375rem; --text-md: 1.0625rem; --text-lg: 1.25rem; --text-xl: 1.75rem; --text-2xl: 2.625rem; --text-home: clamp(2.25rem, 4.6vw, 4.25rem);
   --dur-micro: 120ms; --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --container: 1400px; --gutter: 40px;
+  --container: 1320px; --gutter: 40px;
   --z-raised: 10; --z-sticky-nav: 300;
 
-  --color-paper: oklch(84% 0.012 245); --color-paper-2: oklch(81% 0.012 245); --color-paper-3: oklch(77% 0.012 245);
-  --color-sheet: oklch(93.5% 0.008 245);
-  --color-ink: oklch(16% 0.020 245); --color-ink-2: oklch(24% 0.018 245); --color-muted: oklch(38% 0.016 245);
-  --color-rule: oklch(73% 0.013 240); --color-rule-2: oklch(32% 0.018 240);
-  --color-accent: oklch(45% 0.180 350); --color-accent-2: oklch(37% 0.160 350); --color-accent-ink: oklch(97% 0.006 245); --color-focus: oklch(46% 0.190 350);
-  --color-good: oklch(38% 0.10 150); --color-warn: oklch(38% 0.09 65); --color-bad: oklch(42% 0.17 27);
-  --series-1: var(--color-accent); --series-2: var(--color-rule-2); --series-prev: oklch(66% 0.012 245);
-  --map-mid: #e9ecee;
+  /* 흰 종이와 먹 */
+  --color-paper: #ffffff; --color-paper-2: oklch(97% 0.008 250); --color-paper-3: oklch(93.5% 0.018 250);
+  --color-ink: oklch(21% 0.045 262); --color-ink-2: oklch(32% 0.035 262); --color-muted: oklch(50% 0.026 258);
+  --color-rule: oklch(91% 0.010 255); --color-rule-2: oklch(72% 0.022 255);
+  /* 일기도의 두 색: 찬 파랑과 따뜻한 빨강 */
+  --color-accent: oklch(45% 0.190 262); --color-accent-2: oklch(37% 0.170 262); --color-accent-ink: #ffffff; --color-focus: oklch(55% 0.215 27);
+  --color-good: oklch(44% 0.11 152); --color-warn: oklch(45% 0.11 62); --color-bad: oklch(50% 0.20 27);
+  --series-1: var(--color-accent); --series-2: oklch(55% 0.195 27); --series-prev: oklch(76% 0.012 255);
+  --chart-line: oklch(27% 0.050 262); --chart-grid: oklch(55% 0.030 258 / 0.35); --chart-high: oklch(45% 0.190 262); --chart-low: oklch(52% 0.215 27);
+  --map-mid: #ffffff;
 
   --font-body: "Lab Sans", "Lab Greek", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
   --font-num: "Lab Mono", "Lab Sans", "Lab Greek", ui-monospace, monospace;
-  --radius: 2px; --rule-hair: 1px; --rule-bar: 2px; --tracking-display: -0.02em;
+  --radius: 4px; --rule-hair: 1px; --rule-bar: 2px; --tracking-display: -0.035em;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-paper: oklch(17% 0.014 245); --color-paper-2: oklch(20% 0.014 245); --color-paper-3: oklch(31% 0.014 245);
-    --color-sheet: oklch(21.5% 0.014 245);
-    --color-ink: oklch(94% 0.008 245); --color-ink-2: oklch(88% 0.010 245); --color-muted: oklch(73% 0.012 245);
-    --color-rule: oklch(34% 0.014 240); --color-rule-2: oklch(74% 0.014 240);
-    --color-accent: oklch(74% 0.145 350); --color-accent-2: oklch(80% 0.120 350); --color-accent-ink: oklch(17% 0.020 245); --color-focus: oklch(76% 0.150 350);
-    --color-good: oklch(80% 0.13 150); --color-warn: oklch(83% 0.11 75); --color-bad: oklch(76% 0.13 27);
-    --series-prev: oklch(50% 0.012 245); --map-mid: #353a3e;
-  }
-}
-@media (max-width: 60rem) { :root { --gutter: 24px; --text-home: 2rem; } }
-@media (max-width: 40rem) { :root { --gutter: 16px; --text-2xl: 1.5rem; } }
+@media (max-width: 60rem) { :root { --gutter: 24px; --space-3xl: 88px; } }
+@media (max-width: 40rem) { :root { --gutter: 16px; --text-2xl: 2rem; --text-xl: 1.5rem; --space-2xl: 56px; --space-3xl: 72px; } }
