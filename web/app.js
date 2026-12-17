@@ -1,5 +1,5 @@
 // 탭 전환과 실험 화면. 계산은 전부 core/worker.js에서 한다.
-import { SCALES, SIMS, loadModel, loadContent } from './sims/registry.js';
+import { SCALES, SIMS, heading, loadModel, loadContent } from './sims/registry.js';
 import { home } from './ui/home.js';
 import { SectionView, SwirlView, fmt } from './ui/view.js';
 import { GlobeView } from './ui/globe.js';
@@ -33,7 +33,7 @@ class Lab {
 
   html(rep) {
     const c = this.c, g = [...new Set(c.fields.map(f => f.group))];
-    main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${c.title}</h1><p class="lead">${c.lead}</p></header>${trial(rep)}
+    main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${heading(SIMS.find(s => s.id === this.m.id))}</h1><p class="lead">${c.lead}</p></header>${trial(rep)}
     <div class="lab"><section class="stage" aria-label="시뮬레이션">
       <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">초기화</button>
         <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" ${i === c.rate0 ? 'selected' : ''}>${this.T.rate(r)}</option>`).join('')}</select></label>
@@ -122,7 +122,7 @@ function table(rep) {
   return `<div class="tw"><table><thead><tr><th>검증 항목</th><th>기준값</th><th>모의값</th><th>허용 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${r.name}</td><td>${r.ref}</td><td>${r.got}</td><td>${r.tol}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${rep.date} 수행. 허용 범위는 계산 이전에 설정했으며, 이 표는 검증 프로그램이 자동으로 생성합니다.</p>`;
 }
 
-const load = (f, n = 1) => fetch(f).then(r => r.ok ? r.json() : null).catch(() => n ? new Promise(ok => setTimeout(ok, 300)).then(() => load(f, n - 1)) : null), report = id => load(`data/${id}.json`);
+const load = (f, n = 1) => fetch(f, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => n ? new Promise(ok => setTimeout(ok, 300)).then(() => load(f, n - 1)) : null), report = id => load(`data/${id}.json`);
 let turns = 0;
 async function route() {
   const id = location.hash.slice(1), sim = SIMS.find(s => s.id === id && s.ready), turn = ++turns;
@@ -135,4 +135,4 @@ async function route() {
   const [m, c, rep] = await Promise.all([loadModel(sim.id), loadContent(sim.id), report(sim.id)]); if (turn !== turns) return;
   document.title = `${c.title} | 기상 현상 실험실`; lab = window.__lab = new Lab(m, c, rep); scrollTo(0, 0);
 }
-addEventListener('hashchange', route); route().then(() => sessionStorage.removeItem('again'), e => { console.error(e); again(); });
+addEventListener('hashchange', route); export const ready = route(); // 실패하면 index.html이 다시 연다

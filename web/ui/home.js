@@ -1,5 +1,5 @@
 // 첫 화면. 그림은 모두 모델이 미리 계산해 둔 결과(data/snap/*.json, scripts/snapshots.mjs)이고 장식으로 그린 것은 없다.
-import { SCALES, SIMS } from '../sims/registry.js';
+import { SCALES, SIMS, heading } from '../sims/registry.js';
 import { SectionView } from './view.js';
 import { GlobeView } from './globe.js';
 
@@ -10,7 +10,7 @@ const state = rep => { if (!rep) return '검증 기록이 없습니다'; const b
 const ruler = ([, label, w]) => `<div class="bar-km" aria-hidden="true"><i style="width:${w * 100}%"></i>${label}</div>`;
 
 function article({ s, c, rep }) {
-  const g = c.figure, txt = `<div class="txt"><h3><a href="#${s.id}">${c.title}</a></h3><p>${g.text}</p><p class="st">${g.cap}. ${state(rep)}</p></div>`, cv = (i, l) => `<canvas data-f="${s.id}:${i}" role="img" aria-label="${c.title}: ${l}"></canvas>`;
+  const g = c.figure, txt = `<div class="txt"><h3><a href="#${s.id}">${heading(s)}</a></h3><p>${g.text}</p><p class="st">${g.cap}. ${state(rep)}</p></div>`, cv = (i, l) => `<canvas data-f="${s.id}:${i}" role="img" aria-label="${c.title}: ${l}"></canvas>`;
   if (g.shape === 'trio') return `<article class="fig wide">${txt}<div class="trio">${g.fields.map((f, i) => `<div><p class="cap">${f[2]}</p><div>${cv(i, f[2])}</div>${i ? '' : ruler(g.bar)}</div>`).join('')}</div></article>`;
   if (g.shape === 'wide') return `<article class="fig wide">${txt}<div><div>${cv(0, g.cap)}</div>${ruler(g.bar)}</div></article>`;
   return `<article class="fig side"><div><div>${cv(0, g.cap)}</div>${ruler(g.bar)}</div>${txt}</article>`;
@@ -18,7 +18,7 @@ function article({ s, c, rep }) {
 
 export function home(main, got) {
   const lead = got.find(q => q.c.movie && q.snap?.movie), first = lead || got[0];
-  main.innerHTML = `<section class="hero" aria-label="소개"><div class="hero-t"><h1>지배방정식으로 모의하는 대기 현상</h1><div><p class="lead">온도 경도, 바람, 지구 자전 등의 조건을 변경하면 브라우저에서 지배방정식을 다시 적분합니다. 규모별 대기 현상의 발달 과정과 역학적 원리를 수치 실험으로 확인할 수 있습니다.</p><a class="btn main" href="#${first.s.id}">${first.c.title} 실험 열기</a></div></div>
+  main.innerHTML = `<section class="hero" aria-label="소개"><div class="hero-t"><h1>지배방정식으로 모의하는 대기 현상</h1><div><p class="lead">온도 경도, 바람, 지구 자전 등의 조건을 변경하면 방정식을 풀어줍니다. 규모별 대기 현상의 발달 과정과 역학적 원리를 수치 실험으로 확인할 수 있습니다.</p><a class="btn main" href="#${first.s.id}">${first.c.title} 실험 열기</a></div></div>
     ${lead ? `<figure class="bleed"><div><canvas id="reel" role="img" aria-label="온대저기압 발달 과정의 하층 지위고도 편차와 온위 편차"></canvas></div><figcaption class="reel"><button type="button" class="btn" id="rp">재생</button><label class="slide"><span><output id="rt"></output></span><input type="range" id="rs" min="0" max="${lead.snap.movie.length - 1}" step="0.02" value="${lead.snap.movie.length - 1}" aria-label="모델 시간"></label><p>온대저기압 실험의 모의 결과입니다. 등치선은 하층 지위고도 편차(${lead.c.movie.step} m 간격), 색은 고도 5 km의 온위 편차입니다.</p></figcaption></figure>` : ''}</section>
   <div class="wrap">${SCALES.map(g => { const q = SIMS.filter(s => s.scale === g.id), on = got.filter(x => x.s.scale === g.id), off = q.filter(s => !s.ready); return `<section class="scale" id="scale-${g.id}" aria-labelledby="h-${g.id}"><header><h2 id="h-${g.id}">${g.title}</h2><p class="rg">${g.range}</p><p class="about">${g.about}</p>${off.length ? `<p class="soon">준비 중인 실험: ${off.map(s => s.title).join(', ')}</p>` : ''}</header><div class="figs">${on.length ? on.map(article).join('') : '<p class="soon">등록된 실험이 없습니다.</p>'}</div></section>`; }).join('')}
   <p class="source">Ref: <a href="https://doi.org/10.1175/1520-0477-56.5.527">Orlanski (1975)</a></p></div>`;
