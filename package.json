@@ -1,0 +1,1 @@
+{ "name": "weather-simulator", "private": true, "type": "module", "scripts": { "test": "node --test tests/", "verify": "node scripts/verify.mjs", "lint": "node scripts/lint_harness.mjs", "serve": "python3 -m http.server 8930 -d web" } }

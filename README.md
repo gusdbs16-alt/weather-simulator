@@ -1,0 +1,31 @@
+# 중규모 기상 실험실
+
+돌풍전선, 토네이도 같은 중규모 기상현상을 브라우저에서 **지배방정식을 직접 풀어** 보여주는 교육용 웹사이트입니다.
+화면의 바람, 온위, 기압, 공기 입자는 모두 비정역학 압축성 방정식의 수치해입니다.
+
+| 탭 | 상태 | 검증 |
+|---|---|---|
+| 돌풍전선 | 사용 가능 | `docs/verification/gust-front.md` |
+| 토네이도 형성 | 사용 가능 | `docs/verification/tornado.md` |
+| 대류셀 생애주기, 스콜선, 산악파, 해륙풍 | 준비 중 | – |
+
+## 실행
+
+```bash
+python3 -m http.server 8930 -d web   # http://localhost:8930
+npm test                             # 빠른 물리 시험 (약 1분)
+npm run verify                       # 문헌 벤치마크와 보고서 (수십 분)
+npm run lint                         # 하네스 검사
+node scripts/smoke.mjs gust-front    # 실제 Chrome으로 화면 시험
+```
+
+외부 라이브러리와 빌드 과정이 없습니다. 파일을 더블클릭하면 브라우저 보안 때문에 열리지 않으므로 위처럼 웹서버로 여세요.
+Node 22 이상, Python 교차 검증에는 numpy와 scipy가 필요합니다.
+
+## 문서
+
+- 계획 `docs/plans/`, 물리 명세 `docs/specs/`, 검토 기록 `docs/reviews/`, 구조 `ARCHITECTURE.md`
+
+교육용 이상화 모델입니다. 실제 예보나 방재 판단에 쓰지 마세요.
+
+제작: Hyeonsik Yoon (gusdbs16@knu.ac.kr)

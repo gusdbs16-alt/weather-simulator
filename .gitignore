@@ -1,0 +1,11 @@
+# 저작권이 있는 논문, 관측자료, 비밀값은 공개 저장소에 넣지 않는다
+*.pdf
+*.nc
+*.bin
+*.csv
+.env*
+.DS_Store
+node_modules/
+__pycache__/
+.claude/settings.local.json
+tmp/

@@ -1,0 +1,34 @@
+// 하네스 검사. 오류가 있으면 종료 코드 1. 메시지마다 고치는 법을 함께 적는다.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+const root = path.resolve(import.meta.dirname, '..'); process.chdir(root);
+const errs = [], err = (m, fix) => errs.push(`✗ ${m}\n    → ${fix}`), read = f => fs.readFileSync(f, 'utf8');
+const files = execSync('git ls-files -co --exclude-standard', { encoding: 'utf8' }).split('\n').filter(f => f && fs.existsSync(f));
+
+for (const f of ['AGENTS.md', 'CLAUDE.md', 'ARCHITECTURE.md', 'README.md', 'docs/plans/20261217_PLAN.md']) if (!fs.existsSync(f)) err(`필수 문서 없음: ${f}`, '복구하세요.');
+
+// 공개 저장소에 들어가면 안 되는 것
+for (const f of files) {
+  if (/\.(pdf|nc|bin|hwp|pptx|docx)$/i.test(f)) err(`공개할 수 없는 파일: ${f}`, '.gitignore에 넣고 저장소 밖에 두세요.');
+  if (!/\.(md|js|mjs|py|html|css|json)$/.test(f)) continue; const t = read(f);
+  if (/(AIza[0-9A-Za-z_-]{30}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY)/.test(t)) err(`비밀값으로 보이는 문자열: ${f}`, '지우고 키를 새로 발급하세요.');
+  if (/\b(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}\b/.test(t) && !f.endsWith('lint_harness.mjs')) err(`내부 서버 주소: ${f}`, '주소를 빼세요.');
+  const n = t.split('\n').length, lim = f.endsWith('AGENTS.md') ? 200 : /\.(js|mjs|py)$/.test(f) ? 600 : Infinity; if (n > lim) err(`${f} ${n}줄 (한도 ${lim})`, '모듈이나 문서로 나누세요.');
+  if (f.endsWith('.md')) for (const m of t.matchAll(/`((?:docs|web|tests|scripts|verify|spikes)\/[^`\s*<>]+)`/g)) if (!fs.existsSync(m[1])) err(`${f}: 없는 경로 ${m[1]}`, '문서나 경로를 고치세요.');
+}
+
+// 의존 방향: core는 밖을 import하지 않는다 (worker 제외), 외부 라이브러리 금지
+for (const f of files.filter(f => /^web\/.*\.(js|html|css)$/.test(f))) { const t = read(f);
+  if (f === 'web/core/solver.js' && /^\s*import /m.test(t)) err('solver.js가 다른 모듈을 import함', '솔버는 독립이어야 합니다.');
+  if (/(from|import\()\s*['"]https?:|<script[^>]+src=["']https?:|@import\s+url\(["']?https?:/.test(t)) err(`${f}: 외부 라이브러리`, '빌드·외부 의존성 없이 작성하세요.'); }
+
+// 공개 탭마다 명세, 검증 보고서, 한계, 참고문헌. 미달이 있으면 공개 금지
+const { SIMS } = await import(path.join(root, 'web/sims/registry.js')), specs = fs.readdirSync('docs/specs');
+for (const s of SIMS.filter(s => s.ready)) {
+  if (!specs.some(x => x.includes(s.id))) err(`${s.id}: 물리 명세 없음`, 'docs/specs/에 합격 기준을 먼저 쓰세요.');
+  const j = `web/data/${s.id}.json`; if (!fs.existsSync(j)) err(`${s.id}: 검증 보고서 없음`, 'npm run verify');
+  else { const r = JSON.parse(read(j)); for (const q of r.rows.filter(q => q.pass === false)) err(`${s.id}: 검증 미달 — ${q.name} (${q.got})`, '고치거나 registry.js에서 ready를 false로 두세요.'); if (!r.rows.some(q => q.pass)) err(`${s.id}: 통과한 검증이 없음`, 'npm run verify'); }
+  const c = (await import(path.join(root, `web/sims/${s.id}/content.js`))).default; if (!(c.limits?.length >= 3)) err(`${s.id}: 한계 설명 부족`, 'content.js의 limits를 채우세요.'); if (!c.refs?.length) err(`${s.id}: 참고문헌 없음`, 'refs를 채우세요.');
+}
+errs.forEach(e => console.log(e)); console.log(`하네스 검사: 오류 ${errs.length}`); process.exit(errs.length ? 1 : 0);
