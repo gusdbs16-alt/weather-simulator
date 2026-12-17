@@ -23,6 +23,9 @@ for (const f of files.filter(f => /^web\/.*\.(js|html|css)$/.test(f))) { const t
   if (f === 'web/core/solver.js' && /^\s*import /m.test(t)) err('solver.js가 다른 모듈을 import함', '솔버는 독립이어야 합니다.');
   if (/(from|import\()\s*['"]https?:|<script[^>]+src=["']https?:|@import\s+url\(["']?https?:/.test(t)) err(`${f}: 외부 라이브러리`, '빌드·외부 의존성 없이 작성하세요.'); }
 
+// 페이지를 열 때 최신인지 확인하는 파일 목록이 실제 파일과 같아야 한다
+{ const list = (read('web/index.html').match(/FILES = `([^`]*)`/)?.[1] || '').split(' '), real = files.filter(f => /^web\/.*\.(js|css)$/.test(f)).map(f => f.slice(4)), d = [...real.filter(f => !list.includes(f)), ...list.filter(f => !real.includes(f))]; if (d.length) err(`index.html의 FILES가 실제 파일과 다름: ${d.join(', ')}`, 'web/index.html의 목록을 고치세요.'); }
+
 // 색은 tokens.css에서만 정한다 (docs/design.md)
 { const m = read('web/css/style.css').match(/#[0-9a-f]{3,8}\b(?=[^{]*})|oklch\(|rgba?\(/i); if (m) err(`style.css에 색을 직접 씀: ${m[0]}`, 'web/css/tokens.css에 토큰으로 옮기세요.'); }
 

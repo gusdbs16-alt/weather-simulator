@@ -7,8 +7,7 @@
 <meta name="description" content="행성규모에서 미규모까지의 대기 현상을 지배방정식으로 모의하는 교육용 수치 모델">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 24h26M3 24c6 0 8-3 10-8s7-7 11-4 1 8-3 7-2-5 1-4' fill='none' stroke='%231f3fae' stroke-width='2.6' stroke-linecap='round'/></svg>">
 <link rel="preload" href="fonts/lab-sans-kr-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/tokens.css">
-<link rel="stylesheet" href="css/style.css">
+<style>body { visibility: hidden; }</style><noscript><link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/style.css"><style>body { visibility: visible; }</style></noscript>
 </head>
 <body>
 <header class="topbar"><div class="top">
@@ -20,7 +19,18 @@
   <p>제작 <strong>Hyeonsik Yoon</strong> <a href="mailto:gusdbs16@knu.ac.kr">gusdbs16@knu.ac.kr</a></p>
   <p><span lang="en">Idealized model for education</span></p>
 </footer>
-<script>/* 파일 하나를 못 받으면 빈 화면이 되므로 두 번까지 다시 연다 */ var again = function () { var n = +sessionStorage.again || 0; if (n < 2) { sessionStorage.again = n + 1; setTimeout(function () { location.reload(); }, 400); } else document.getElementById('main').textContent = '페이지를 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요.'; };</script>
-<script type="module" src="app.js" onerror="again()"></script>
+<script type="module">
+// 브라우저에 남은 이전 판 파일과 새 파일이 섞이면 화면이 비므로, 모든 파일이 최신인지 먼저 확인한 뒤 연다. 목록은 npm run lint가 검사한다.
+const FILES = `app.js core/fft.js core/particles.js core/qg.js core/solver.js core/sphere.js core/worker.js css/tokens.css css/style.css sims/cyclone/content.js sims/cyclone/model.js sims/gust-front/content.js sims/gust-front/model.js sims/registry.js sims/rossby-wave/content.js sims/rossby-wave/model.js sims/tornado/content.js sims/tornado/model.js ui/chart.js ui/colors.js ui/contour.js ui/globe.js ui/home.js ui/view.js`.split(' ');
+const style = href => new Promise((ok, no) => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: ok, onerror: no })));
+try {
+  await Promise.all(FILES.map(f => fetch(f, { cache: 'no-cache' }).then(r => r.ok ? r.arrayBuffer() : Promise.reject(Error(`${f} ${r.status}`)))));
+  await Promise.all(FILES.filter(f => f.endsWith('.css')).map(style)); document.body.style.visibility = 'visible';
+  await (await import('./app.js')).ready; sessionStorage.removeItem('again');
+} catch (e) { // 두 번까지 다시 연다
+  console.error(e); document.body.style.visibility = 'visible'; const n = +sessionStorage.again || 0;
+  if (n < 2) { sessionStorage.again = n + 1; setTimeout(() => location.reload(), 400); } else { sessionStorage.removeItem('again'); document.getElementById('main').textContent = '페이지를 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요.'; }
+}
+</script>
 </body>
 </html>
