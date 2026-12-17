@@ -19,6 +19,8 @@ npm run lint                         # 하네스 검사
 node scripts/smoke.mjs gust-front    # 실제 Chrome으로 화면 시험
 ```
 
+무거운 검증은 리눅스 서버에서 `conda env create -f environment.yml`로 환경을 만든 뒤 `scripts/verify_server.sh <브랜치>`로 돌립니다.
+
 외부 라이브러리와 빌드 과정이 없습니다. 파일을 더블클릭하면 브라우저 보안 때문에 열리지 않으므로 위처럼 웹서버로 여세요.
 Node 22 이상, Python 교차 검증에는 numpy와 scipy가 필요합니다.
 

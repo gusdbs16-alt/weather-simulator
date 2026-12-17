@@ -44,7 +44,7 @@ if (want('gust-front')) {
 
 if (want('tornado')) {
   const ref = [[0.01, 1, .32, .94, .58, -.14], [0.025, 1, .68, 1.30, 1.37, -.29], [0.08, 1, .88, .59, .64, -.52], [0.01, 0, .56, .71, .67, -.13], [0.025, 0, .69, .65, .59, -.15], [0.08, 0, .78, .58, .57, -.14]];
-  const q = [...ref], out = []; await Promise.all(Array.from({ length: Math.min(6, os.cpus().length - 1) }, async () => { for (let c; (c = q.shift());) { const { stdout } = await run(process.execPath, [self, '--chamber', c[0], c[1]]); out.push([c, JSON.parse(stdout)]); console.log('실험통', c[0], c[1], stdout.trim()); } }));
+  const q = [...ref], out = []; await Promise.all(Array.from({ length: +process.env.VERIFY_JOBS || Math.min(6, os.cpus().length - 1) }, async () => { for (let c; (c = q.shift());) { const { stdout } = await run(process.execPath, [self, '--chamber', c[0], c[1]]); out.push([c, JSON.parse(stdout)]); console.log('실험통', c[0], c[1], stdout.trim()); } }));
   const get = (o, n) => out.find(([c]) => c[0] === o && c[1] === n)[1], rows = [], cmp = (n, v, r, t) => row(n, r.toFixed(2), `${v.toFixed(2)} (${pct(v, r)})`, t ? `±${t} %` : '기준 없음', t ? Math.abs(v / r - 1) <= t / 100 : null);
   for (const [om, ns, v, w, f, u] of ref) { const o = get(om, ns), n = `Ω=${om} ${ns ? '마찰' : '자유활강'}`; rows.push(cmp(`${n}: v 최대`, o.vmax, v, 15), cmp(`${n}: w 최대`, o.wmax, w, ns ? 20 : 0), cmp(`${n}: 기압 최대−최소`, o.dphi, f, ns ? 20 : 0), cmp(`${n}: u 최소`, o.umin, u, 0)); }
   const a = get(0.01, 1), b = get(0.025, 1), c = get(0.08, 1), ax = o => [o.w05, o.w20, o.w60, o.w80].map(x => x.toFixed(2)).join(', ');
