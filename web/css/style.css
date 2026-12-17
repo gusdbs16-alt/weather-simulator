@@ -108,7 +108,9 @@ figcaption { margin: 0 0 var(--space-2xs); font-size: var(--text-sm); color: var
 .two p { max-width: 60ch; } .two h3 + p, .two p + p { margin-top: var(--space-xs); }
 .eq { margin-block: var(--space-sm); overflow-x: auto; overflow-y: hidden; } .eq math { width: fit-content; margin: 0; }
 .two ul { margin: var(--space-xs) 0 0; padding-left: 1.2em; } .two li { margin-top: var(--space-xs); max-width: 60ch; } .two li::marker { color: var(--color-rule-2); }
-.trust { margin-bottom: var(--space-lg); max-width: 76ch; }
+.proof { margin-top: var(--space-xl); } .proof summary { width: fit-content; padding-block: var(--space-sm); cursor: pointer; font-size: var(--text-sm); color: var(--color-ink-2); list-style: none; } .proof summary::-webkit-details-marker { display: none; }
+.more { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; } .more::after { content: "자세히 보기"; } .proof[open] .more::after { content: "접기"; } .proof summary:hover .more { color: var(--color-accent-2); }
+.trust { margin-block: var(--space-sm) var(--space-lg); max-width: 76ch; }
 .tw { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 th { text-align: left; font-weight: 600; color: var(--color-muted); white-space: nowrap; border-bottom: var(--rule-bar) solid var(--color-ink); } th, td { padding: var(--space-xs) var(--space-md) var(--space-xs) 0; } td { vertical-align: top; border-bottom: var(--rule-hair) solid var(--color-rule); } td:nth-child(2), td:nth-child(3) { font-family: var(--font-num); }
 .ok { color: var(--color-good); } .no { color: var(--color-bad); } .ref { color: var(--color-muted); } .ok, .no, .ref { white-space: nowrap; font-weight: 600; }

@@ -52,9 +52,8 @@ class Lab {
     <div class="charts" id="charts"></div><p class="csv"><button type="button" class="btn" id="csv">시계열을 CSV로 저장</button></p>
     <section class="part"><h2>직접 해보기</h2><ol class="steps">${c.lessons.map((l, i) => `<li><h3>${l.title}</h3><p>${l.text}</p>${l.set ? `<button type="button" class="btn" data-l="${i}">${l.btn || '이 설정으로 실행'}</button>` : ''}</li>`).join('')}</ol></section>
     <section class="part"><h2>왜 이렇게 움직이나</h2><div class="two">${c.why.map(w => `<section><h3>${w.title}</h3>${w.html}</section>`).join('')}</div></section>
-    <section class="part"><h2>이 결과를 믿을 수 있나</h2><p class="trust">${c.trust}</p>${table(rep)}</section>
     <section class="part"><h2>한계와 문헌</h2><div class="two"><section><h3>이 모델이 다루지 않는 것</h3><ul>${c.limits.map(x => `<li>${x}</li>`).join('')}</ul></section>
-      <section><h3>참고문헌</h3><ul>${c.refs.map(x => `<li>${x}</li>`).join('')}</ul></section></div></section>`;
+      <section><h3>참고문헌</h3><ul>${c.refs.map(x => `<li>${x}</li>`).join('')}</ul></section></div>${proof(rep, c.trust)}</section>`;
     $('#play').onclick = () => this.toggle(); $('#reset').onclick = () => this.restart(false); $('#apply').onclick = () => this.restart(true);
     $('#def').onclick = () => { for (const q of this.m.params) this.p[q.key] = q.def; this.controls(); };
     $('#rate').onchange = e => { this.rate = +e.target.value; };
@@ -108,11 +107,17 @@ class Lab {
 /** 검증 미달 항목이 있는 탭은 맨 위에서 먼저 알린다 */
 function trial(rep) {
   const bad = rep ? rep.rows.filter(r => r.pass === false) : []; if (rep && !bad.length) return '';
-  return `<p class="trial"><b>시험 중인 탭입니다.</b> ${rep ? `검증 항목 ${bad.length}개가 합격 기준에 들지 못했습니다: ${bad.map(r => r.name).join(' / ')}. 자세한 값은 아래 표에 있습니다.` : '검증 보고서가 아직 없습니다.'}</p>`;
+  return `<p class="trial"><b>시험 중인 탭입니다.</b> ${rep ? `검증 항목 ${bad.length}개가 합격 기준에 들지 못했습니다: ${bad.map(r => r.name).join(' / ')}. 자세한 값은 맨 아래 ‘자세히 보기’에 있습니다.` : '검증 보고서가 아직 없습니다.'}</p>`;
+}
+
+/** 검증 요약 한 줄. 누르면 설명과 표가 펼쳐진다 */
+function proof(rep, trust) {
+  if (!rep) return '<p class="note">검증 보고서를 불러오지 못했습니다.</p>';
+  const n = v => rep.rows.filter(r => r.pass === v).length, bad = n(false);
+  return `<details class="proof"><summary>검증 ${n(true)}개 항목 통과${bad ? `, <span class="no">${bad}개 미달</span>` : ''} · <span class="more"></span></summary><p class="trust">${trust}</p>${table(rep)}</details>`;
 }
 
 function table(rep) {
-  if (!rep) return '<p class="note">검증 보고서를 불러오지 못했습니다.</p>';
   const mark = r => r.pass === null ? '<span class="ref">비교만</span>' : r.pass ? '<span class="ok">✓ 통과</span>' : '<span class="no">✗ 미달</span>';
   return `<div class="tw"><table><thead><tr><th>확인한 것</th><th>기준</th><th>이 모델</th><th>합격 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${r.name}</td><td>${r.ref}</td><td>${r.got}</td><td>${r.tol}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${rep.date} 실행. 합격 범위는 계산 전에 정했고, 이 표는 검증 프로그램이 자동으로 만듭니다.</p>`;
 }
