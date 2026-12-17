@@ -1,20 +1,22 @@
-// 토네이도 형성: Fiedler 실험통 (Rotunno 2013, 식 1~5). 명세 docs/specs/06-tornado.md
+// 토네이도 형성: Fiedler (1994) 실험통, doi:10.1080/07055900.1994.9649501. 명세 docs/specs/06-tornado.md
 import { Solver, stretched, CONST } from '../../core/solver.js';
 
 const H = 10000; // 통 높이 [m]
-export const GRID = { nr: 110, nz: 80, dr0: 0.005, dz0: 0.004, dt: 0.5 };
+export const GRID = { nr: 80, nz: 60, dr0: 0.008, dz0: 0.006, dt: 0.5 };
 /** 위로 갈수록 커지는 점성의 배율 ν(z)/ν₀. Fiedler (1994) 식 14, ν₁ = 2×10⁻³ (무차원), ν₀ = 1/Re */
 export const NU1 = 2e-3;
 export const viscProfile = Re => z => 1 + (NU1 * Re - 1) * 0.5 * (1 + Math.tanh(4 * (z / H - 0.7)));
 
-/** 기본장과 설정. W: 부력이 줄 수 있는 속도 규모 √(2∫b dz) */
+/** 처방한 부력 (무차원, 식 12). 중심축의 연직 적분이 0.5다 */
+const buoyancy = (r, z) => 1.264 * Math.exp(-10 * r * r - 20 * (z - 0.5) ** 2);
+
+/** 기본장과 설정. W: 부력이 줄 수 있는 속도 규모 √(2∫b dz). 바깥 벽의 v = 0은 원문 그림에서 추론한 조건이다 (명세 개정 3) */
 export function config({ Om, Re, noslip, W }, grid = GRID) {
-  const om = Om * W / H, b0 = W * W / H; // 중심축에서 ∫b dz = W²/2
   return {
     xf: stretched(2 * H, grid.nr, grid.dr0 * H, 30), zf: stretched(H, grid.nz, grid.dz0 * H),
-    dt: grid.dt, ns: 6, g: 0, geom: 'cyl', swirl: true, K: W * H / Re, Kz: viscProfile(Re), wallOmega: om,
-    bc: { bottom: noslip ? 'noslip' : 'free', top: 'noslip', right: 'noslip' },
-    force: (r, z) => { const q = Math.hypot(r, z - H / 2) / H; return q <= 0.5 ? b0 * 0.5 * (1 + Math.cos(2 * Math.PI * q)) : 0; },
+    dt: grid.dt, ns: 6, g: 0, geom: 'cyl', swirl: true, K: W * H / Re, Kz: viscProfile(Re), wallOmega: Om * W / H,
+    bc: { bottom: noslip ? 'noslip' : 'free', top: 'free', right: 'noslip' },
+    force: (r, z) => W * W / H * buoyancy(r / H, z / H),
   };
 }
 /** 전체가 강체 회전하며 원심력과 기압이 평형인 상태 */
@@ -27,8 +29,8 @@ export default {
   id: 'tornado',
   params: [
     { key: 'Om', label: '회전비 Ω', unit: '', min: 0, max: 0.1, step: 0.005, def: 0.025 },
-    { key: 'W', label: '부력의 속도 규모 W', unit: 'm/s', min: 30, max: 65, step: 5, def: 50 },
-    { key: 'Re', label: '레이놀즈수 Re', unit: '', min: 2000, max: 10000, step: 1000, def: 10000 },
+    { key: 'W', label: '부력의 속도 규모 W', unit: 'm/s', min: 20, max: 40, step: 5, def: 40 },
+    { key: 'Re', label: '레이놀즈수 Re', unit: '', min: 2000, max: 4000, step: 500, def: 4000 },
     { key: 'noslip', label: '지표 마찰', type: 'bool', def: true },
   ],
   view: { x: [0, 5], z: [0, 10], unit: 1000, mirror: true },
