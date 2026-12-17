@@ -1,0 +1,26 @@
+// 엘니뇨·라니냐 검증 사례. 명세 docs/specs/09-enso.md. tests/enso.test.mjs와 verify/enso.mjs가 함께 쓴다
+import { Enso, P, DAY, YEAR } from '../web/sims/enso/physics.js';
+const free = o => new Enso({ r: 0, ...o }), to = (s, t) => { while (s.t < t - 1) s.step(); };
+/** 폭 1,000 km의 파속을 x = at·L에 놓는다 (켈빈파 m = 0, 로스비파 m = 1, 2, …) */
+const pulse = (s, m, at) => s.s[m].set(s.X.map(x => Math.exp(-(((x - at) * P.L / 1e6) ** 2))));
+const center = (s, m) => { let a = 0, b = 0; s.s[m].forEach((v, i) => { a += v * s.xc[i]; b += v; }); return a / b; };
+/** 파속 중심의 이동 속도 [m/s] */
+export function speed(m, at, days) { const s = free(); pulse(s, m, at); const a = center(s, m); to(s, days * DAY); return (center(s, m) - a) / s.t; }
+/** 벽에서 반사된 파의 최댓값 / 들어온 파의 최댓값. 들어온 파가 벽에 닿는 동안의 시간 적분으로 비교한다 */
+export function reflect(side) {
+  const s = free(), [inn, out, at] = side === 'east' ? [0, 1, 0.75] : [1, 0, 0.25]; pulse(s, inn, at); const probe = side === 'east' ? s.nx - 1 : 0; let a = 0, b = 0;
+  const T = side === 'east' ? 60 * DAY : 130 * DAY; while (s.t < T) { s.step(); a = Math.max(a, s.s[inn][probe]); b = Math.max(b, s.s[out][probe]); } return b / a;
+}
+/** 일정한 바람(중심 0.03 N/m²)을 30년 준 뒤의 적도 수온약층 [m] */
+export function steady(years = 30) { const s = new Enso({ steady: 0.03 }); to(s, years * YEAR); return { x: [...s.X], h: [...s.heq()] }; }
+/** T_E 시계열의 극값으로 구한 주기 [년]과 성장률 [1/년] */
+export function rhythm(t, y) {
+  const e = []; for (let i = 1; i < y.length - 1; i++) if ((y[i] - y[i - 1]) * (y[i + 1] - y[i]) < 0) { const d = y[i - 1] - 2 * y[i] + y[i + 1], a = 0.5 * (y[i - 1] - y[i + 1]) / d; e.push([t[i] + a * (t[i + 1] - t[i]), Math.abs(y[i] - 0.25 * (y[i - 1] - y[i + 1]) * a)]); }
+  const A = e.at(-1), B = e[0], n = e.length - 1; return { n, period: 2 * (A[0] - B[0]) / n, growth: Math.log(A[1] / B[1]) / (A[0] - B[0]), amp: A[1] };
+}
+export function series(o, years, from = 0) { const s = new Enso(o), t = [], y = [], every = Math.round(5 * DAY / s.q.dt); let hm = 0; for (let i = 1; s.t < years * YEAR - 1; i++) { s.step(); if (s.t >= from * YEAR && i % every === 0) { t.push(s.t / YEAR); y.push(s.TE()); hm = Math.max(hm, ...s.heq().map(Math.abs)); } } return { t, y, hm, s }; }
+/** 작은 진폭의 성장률과 주기. 빠르게 사라지는 다른 모드가 없어진 뒤 잰다. 끝까지 |h| ≤ 0.01h*가 되도록 시작 크기를 정한다 */
+export function linear(mu, from = 15, years = 40) { const tiny = 1e-12, q = series({ mu, tb: tiny }, years, from), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
+/** 유한 진폭 진동 (60년 가운데 마지막 20년) */
+export function cycle(o = {}) { const q = series({ mu: 0.022, tb: 0.03, ...o }, 60, 40), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
+export function mirror() { const a = series({ mu: 0.022, tb: 0.03 }, 20), b = series({ mu: 0.022, tb: -0.03 }, 20); return Math.max(...a.y.map((v, i) => Math.abs(v + b.y[i]))) / Math.max(...a.y.map(Math.abs)); }

@@ -1,5 +1,5 @@
 // 연직 단면이나 지도 그리기: 색 필드, 등치선, 바람 화살표, 입자, 지점 값 읽기
-// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이)}
+// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면)}
 import { lut, css } from './colors.js';
 import { trace, extremes, pin } from './contour.js';
 export const axisPx = () => parseFloat(css('--text-axis')); // 그림의 축 글자 크기 (px)
@@ -14,7 +14,7 @@ export class SectionView {
     if (!this.view.bare) { const FS = this.FS = axisPx(); this.MT = Math.ceil(0.6 * FS); this.MB = Math.ceil(2.4 * FS + 8); }
     const { MT, MB } = this, { x, z, unit, mirror, wrap } = this.view, dpr = Math.min(devicePixelRatio || 1, 2), W = this.cv.parentElement.clientWidth;
     const x0 = mirror ? -x[1] : x[0], x1 = x[1]; let pw, ph;
-    for (let n = 0; n < 2; n++) { pw = Math.max(120, W - this.ML - this.MR); ph = Math.round(pw * (z[1] - z[0]) / (x1 - x0)); Object.assign(this, { pw, ph, x0, x1 }); if (!this.view.bare) this.margins(); } // 눈금 글자의 너비에 맞춰 여백을 정한다
+    for (let n = 0; n < 2; n++) { pw = Math.max(120, W - this.ML - this.MR); ph = Math.round(pw * (this.view.ratio || (z[1] - z[0]) / (x1 - x0))); Object.assign(this, { pw, ph, x0, x1 }); if (!this.view.bare) this.margins(); } // 눈금 글자의 너비에 맞춰 여백을 정한다
     Object.assign(this, { W, HH: ph + MT + MB, pw, ph, x0, x1, dpr });
     this.cv.width = W * dpr; this.cv.height = this.HH * dpr; this.cv.style.height = this.HH + 'px'; this.off.width = pw; this.off.height = ph;
     if (!this.g) return;
@@ -44,7 +44,7 @@ export class SectionView {
     const odd = this.view.mirror && o.field.odd;
     for (let q = 0, n = 0; q < ph; q++) for (let x = 0; x < pw; x++, n += 4) {
       let v = this.at(f, x, q, odd) / m; v = div ? (v + 1) * 128 + 0.5 : v * 255 + 0.5;
-      const j = 3 * (v < 0 ? 0 : v > (div ? 256 : 255) ? (div ? 256 : 255) : v | 0); D[n] = L[j]; D[n + 1] = L[j + 1]; D[n + 2] = L[j + 2]; D[n + 3] = 255;
+      const j = 3 * (v < 0 ? 0 : v > (div ? 256 : 255) ? (div ? 256 : 255) : v | 0); D[n] = L[j]; D[n + 1] = L[j + 1]; D[n + 2] = L[j + 2]; D[n + 3] = v === v ? 255 : 0; // 값이 없는 곳은 비운다
     }
     this.off.getContext('2d').putImageData(im, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, this.W, this.HH);

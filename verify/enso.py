@@ -36,10 +36,9 @@ class Model:
     def heq(s, lam):
         """단위 응력 A(x)·exp(λt)에 대한 적도 수온약층 편차 [m]"""
         p, x, dx = s.p, s.x, s.dx; k = (lam + p['r']) / p['c']; L = p['L']
-        half = np.exp(-k * dx / 2)
         def march(f, k):                                                       # q' = -k q + f, q(0) = 0, 셀 중심 값과 끝 값
-            e = np.exp(-k * dx); src = f * (1 - e) / k; q = np.zeros(f.size, complex); a = 0j
-            hs = (1 - np.exp(-k * dx / 2)) / k; hf = np.exp(-k * dx / 2)
+            e = np.exp(-k * dx); src = f * -np.expm1(-k * dx) / k; q = np.zeros(f.size, complex); a = 0j
+            hs = -np.expm1(-k * dx / 2) / k; hf = np.exp(-k * dx / 2)
             for i in range(f.size): q[i] = a * hf + f[i] * hs; a = a * e + src[i]
             return q, a
         K, KL = march(s.F0 / p['c'] * s.A, k); Kh, KhL = np.exp(-k * x), np.exp(-k * L)
@@ -67,5 +66,25 @@ class Model:
         return sorted(out, reverse=True)
 
 
+def steady(nx=3000, n=150, tau=0.03, **kw):
+    """일정한 바람에 대한 정상 상태의 적도 수온약층 [m], n칸 평균"""
+    return (tau * Model(nx=nx, **kw).heq(0j).real).reshape(n, -1).mean(1)
+
+
+def balance():
+    """마찰이 거의 없고 바람이 남북으로 넓을 때 바람 중심의 g′∂h/∂x를 τ/(ρ₀H)로 나눈 값"""
+    M = Model(nx=3000, N=40, Ly=3e6, r=1 / (1000 * YR)); h = M.heq(0j).real; p = M.p; i = np.argmax(M.A); j = slice(i - 50, i + 51)
+    return np.polyfit(M.x[j], h[j], 1)[0] * p['c'] ** 2 / p['H'] * p['rho'] * p['H'] / M.A[j].mean()
+
+
+def longwave(years=4):
+    """장파 근사의 위상속도 c/(2n+1)을 근사하지 않은 분산관계의 장파 해와 비교한 상대 오차의 최댓값 (n = 1~9)"""
+    c, b, w = P['c'], P['beta'], 2 * np.pi / (years * YR); e = []
+    for n in range(1, 10):                                     # k² + (β/ω)k + (2n+1)β/c − ω²/c² = 0, 서진하는 파는 k < 0
+        B, C = b / w, (2 * n + 1) * b / c - (w / c) ** 2; k = -2 * C / (B + np.sqrt(B * B - 4 * C)); e.append(abs(w / k / (-c / (2 * n + 1)) - 1))
+    return max(e)
+
+
 if __name__ == '__main__':
-    M = Model(); print(json.dumps({a: M.modes(float(a))[:2] for a in sys.argv[1:] or ['0.02', '0.025', '0.03', '0.04']}))
+    M = Model(nx=1500)
+    print(json.dumps(dict(modes={a: M.modes(float(a))[0] for a in sys.argv[1:] or ['0.018', '0.022', '0.024']}, steady=steady().tolist(), balance=balance(), longwave=longwave())))

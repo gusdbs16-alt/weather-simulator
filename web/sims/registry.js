@@ -9,7 +9,7 @@ export const SCALES = [
 // parent: 크기는 한 칸 아래지만 그것을 만드는 현상의 규모에 둔다 (토네이도: 200 m~2 km, 중규모 뇌우에서 생긴다).
 export const SIMS = [
   { id: 'rossby-wave', scale: 'planetary', title: '로스비파', en: 'Rossby Waves', lo: 1e7, hi: 4e7, about: '절대와도의 남북 경도에 의해 전파하는 행성규모 파동', ready: true },
-  { id: 'enso', scale: 'planetary', title: '엘니뇨·라니냐', en: 'El Niño and La Niña', lo: 1e7, hi: 2e7, about: '적도 태평양의 해양과 대기가 결합하여 나타나는 경년 변동', ready: false },
+  { id: 'enso', scale: 'planetary', title: '엘니뇨·라니냐', en: 'El Niño and La Niña', lo: 1e7, hi: 2e7, about: '적도 태평양의 해양과 대기가 결합하여 나타나는 경년 변동', ready: true },
   { id: 'cyclone', scale: 'synoptic', title: '온대저기압', en: 'Extratropical Cyclone', lo: 2e6, hi: 1e7, about: '경압 불안정에 의해 발달하는 중위도 저기압', ready: true },
   { id: 'typhoon', scale: 'meso', title: '태풍', en: 'Typhoon', lo: 2e5, hi: 2e6, about: '해면의 열과 수증기 공급으로 유지되는 열대저기압', ready: false },
   { id: 'supercell', scale: 'meso', title: '슈퍼셀', en: 'Supercell', lo: 1e4, hi: 5e4, about: '연직 시어 환경에서 회전하는 상승류를 지닌 뇌우', ready: false },

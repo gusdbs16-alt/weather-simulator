@@ -81,7 +81,7 @@ label.chk { display: inline-flex; gap: var(--space-xs); align-items: center; min
 .bar + .bar { margin-top: var(--space-sm); }
 .clock { margin-left: auto; font-size: var(--text-sm); color: var(--color-muted); font-variant-numeric: tabular-nums; } .clock b { font-family: var(--font-num); color: var(--color-ink); font-size: var(--text-xl); font-weight: 600; margin-right: var(--space-xs); }
 .views { display: flex; gap: var(--space-lg); margin-top: var(--space-md); align-items: flex-start; }
-.view { position: relative; min-width: 0; flex: 1; } .view.wide { flex: 1.25; } .views.globe .wide { flex: 2.1; }
+.view { position: relative; min-width: 0; flex: 1; } .view.wide { flex: 1.25; } .views.globe .wide { flex: 2.1; } .views.stack { flex-direction: column; } .views.stack .view { width: 100%; flex: none; }
 .view canvas { display: block; width: 100%; touch-action: pan-y; } .view canvas.grab { cursor: grab; touch-action: none; border-radius: 50%; } .view canvas.grab:active { cursor: grabbing; }
 figcaption { margin: 0 0 var(--space-2xs); font-size: var(--text-sm); color: var(--color-ink); }
 .tip { position: absolute; z-index: var(--z-raised); pointer-events: none; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius); background: var(--color-ink); color: var(--color-paper); font-size: var(--text-xs); line-height: 1.55; white-space: nowrap; font-variant-numeric: tabular-nums; }
