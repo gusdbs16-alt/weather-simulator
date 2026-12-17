@@ -2,17 +2,16 @@
 // view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이)}
 import { lut, css } from './colors.js';
 import { trace, extremes, pin } from './contour.js';
-export const FS = 24; // 축 글자 크기 (px). tokens.css의 --text-axis와 같다
-const MT = 14, MB = 2 * FS + 18;
-const LH = 2.2 * FS, LW = 3.6 * FS; // 눈금 사이의 최소 간격: 세로축, 가로축
+export const axisPx = () => parseFloat(css('--text-axis')); // 그림의 축 글자 크기 (px)
 export const nice = (span, n) => { const r = span / n, p = 10 ** Math.floor(Math.log10(r)); return [1, 2, 5, 10].map(k => k * p).find(k => k >= r); };
 export const fmt = v => !Number.isFinite(v) ? '–' : v === 0 ? '0' : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(1) : Math.abs(v) >= 0.1 ? v.toFixed(2) : v.toPrecision(2);
 
 export class SectionView {
-  constructor(cv, view, tip) { this.cv = cv; this.view = view; this.tip = tip; this.ctx = cv.getContext('2d'); this.off = document.createElement('canvas'); this.ML = view.bare ? 0 : 84; this.MR = view.bare ? 0 : 10; this.MT = view.bare ? 0 : MT; this.MB = view.bare ? 0 : MB; if (!tip) return;
+  constructor(cv, view, tip) { this.cv = cv; this.view = view; this.tip = tip; this.ctx = cv.getContext('2d'); this.off = document.createElement('canvas'); this.ML = view.bare ? 0 : 84; this.MR = view.bare ? 0 : 10; this.MT = this.MB = 0; if (!tip) return;
     cv.addEventListener('pointermove', e => this.probe(e)); cv.addEventListener('pointerleave', () => { tip.hidden = true; }); }
   grid(g) { this.g = g; this.size(); }
   size() {
+    if (!this.view.bare) { const FS = this.FS = axisPx(); this.MT = Math.ceil(0.6 * FS); this.MB = Math.ceil(2.4 * FS + 8); }
     const { MT, MB } = this, { x, z, unit, mirror, wrap } = this.view, dpr = Math.min(devicePixelRatio || 1, 2), W = this.cv.parentElement.clientWidth;
     const x0 = mirror ? -x[1] : x[0], x1 = x[1]; let pw, ph;
     for (let n = 0; n < 2; n++) { pw = Math.max(120, W - this.ML - this.MR); ph = Math.round(pw * (z[1] - z[0]) / (x1 - x0)); Object.assign(this, { pw, ph, x0, x1 }); if (!this.view.bare) this.margins(); } // 눈금 글자의 너비에 맞춰 여백을 정한다
@@ -27,10 +26,10 @@ export class SectionView {
     this.sgn = Int8Array.from({ length: pw }, (_, q) => x0 + (q + 0.5) / pw * (x1 - x0) < 0 ? -1 : 1);
   }
   /** 눈금: [값, 글자]의 목록. 글자가 겹치지 않도록 간격을 넓힌다 */
-  ticks(a, b, len, gap, fix, name) { let s = fix || nice(b - a, Math.max(len / gap, 1)); while (fix && s / (b - a) * len < 0.7 * gap && s < b - a) s *= 2; const o = []; for (let k = Math.ceil(a / s - 1e-9); k * s <= b + 1e-9; k++) o.push([k * s, `${name(k * s)}`]); return o; }
+  ticks(a, b, len, gap, fix, name) { let s = fix || nice(b - a, Math.max(Math.min(len / gap, 6), 1)); while (fix && s / (b - a) * len < 0.7 * gap && s < b - a) s *= 2; const o = []; for (let k = Math.ceil(a / s - 1e-9); k * s <= b + 1e-9; k++) o.push([k * s, `${name(k * s)}`]); return o.length > 1 || gap < 20 ? o : this.ticks(a, b, len, gap / 1.5, fix, name); } // 눈금은 둘 이상
   margins() {
-    const { ctx, x0, x1, pw, ph, view: v } = this, z = v.z, w = s => ctx.measureText(s).width; ctx.font = `${FS}px ${css('--font-num')}`;
-    this.tx = this.ticks(x0, x1, pw, LW, v.xstep, q => +Math.abs(q).toFixed(2)); this.tz = this.ticks(z[0], z[1], ph, LH, v.zstep, q => +q.toFixed(2));
+    const { ctx, x0, x1, pw, ph, FS, view: v } = this, z = v.z, w = s => ctx.measureText(s).width; ctx.font = `${FS}px ${css('--font-num')}`;
+    this.tx = this.ticks(x0, x1, pw, 3 * FS, v.xstep, q => +Math.abs(q).toFixed(2)); this.tz = this.ticks(z[0], z[1], ph, 1.35 * FS, v.zstep, q => +q.toFixed(2));
     this.ML = Math.ceil(FS + 16 + Math.max(...this.tz.map(q => w(q[1])))); const [q, s] = this.tx.at(-1); this.MR = Math.max(10, Math.ceil(w(s) / 2 + 2 - (x1 - q) / (x1 - x0) * pw));
   }
   px(x) { return this.ML + (x / this.view.unit - this.x0) / (this.x1 - this.x0) * this.pw; }
@@ -85,12 +84,12 @@ export class SectionView {
     ctx.stroke(); ctx.globalAlpha = 1;
   }
   axes() {
-    const { ctx, pw, ph, ML, MT, W, HH, view: v } = this, font = (n, f = '--font-body') => { ctx.font = `${n}px ${css(f)}`; }, fit = (s, len) => { font(FS); font(Math.min(FS, Math.floor(FS * len / ctx.measureText(s).width))); };
+    const { ctx, pw, ph, ML, MT, W, HH, FS, view: v } = this, font = (n, f = '--font-body') => { ctx.font = `${n}px ${css(f)}`; }, fit = (s, len) => { font(FS); font(Math.min(FS, Math.floor(FS * len / ctx.measureText(s).width))); };
     font(FS, '--font-num'); ctx.fillStyle = css('--color-muted'); ctx.strokeStyle = css('--color-rule-2'); ctx.lineWidth = 1; ctx.strokeRect(ML + 0.5, MT + 0.5, pw - 1, ph - 1);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; for (const [q, s] of this.tx) ctx.fillText(s, this.px(q * v.unit), MT + ph + 8);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; for (const [q, s] of this.tx) ctx.fillText(s, this.px(q * v.unit), MT + ph + 0.35 * FS);
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; for (const [q, s] of this.tz) ctx.fillText(s, ML - 8, this.pz(q * v.unit));
     const xl = v.xlabel || (v.mirror ? '중심축에서의 거리 (km)' : '수평 거리 (km)'), zl = v.zlabel ?? '고도 (km)'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    fit(xl, W - ML); ctx.fillText(xl, Math.min(ML + pw / 2, W - ctx.measureText(xl).width / 2), HH);
+    fit(xl, W); const h = ctx.measureText(xl).width / 2; ctx.fillText(xl, Math.max(h, Math.min(ML + pw / 2, W - h)), HH);
     if (zl) { fit(zl, ph + MT); ctx.save(); ctx.translate(FS / 2 + 1, MT + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = 'middle'; ctx.fillText(zl, 0, 0); ctx.restore(); }
   }
   probe(e) {
@@ -108,7 +107,7 @@ export class SwirlView {
   grid() { this.prev = []; this.size(); }
   size() { const dpr = Math.min(devicePixelRatio || 1, 2); this.W = this.cv.parentElement.clientWidth; this.HH = Math.round(this.W * 0.96); this.cv.width = this.W * dpr; this.cv.height = this.HH * dpr; this.cv.style.height = this.HH + 'px'; this.dpr = dpr; }
   draw(fr) {
-    const { ctx, W, HH, dpr } = this, u = this.view.unit, R = this.view.x[1] * 1.05, sc = W / 2 / R / 1.04, tilt = 0.28, rim = 5 * sc * tilt, y0 = HH - FS - 10 - rim, zs = (y0 - rim) / this.view.z[1];
+    const { ctx, W, HH, dpr } = this, FS = axisPx(), u = this.view.unit, R = this.view.x[1] * 1.05, sc = W / 2 / R / 1.04, tilt = 0.28, rim = 5 * sc * tilt, y0 = HH - FS - 10 - rim, zs = (y0 - rim) / this.view.z[1];
     const P = fr.P, q = new Float32Array(P.length / 4 * 3);
     for (let i = 0, j = 0; i < P.length; i += 4, j += 3) { const r = P[i] / u, a = P[i + 2]; q[j] = W / 2 + r * Math.cos(a) * sc; q[j + 1] = y0 - P[i + 1] / u * zs + r * Math.sin(a) * sc * tilt; q[j + 2] = r > R ? NaN : Math.sin(a) * r / R; }
     if (fr.t !== this.lt) { this.prev.push(q); if (this.prev.length > 7) this.prev.shift(); this.lt = fr.t; }
@@ -120,6 +119,6 @@ export class SwirlView {
         ctx.moveTo(q[j], q[j + 1]); ctx.lineTo(q[j] + 0.1, q[j + 1]); let x = q[j], y = q[j + 1];
         for (let h = H.length - 2; h >= 0; h--) { const X = H[h][j], Y = H[h][j + 1]; if (Math.hypot(X - x, Y - y) > 40) break; ctx.lineTo(X, Y); x = X; y = Y; } }
       ctx.stroke(); }
-    ctx.globalAlpha = 1; ctx.fillStyle = css('--color-muted'); ctx.font = `${FS}px ${css('--font-body')}`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText('바닥 원의 간격 1 km', W / 2, HH);
+    ctx.globalAlpha = 1; ctx.fillStyle = css('--color-muted'); const say = '바닥 원의 간격 1 km'; ctx.font = `${FS}px ${css('--font-body')}`; ctx.font = `${Math.min(FS, Math.floor(FS * W / ctx.measureText(say).width))}px ${css('--font-body')}`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(say, W / 2, HH);
   }
 }

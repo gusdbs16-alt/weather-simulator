@@ -8,10 +8,11 @@
 @font-face { font-family: "Lab Mono"; font-weight: 400; font-display: swap; src: url("../fonts/lab-mono-400.woff2") format("woff2"); }
 @font-face { font-family: "Lab Mono"; font-weight: 600; font-display: swap; src: url("../fonts/lab-mono-600.woff2") format("woff2"); }
 
+@property --text-axis { syntax: "<length>"; inherits: true; initial-value: 28px; } /* 스크립트가 px 값으로 읽는다 */
 :root {
   color-scheme: light;
   --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 72px; --space-3xl: 104px;
-  --text-xs: 0.9375rem; --text-sm: 1.0625rem; --text-md: 1.1875rem; --text-lg: 1.4375rem; --text-xl: 2rem; --text-2xl: 3rem; --text-home: clamp(2.5rem, 5vw, 4.75rem); --text-axis: 24px;
+  --text-xs: 0.9375rem; --text-sm: 1.0625rem; --text-md: 1.1875rem; --text-lg: 1.4375rem; --text-xl: 2rem; --text-2xl: 3rem; --text-home: clamp(2.5rem, 5vw, 4.75rem); --text-axis: clamp(28px, 3.34vw, 48px);
   --dur-micro: 120ms; --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --container: 1400px; --gutter: 40px;
   --z-raised: 10; --z-sticky-nav: 300;
