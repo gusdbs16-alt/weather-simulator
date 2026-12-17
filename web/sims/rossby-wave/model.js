@@ -15,12 +15,12 @@ export function addWave(s, m, n, amp, phase = 0) {
 export default {
   id: 'rossby-wave', kind: 'map',
   params: [
-    { key: 'm', label: '동서 파수', unit: '개', fmt: v => `${v}개`, sub: () => '지구 한 바퀴에 들어가는 물결의 수', min: 1, max: 8, step: 1, def: 4 },
-    { key: 'l', label: '남북 마디 수', unit: '개', fmt: v => `${v}개`, min: 1, max: 4, step: 1, def: 1 },
-    { key: 'amp', label: '처음 파동의 남북 바람', unit: 'm/s', min: 0, max: 30, step: 1, def: 15 },
-    { key: 'U', label: '적도의 서풍', unit: 'm/s', min: 0, max: 60, step: 0.2, def: 20 },
-    { key: 'spin', label: '자전 속도', unit: '배', fmt: v => `지구의 ${v}배`, min: 0, max: 2, step: 0.1, def: 1 },
-    { key: 'h', label: '산 높이', unit: 'm', sub: () => '북위 45°, 경도 90°의 가상의 산', min: 0, max: 2000, step: 100, def: 0 },
+    { key: 'm', label: '동서 파수', unit: '', sub: () => '위도원을 따라 존재하는 파동의 수', min: 1, max: 8, step: 1, def: 4 },
+    { key: 'l', label: '남북 마디 수', unit: '', min: 1, max: 4, step: 1, def: 1 },
+    { key: 'amp', label: '초기 파동의 남북풍 진폭', unit: 'm/s', min: 0, max: 30, step: 1, def: 15 },
+    { key: 'U', label: '적도 서풍', unit: 'm/s', min: 0, max: 60, step: 0.2, def: 20 },
+    { key: 'spin', label: '자전 각속도', unit: '배', fmt: v => `지구의 ${v}배`, min: 0, max: 2, step: 0.1, def: 1 },
+    { key: 'h', label: '산 높이', unit: 'm', sub: () => '북위 45°, 경도 90°의 이상화된 산', min: 0, max: 2000, step: 100, def: 0 },
   ],
   view: { x: [0, 360], z: [-90, 90], unit: 1, wrap: 360, vec: ['u', 'v'], gap: 34, xlabel: '경도 (°)', zlabel: '위도 (°)', xstep: 60, zstep: 30, where: (x, z) => `경도 ${x.toFixed(0)}°, ${z >= 0 ? '북위' : '남위'} ${Math.abs(z).toFixed(0)}°`, lon0: 90, lat0: 40 },
   tMax: 20 * DAY,
@@ -38,6 +38,6 @@ export default {
     if (p.amp && !p.h) { o.cth = phaseSpeed(p) * DAY * DEG; const ph = -Math.atan2(s.z[1][q], s.z[0][q]) / p.m, L = st.l; if (!L) st.l = [s.t, ph]; else { let d = ph - L[1]; const w = 2 * Math.PI / p.m, g = phaseSpeed(p) * (s.t - L[0]); d += w * Math.round((g - d) / w); if (s.t > L[0]) { st.c = d / (s.t - L[0]) * DAY * DEG; if (s.t - L[0] >= 6 * 3600) st.l = [s.t, ph]; } o.c = st.c ?? NaN; } }
     return o;
   },
-  note(s, st, p) { const e = s.totals().energy; st.e0 ??= e; return p.h ? '산이 있는 실험에는 마찰과 확산이 있어 에너지가 일정하지 않음' : !st.e0 ? '바람이 없음' : `운동에너지의 상대 변화 ${(e / st.e0 - 1).toExponential(1)}`; },
+  note(s, st, p) { const e = s.totals().energy; st.e0 ??= e; return p.h ? '산악 실험은 마찰과 확산으로 인해 에너지가 보존되지 않음' : !st.e0 ? '초기 바람 없음' : `운동에너지의 상대 변화 ${(e / st.e0 - 1).toExponential(1)}`; },
   stop() { return null; },
 };

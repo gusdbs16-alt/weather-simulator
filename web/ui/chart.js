@@ -15,7 +15,7 @@ export class Chart {
     const { s } = this, all = [...this.data, ...(this.prev || [])].flatMap(r => r.slice(1)).filter(Number.isFinite); if (s.zero !== false) all.push(0);
     let lo = Math.min(...all), hi = Math.max(...all); if (!(hi > lo)) { lo = Math.min(0, lo || 0); hi = lo + 1; } const st = nice(hi - lo, 4); lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st - 1e-9) * st;
     const X = t => L + t / this.tMax * (W - L - R), Y = v => T + (1 - (v - lo) / (hi - lo)) * (HH - T - B); let h = '';
-    for (let v = lo; v <= hi + 1e-9; v += st) h += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--color-rule)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${+v.toPrecision(6)}</text>`;
+    for (let v = lo; v <= hi + 1e-9; v += st) h += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--color-rule)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${+(Math.round(v / st) * st).toPrecision(6)}</text>`;
     const tm = this.tMax / this.T.sec, ts = nice(tm, 5); for (let m = 0; m <= tm + 1e-9; m += ts) h += `<text x="${X(m * this.T.sec)}" y="${HH - 14}" text-anchor="middle">${+m.toFixed(2)}</text>`; h += `<text x="${(L + W - R) / 2}" y="${HH - 1}" text-anchor="middle">시간 (${this.T.name})</text>`;
     const path = (D, j) => { let p = '', pen = false; for (const r of D) { if (!Number.isFinite(r[j])) { pen = false; continue; } p += `${pen ? 'L' : 'M'}${X(r[0]).toFixed(1)} ${Y(r[j]).toFixed(1)}`; pen = true; } return p; };
     s.lines.forEach((q, j) => { if (this.prev) h += `<path d="${path(this.prev, j + 1)}" fill="none" stroke="var(--series-prev)" stroke-width="2" ${j ? 'stroke-dasharray="5 4"' : ''}/>`; });
