@@ -1,0 +1,4 @@
+# 서버 검증용 환경: conda env create -f environment.yml
+name: weather
+channels: [conda-forge]
+dependencies: [nodejs>=22, python=3.13, numpy, scipy]
