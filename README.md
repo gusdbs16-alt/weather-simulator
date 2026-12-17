@@ -6,7 +6,7 @@
 | 탭 | 상태 | 검증 |
 |---|---|---|
 | 돌풍전선 | 사용 가능 | `docs/verification/gust-front.md` |
-| 토네이도 형성 | 사용 가능 | `docs/verification/tornado.md` |
+| 토네이도 형성 | 시험 중 (검증 일부 미달, `sim/tornado` 브랜치에서 열림) | `docs/verification/tornado.md` |
 | 대류셀 생애주기, 스콜선, 산악파, 해륙풍 | 준비 중 | – |
 
 ## 실행
