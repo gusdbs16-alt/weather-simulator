@@ -20,7 +20,7 @@ export function rhythm(t, y) {
 }
 export function series(o, years, from = 0) { const s = new Enso(o), t = [], y = [], every = Math.round(5 * DAY / s.q.dt); let hm = 0; for (let i = 1; s.t < years * YEAR - 1; i++) { s.step(); if (s.t >= from * YEAR && i % every === 0) { t.push(s.t / YEAR); y.push(s.TE()); hm = Math.max(hm, ...s.heq().map(Math.abs)); } } return { t, y, hm, s }; }
 /** 작은 진폭의 성장률과 주기. 빠르게 사라지는 다른 모드가 없어진 뒤 잰다. 끝까지 |h| ≤ 0.01h*가 되도록 시작 크기를 정한다 */
-export function linear(mu, from = 15, years = 40) { const tiny = 1e-12, q = series({ mu, tb: tiny }, years, from), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
+export function linear(mu, from = 15, years = 40) { const tiny = 1e-14, q = series({ mu, tb: tiny }, years, from), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
 /** 유한 진폭 진동 (60년 가운데 마지막 20년) */
 export function cycle(o = {}) { const q = series({ mu: 0.022, tb: 0.03, ...o }, 60, 40), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
 export function mirror() { const a = series({ mu: 0.022, tb: 0.03 }, 20), b = series({ mu: 0.022, tb: -0.03 }, 20); return Math.max(...a.y.map((v, i) => Math.abs(v + b.y[i]))) / Math.max(...a.y.map(Math.abs)); }
