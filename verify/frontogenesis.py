@@ -9,8 +9,10 @@ eig: 선형화한 2차원 비정역학 Boussinesq Eady 문제의 정상 모드�
   경계 (z = 0, H): ψ = 0. κ > 0이면 η = 0, Dv = 0, Db = 0을 그 식의 끝 행에 넣는다. κ = 0이면 ψ = 0만 둔다.
 사용: python verify/frontogenesis.py modes <출력 json>   (화면 모델의 처음 상태, U_H = 10, 15, 20, 25 m/s)
       python verify/frontogenesis.py eig <입력 json> <출력 json>   (검증 표용 고유값)
+      python verify/frontogenesis.py run <U_H> <θ′₀> <일수>   (독립 비선형 코드, 하루마다 지표 b′ − 평균을 출력)
 """
 import sys, json
+from pathlib import Path
 import numpy as np
 from scipy.linalg import eig
 
@@ -99,6 +101,115 @@ def mode_profile(UH, n=64, nz=65):
     return out
 
 
+class Model:
+    """독립 구현 (NumPy). 명세 16의 방정식·격자·시간 적분을 JS 코드를 보지 않고 다시 쓴 것.
+    스펙트럼 배열의 모양은 (nz, nx). η는 내부 면만 의미가 있고 경계 행은 0으로 둔다."""
+
+    def __init__(self, UH, th0, mode, nx=256, nz=65, dt=100.0, kappa=KAPPA, nu_hours=3.0):
+        self.nx, self.nz, self.dt, self.kappa = nx, nz, dt, kappa
+        self.dz = H / (nz - 1)
+        self.lam = UH / H
+        self.z = np.arange(nz) * self.dz
+        m = np.fft.fftfreq(nx, 1.0 / nx)
+        self.k = 2 * np.pi * m / LX
+        cut = (nx - 1) // 3
+        self.mask = (np.abs(m) <= cut).astype(float)
+        kmax = 2 * np.pi * cut / LX
+        self.nu = 1 / (nu_hours * 3600) / kmax ** 8 if nu_hours else 0.0
+        self.E = np.exp(-self.nu * self.k ** 8 * dt / 2)
+        A = 9.81 * th0 / 300.0
+        s = (mode['nz'] - 1) // (nz - 1)
+        cpx = lambda q: (np.array(q[0]) + 1j * np.array(q[1]))[::s]
+        self.v = np.zeros((nz, nx), complex); self.b = np.zeros((nz, nx), complex); psi = np.zeros((nz, nx), complex)
+        for arr, src in ((self.v, mode['v']), (self.b, mode['b']), (psi, mode['psi'])):
+            c = cpx(src)
+            arr[:, 1] = 0.5 * A * c
+            arr[:, nx - 1] = 0.5 * A * np.conj(c)
+        self.eta = np.zeros((nz, nx), complex)
+        self.eta[1:-1] = (psi[2:] - 2 * psi[1:-1] + psi[:-2]) / self.dz ** 2 - self.k ** 2 * psi[1:-1]
+
+    def psi(self, eta):
+        """내부 면에서 (D_zz − k²)ψ = η, 경계 ψ = 0. 파수마다 삼중대각 (Thomas, 모든 파수를 한꺼번에)"""
+        nz, a = self.nz, 1 / self.dz ** 2
+        diag = -2 * a - self.k ** 2
+        n = nz - 2
+        c = np.zeros((n, self.nx)); d = np.zeros((n, self.nx), complex)
+        den = diag.copy()
+        c[0] = a / den; d[0] = eta[1] / den
+        for j in range(1, n):
+            den = diag - a * c[j - 1]
+            c[j] = a / den
+            d[j] = (eta[j + 1] - a * d[j - 1]) / den
+        out = np.zeros((nz, self.nx), complex)
+        out[n] = d[n - 1]
+        for j in range(n - 2, -1, -1):
+            out[j + 1] = d[j] - c[j] * out[j + 2]
+        return out
+
+    def dzc(self, q):
+        """연직 중앙 차분 (내부 면). 경계 행은 0"""
+        o = np.zeros_like(q); o[1:-1] = (q[2:] - q[:-2]) / (2 * self.dz); return o
+
+    def grid(self, q):
+        return np.fft.ifft(q, axis=1).real * self.nx
+
+    def spec(self, a):
+        return np.fft.fft(a, axis=1) / self.nx * self.mask
+
+    def rhs(self, eta, v, b):
+        nz, dz, k, f, N2, lam, kap = self.nz, self.dz, self.k, F0, N0 ** 2, self.lam, self.kappa
+        ps = self.psi(eta)
+        u = self.dzc(ps)
+        u[0] = (4 * ps[1] - ps[2]) / (2 * dz)
+        u[-1] = (ps[-3] - 4 * ps[-2]) / (2 * dz)
+        w = -1j * k * ps
+        ik = 1j * k
+        ug, wg = self.grid(u), self.grid(w)
+        wg[0] = 0; wg[-1] = 0
+        # 비선형 이류
+        ez = np.zeros_like(eta); ez[1:-1] = (eta[2:] - eta[:-2]) / (2 * dz)  # η 경계값 0
+        ne = -(ug * self.grid(ik * eta) + wg * self.grid(ez)); ne[0] = 0; ne[-1] = 0
+        nv = -(ug * self.grid(ik * v) + wg * self.grid(self.dzc(v)))
+        nb = -(ug * self.grid(ik * b) + wg * self.grid(self.dzc(b)))
+        Ne, Nv, Nb = self.spec(ne), self.spec(nv), self.spec(nb)
+        U = (lam * self.z)[:, None]
+
+        def lap(q):
+            o = np.empty_like(q)
+            o[1:-1] = q[2:] - 2 * q[1:-1] + q[:-2]
+            o[0] = 2 * (q[1] - q[0]); o[-1] = 2 * (q[-2] - q[-1])
+            return o * kap / dz ** 2
+
+        le = np.zeros_like(eta); le[1:-1] = (eta[2:] - 2 * eta[1:-1] + eta[:-2]) * kap / dz ** 2
+        de = Ne - ik * U * eta + f * self.dzc(v) - ik * b + le
+        de[0] = 0; de[-1] = 0
+        dv = Nv - ik * U * v - f * u + lap(v)
+        db = Nb - ik * U * b + f * lam * v + 1j * k * N2 * ps + lap(b)
+        return de * self.mask, dv * self.mask, db * self.mask
+
+    def step(self):
+        E, dt = self.E, self.dt
+        q = (self.eta, self.v, self.b)
+        k1 = self.rhs(*q)
+        k2 = self.rhs(*[E * (a + 0.5 * dt * c) for a, c in zip(q, k1)])
+        k3 = self.rhs(*[E * a + 0.5 * dt * c for a, c in zip(q, k2)])
+        k4 = self.rhs(*[E * (E * a + dt * c) for a, c in zip(q, k3)])
+        self.eta, self.v, self.b = [E * E * a + dt / 6 * (E * E * c1 + 2 * E * (c2 + c3) + c4) for a, c1, c2, c3, c4 in zip(q, k1, k2, k3, k4)]
+
+
+def run(UH, th0, days, nx=256, nz=65, dt=100.0):
+    mode = next(m for m in json.load(open(Path(__file__).parent.parent / 'web/sims/frontogenesis/mode.json'))['modes'] if m['UH'] == UH)
+    M = Model(UH, th0, mode, nx, nz, dt)
+    per = int(round(86400 / dt))
+    out = {}
+    for d in range(1, days + 1):
+        for _ in range(per):
+            M.step()
+        sb = M.grid(M.b)[0]
+        out[d] = list(map(float, sb - sb.mean()))
+    return out
+
+
 def main():
     cmd = sys.argv[1]
     if cmd == 'modes':
@@ -115,6 +226,9 @@ def main():
         gq = modes(UHq, 64, inviscid=True)[0][0]
         res['qg'] = {'UH': UHq, 's': [gq.real, gq.imag], 'eady': eady(UHq)}
         json.dump(res, open(sys.argv[3], 'w'))
+    elif cmd == 'run':
+        UH, th0, days = float(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4])
+        print(json.dumps({'snaps': run(int(UH), th0, days)}))
     else:
         raise SystemExit(__doc__)
 
