@@ -1,0 +1,26 @@
+// 습윤 공통 솔버의 빠른 검사 (짧은 시간). 전체 기준(명세 12 M1~M7, T1~T3)은 scripts/verify.mjs가 확인한다
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from './moist.mjs';
+const below = (v, max, what) => assert.ok(v <= max, `${what}: ${v} > ${max}`);
+
+test('습윤: 물과 난류가 없으면 건조 솔버와 비트 단위로 같음 (M1, 100스텝)', () => {
+  for (const r of T.regression(100)) assert.ok(r.same, r.geom);
+});
+test('습윤: 대류셀 20분의 질량·물 보존과 양수 (M2, M5)', () => {
+  const r = T.conserve({ q0: 14 }, 1200);
+  below(r.mass, 1e-12, '건조 공기 질량'); below(r.water, 1e-12, '물 + 강수'); assert.equal(r.neg, 0, '음수 물');
+});
+test('습윤: 난류 계수의 해석값 (T1)', () => {
+  for (const r of T.coefficients()) below(r.err, 1e-12, r.name);
+});
+test('습윤: 난류 연산자의 각운동량 보존과 소산 (T2, 1시간)', () => {
+  const r = T.turbOperator(); below(r.amom, 1e-12, '각운동량 총량'); assert.ok(r.mono, '운동에너지 단조 감소'); below(r.solid, 1e-14, '강체 회전');
+});
+test('습윤: 따뜻하고 건조한 바다 위에서 θ, q_v 증가, 바람 감소 (T3)', () => {
+  const r = T.surfaceSign(); assert.ok(r.dth > 0 && r.dq > 0 && r.du < 0, JSON.stringify(r));
+});
+test('습윤: BF02 습윤 기포가 100초에 상승을 시작함', () => {
+  const s = T.bf02Solver(); while (s.t < 100 - 1e-9) s.step();
+  const d = T.bubbleDiag(s); assert.ok(d.wmax > 2 && d.wmax < 4, `w 최대 ${d.wmax}`); assert.ok(s.health().ok);
+});

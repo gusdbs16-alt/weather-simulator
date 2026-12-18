@@ -1,4 +1,4 @@
 # 서버 검증용 환경: conda env create -f environment.yml
 name: weather
 channels: [conda-forge]
-dependencies: [nodejs>=22, python=3.13, numpy, scipy]
+dependencies: [nodejs>=22, python=3.13, numpy, scipy, netcdf4, numba, pip, {pip: [tcpyPI==1.7.5.1]}]   # netcdf4: CM1 출력, tcpyPI(numba): 태풍 잠재 강도

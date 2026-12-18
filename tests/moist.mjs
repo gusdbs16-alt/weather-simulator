@@ -1,0 +1,200 @@
+// 공통 습윤 과정 시험 (명세 docs/specs/12-moist.md). 빠른 것은 moist.test.mjs, 전체 표는 verify/moist.mjs
+import { Solver, CONST, uniform } from '../web/core/solver.js';
+import { MoistSolver, MC, qsat, satadj, kessler, kesslerRates, vRain, surfaceFlux, latent } from '../web/core/moist.js';
+import * as CC from '../web/sims/convective-cell/physics.js';
+
+const rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(b), 1e-300);
+const maxWind = s => { let m = 0; for (let k = 0; k < s.nz; k++) for (let i = 0; i <= s.nx; i++) { const c = s.id(i, k); m = Math.max(m, Math.abs(s.u[c]), Math.abs(s.w[c])); if (s.cfg.swirl && i < s.nx) m = Math.max(m, Math.abs(s._v(c, i))); } return m; };
+export const rng = (seed = 1) => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+
+/** M1: 물·난류 없는 MoistSolver가 Solver와 비트 단위로 같은지 (x–z 기포, r–z 회전) */
+export function regression(n = 100) {
+  const cases = [
+    { geom: 'slab', xf: uniform(4000, 40), zf: uniform(4000, 40), dt: 1, ns: 6, theta0: z => 300 + 0.003 * z, init: s => s.setTheta((x, z) => 2 * Math.exp(-((x - 2000) ** 2 + (z - 1000) ** 2) / 4e5)) },
+    { geom: 'cyl', xf: uniform(5000, 40), zf: uniform(5000, 40), dt: 1, ns: 6, swirl: true, theta0: () => 300, init: s => s.setSwirl((r, z) => 10 * r / 2000 * Math.exp(1 - r / 2000) * (1 - z / 5000)) },
+  ];
+  return cases.map(c => {
+    const a = new Solver(c), b = new MoistSolver(c); c.init(a); c.init(b);
+    for (let k = 0; k < n; k++) { a.step(); b.step(); }
+    let same = true; for (const v of ['R', 'U', 'W', 'T', 'M']) for (let i = 0; i < a.N; i++) if (a[v][i] !== b[v][i]) { same = false; break; }
+    return { geom: c.geom, same };
+  });
+}
+
+/** M2, M5, C2: 대류셀 기본 설정 2시간의 보존과 양수 */
+export function conserve(p = { q0: 14 }, tend = CC.TEND) {
+  const s = CC.make(p), m0 = s.totals().mass, w0 = s.water();
+  let neg = 0, n = 0;
+  while (s.t < tend - 1e-9) {
+    s.step(); n++;
+    for (const Q of s.Q) for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) if (Q[s.id(i, k)] < 0) neg++;
+  }
+  const t = s.totals();
+  return { mass: Math.abs(t.mass / m0 - 1), water: Math.abs((t.water + t.rain) / w0 - 1), neg, steps: n, rain: t.rain, fixed: s.fixed };
+}
+
+/** BF02 포화 중립 사운딩 (CM1 isnd=4와 같은 반복): 10 m 표 { z, th, qv, qc } */
+export function bf02(top = 10500, dz = 10) {
+  const { Rd, cp, g, p0 } = CONST, { lv1, lv2, cpl, eps, er } = MC, the = 320, qt = 0.02, n = Math.round(top / dz) + 1;
+  const z = Float64Array.from({ length: n }, (_, i) => i * dz), th = new Float64Array(n), qv = new Float64Array(n), pi = new Float64Array(n);
+  const T_of = (p, t) => { const q = qsat(p, t); return the * Math.pow(p / (1 + q / eps) / p0, Rd / (cp + cpl * qt)) / Math.exp((lv1 - lv2 * t) * q / (t * (cp + cpl * qt))); };
+  let p = 1e5, t = the, tl = t;
+  for (let k = 0; k < 20; k++) { t = T_of(p, t); t = tl + 0.3 * (t - tl); tl = t; }
+  pi[0] = 1; th[0] = t; qv[0] = qsat(p, t);
+  for (let i = 1; i < n; i++) {
+    let last = th[i - 1], t2, th2, q2 = qv[i - 1];
+    pi[i] = pi[i - 1] - g * dz / (cp * th[i - 1]);
+    for (let it = 0; it < 200; it++) {
+      th2 = last; t2 = th2 * pi[i];
+      const tb = 0.5 * (th[i - 1] * (1 + qv[i - 1] * er) / (1 + qt) + th2 * (1 + q2 * er) / (1 + qt));
+      pi[i] = pi[i - 1] - g * dz / (cp * tb); p = p0 * Math.pow(pi[i], cp / Rd);
+      q2 = qsat(p, t2); t2 = T_of(p, t2); th2 = t2 / pi[i];
+      if (Math.abs(th2 - last) <= 1e-4) break; last = last + 0.3 * (th2 - last);
+    }
+    th[i] = th2; qv[i] = qsat(p0 * Math.pow(pi[i], cp / Rd), th2 * pi[i]);
+  }
+  return { z, th, qv, qc: qv.map(v => qt - v), dz };
+}
+const interp = (snd, key) => zz => { const s = Math.min(Math.max(zz / snd.dz, 0), snd.z.length - 1.000001), i = Math.floor(s), a = snd[key]; return a[i] + (s - i) * (a[i + 1] - a[i]); };
+
+/** BF02 설정의 MoistSolver. 기본장의 q_v는 이 모델의 p̄, T̄에서 정확히 포화가 되도록 되풀이해 맞춘다 */
+export function bf02Solver({ dx = 100, L = 10e3, H = 10e3, dt = 1, bubble = true } = {}) {
+  const snd = bf02(H + 500), qt = 0.02, th0 = interp(snd, 'th');
+  const zf = uniform(H, Math.round(H / dx)), zc = Array.from({ length: zf.length - 1 }, (_, k) => 0.5 * (zf[k] + zf[k + 1]));
+  let qv = zc.map(z => interp(snd, 'qv')(z)), s;
+  const fn = arr => z => { const k = Math.min(Math.max((z - zc[0]) / dx, 0), zc.length - 1.000001), i = Math.floor(k); return arr[i] + (k - i) * (arr[i + 1] - arr[i]); };
+  for (let it = 0; it < 6; it++) {
+    const q = fn(qv);
+    s = new MoistSolver({ geom: 'slab', xf: uniform(L, Math.round(L / dx)), zf, dt, ns: 6, theta0: th0, qv0: q, ql0: z => qt - q(z), water: ['v', 'c'], micro: null, adjust: true });
+    qv = zc.map((z, k) => { const c = s.id(0, k), p = s.pb[c], T = s.thdb[c] * Math.pow(p / CONST.p0, CONST.Rd / CONST.cp); return qsat(p, T); });
+  }
+  if (bubble) { // θ_ρ에 약 +2 K 기포, q_t 일정, 포화 (CM1 iinit=4의 식 그대로)
+    s.setMoist((x, z) => {
+      const b = Math.hypot(x / 2000, (z - 2000) / 2000), d = b < 1 ? 2 * Math.cos(0.5 * Math.PI * b) ** 2 : 0;
+      if (!d) return null;
+      const k = s.id(0, Math.floor(z / dx)), thr0 = s.thdb[k] * (1 + s.qvb[k] / MC.eps) / (1 + qt), pi = Math.pow(s.pb[k] / CONST.p0, CONST.Rd / CONST.cp);
+      let th = s.thdb[k], q = s.qvb[k];
+      for (let it = 0; it < 30; it++) { q = qsat(s.pb[k], th * pi); th = (d / 300 + (1 + qt) / (1 + q)) * thr0 * (1 + q) / (1 + MC.er * q); }
+      q = qsat(s.pb[k], th * pi);
+      return { th, qv: q, qc: qt - q };
+    });
+  }
+  return s;
+}
+
+/** M6: 습윤 정지 대기 1시간 */
+export function rest() {
+  const out = [];
+  const a = CC.make({ q0: 14 }, { bubble: false }); while (a.t < 3600 - 1e-9) a.step(); out.push({ name: '불포화 WK82, x–z, smag', v: maxWind(a) });
+  const snd = CC.sounding(0.014);
+  const b = new MoistSolver({ geom: 'cyl', xf: uniform(100e3, 50), zf: uniform(20e3, 40), dt: 10, ns: 4, theta0: z => snd.th[Math.min(Math.round(z / 10), snd.z.length - 1)], qv0: z => snd.qv[Math.min(Math.round(z / 10), snd.z.length - 1)], water: ['v', 'l'], micro: 're87', vt: 7, f: 5e-5, turb: { kind: 'aniso', lh: 1000, linf: 100, Pr: 1 } });
+  while (b.t < 3600 - 1e-9) b.step(); out.push({ name: '불포화 WK82, r–z, aniso, f = 5×10⁻⁵', v: maxWind(b) });
+  const c = bf02Solver({ bubble: false }); while (c.t < 3600 - 1e-9) c.step(); out.push({ name: '포화 BF02, x–z, 난류 없음', v: maxWind(c) });
+  return out;
+}
+
+/** M7: BF02 습윤 기포 1000초의 진단 */
+export function bubble(s = bf02Solver()) {
+  while (s.t < 1000 - 1e-9) s.step();
+  return bubbleDiag(s);
+}
+export function bubbleDiag(s) {
+  const thr = s.field('thr'), w = s.field('w'); let wmax = 0, top = 0, mz = 0, m = 0;
+  for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) {
+    const c = s.id(i, k), j = k * s.nx + i; wmax = Math.max(wmax, w[j]);
+    if (thr[j] >= 0.5) top = Math.max(top, s.zc[c]);
+    if (thr[j] > 0) { m += s.R[c] * thr[j]; mz += s.R[c] * thr[j] * s.zc[c]; }
+  }
+  return { wmax, top, zm: mz / m };
+}
+
+/** T1: 정해진 바람장에서 K (안쪽 셀만 비교) */
+export function coefficients() {
+  const out = [], a = 0.004, N2 = 2e-6; // a² − N²/Pr = 1.0×10⁻⁵ > 0
+  // 선형 시어와 안정 성층 (smag)
+  const s = new MoistSolver({ geom: 'slab', xf: uniform(20e3, 20), zf: uniform(10e3, 20), dt: 1, ns: 6, theta0: z => 300 * Math.exp(N2 * z / 9.81), turb: { kind: 'smag', Pr: 1 / 3 } });
+  for (let k = 0; k < s.nz; k++) for (let i = 1; i < s.nx; i++) { const c = s.id(i, k); s.U[c] = 0.5 * (s.R[c] + s.R[c - 1]) * a * s.zc[c]; }
+  s._prim(); s._turb();
+  let e = 0; for (let k = 1; k < s.nz - 1; k++) for (let i = 1; i < s.nx - 1; i++) { const c = s.id(i, k), L = 0.18 * Math.cbrt(1e3 * 1e3 * 500), K = L * L * Math.sqrt(Math.max(a * a - 3 * N2, 0)); e = Math.max(e, rel(s.Kh[c], K)); }
+  out.push({ name: '선형 시어 + 안정 성층 (smag)', err: e });
+  // 순수 변형 u = a x, w = −a z (smag, 중립)
+  const d = new MoistSolver({ geom: 'slab', xf: uniform(20e3, 20), zf: uniform(10e3, 20), dt: 1, ns: 6, theta0: () => 300, turb: { kind: 'smag', Pr: 1 / 3 } });
+  for (let k = 0; k < d.nz; k++) { for (let i = 1; i < d.nx; i++) { const c = d.id(i, k); d.U[c] = 0.5 * (d.R[c] + d.R[c - 1]) * a * d.xf[i]; } }
+  for (let k = 1; k < d.nz; k++) for (let i = 0; i < d.nx; i++) { const c = d.id(i, k); d.W[c] = 0.5 * (d.R[c] + d.R[c - d.NX]) * -a * d.zf[k]; }
+  d._prim(); d._turb();
+  e = 0; for (let k = 1; k < d.nz - 2; k++) for (let i = 1; i < d.nx - 2; i++) { const c = d.id(i, k), L = 0.18 * Math.cbrt(1e3 * 1e3 * 500), K = L * L * 2 * a; e = Math.max(e, rel(d.Kh[c], K)); }
+  out.push({ name: '순수 변형 (smag)', err: e });
+  // 강체 회전 (aniso, 축대칭): K_h = 0. l_h²Ω에 대한 비
+  const r = new MoistSolver({ geom: 'cyl', xf: uniform(50e3, 25), zf: uniform(10e3, 20), dt: 10, ns: 4, theta0: () => 300, f: 5e-5, turb: { kind: 'aniso', lh: 1000, linf: 100, Pr: 1 } });
+  const Om = 1e-4; for (let k = 0; k < r.nz; k++) for (let i = 0; i < r.nx; i++) { const c = r.id(i, k), x = r.xc[i + 3]; r.M[c] = r.R[c] * (Om * x * x + 0.5 * 5e-5 * x * x); }
+  r._prim(); r._turb();
+  e = 0; for (let k = 0; k < r.nz; k++) for (let i = 0; i < r.nx; i++) e = Math.max(e, r.Kh[r.id(i, k)] / (1e6 * Om));
+  out.push({ name: '강체 회전 (aniso, K_h/(l_h²Ω))', err: e });
+  return out;
+}
+
+/**
+ * T2: 난류 연산자만 1시간 적분 (전진 오일러, Δt = 10 s, 역학 없음). 각운동량 총량 보존, 운동에너지 단조 감소,
+ * 강체 회전에서 각 셀의 M이 바뀌지 않음 (상대 변화 max|ΔM|/M)
+ */
+export function turbOperator(hours = 1) {
+  const run = (s, init) => {
+    init(s); s._prim();
+    const n = Math.round(hours * 3600 / s.cfg.dt), dt = s.cfg.dt, M0 = Float64Array.from(s.M);
+    const sumM = () => { let a = 0; for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) a += s.M[s.id(i, k)]; return a; };
+    const ke = () => { let e = 0; for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k), v = s._v(c, i); e += 0.5 * s.R[c] * (v * v + (0.5 * (s.u[c] + s.u[c + 1])) ** 2 + (0.5 * (s.w[c] + s.w[c + s.NX])) ** 2); } return e; };
+    const m0 = sumM(); let e = ke(), mono = true, kmax = 0;
+    for (let t = 0; t < n; t++) {
+      s._turb(); kmax = Math.max(kmax, s.Kmax);
+      for (let c = 0; c < s.N; c++) { s.M[c] += dt * s.tM[c]; s.U[c] += dt * s.tU[c]; s.W[c] += dt * s.tW[c]; }
+      s._prim(); const e1 = ke(); if (e1 > e) mono = false; e = e1;
+    }
+    let dm = 0; for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k); dm = Math.max(dm, Math.abs(s.M[c] - M0[c]) / Math.abs(M0[c])); }
+    return { amom: Math.abs(sumM() / m0 - 1), mono, ke0: null, ke: e, dm, kmax };
+  };
+  const mk = turb => new MoistSolver({ geom: 'cyl', xf: uniform(100e3, 50), zf: uniform(10e3, 20), dt: 10, ns: 4, theta0: z => 300 + 0.003 * z, f: 5e-5, turb });
+  const R = rng(3);
+  const a = run(mk({ kind: 'aniso', lh: 1000, linf: 100, Pr: 1 }), s => {
+    for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k), x = s.xc[i + 3]; s.M[c] = s.R[c] * (x * 20 * Math.exp(-x / 30e3) * (1 - s.zc[c] / 12e3) + 3 * R() * x + 0.5 * 5e-5 * x * x); }
+    for (let k = 0; k < s.nz; k++) for (let i = 1; i < s.nx; i++) { const c = s.id(i, k); s.U[c] = 0.5 * (s.R[c] + s.R[c - 1]) * (2 * R() - 1) * 5; }
+    for (let k = 1; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k); s.W[c] = 0.5 * (s.R[c] + s.R[c - s.NX]) * (2 * R() - 1); }
+  });
+  const b = run(mk({ kind: 'const', K: 500, Pr: 1 }), s => {
+    for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k), x = s.xc[i + 3]; s.M[c] = s.R[c] * (1e-4 * x * x + 0.5 * 5e-5 * x * x); }
+  });
+  return { amom: a.amom, mono: a.mono, kmax: a.kmax, solid: b.dm, solidAmom: b.amom };
+}
+
+/** T3: 해면 플럭스 부호 — 따뜻하고 건조한 바다 위 한 스텝 */
+export function surfaceSign() {
+  const s = new MoistSolver({ geom: 'slab', xf: uniform(20e3, 10), zf: uniform(5e3, 10), dt: 10, ns: 4, theta0: () => 300, qv0: () => 0.01, water: ['v', 'l'], micro: null, adjust: false, surface: { sst: 303, cd: 1e-3, ck: 1e-3 } });
+  for (let k = 0; k < s.nz; k++) for (let i = 1; i < s.nx; i++) { const c = s.id(i, k); s.U[c] = 0.5 * (s.R[c] + s.R[c - 1]) * 10; }
+  s._prim();
+  const c = s.id(5, 0), th0 = s.field('th')[5], q0 = s.Q[0][c] / s.R[c], u0 = s.u[c];
+  s.step();
+  return { dth: s.field('th')[5] - th0, dq: s.Q[0][c] / s.R[c] - q0, du: s.u[c] - u0 };
+}
+
+/** M3, M4, T3에 쓸 입력과 이 모델의 출력 (독립 Python이 같은 입력으로 다시 계산한다) */
+export function implCases() {
+  const R = rng(11), sat = [], kes = [], sfc = [];
+  // 구름물은 포화 부족량 (1 − s) q_s에 비례해 넣어 네 경우가 섞이지 않게 한다 (포화 유지는 q_s의 10 %)
+  const kinds = [['응결', 1.05, 0], ['일부 증발', 0.9, 2], ['완전 증발', 0.6, 0.2], ['포화 유지', 1, 0]];
+  for (const [name, s, fq] of kinds) for (let n = 0; n < 6; n++) {
+    const p = 4e4 + 6e4 * R(), T = 230 + 75 * R(), rho = p / (CONST.Rd * T), qv = s * qsat(p, T);
+    const pp = rho * (CONST.Rd + MC.Rv * qv) * T, qs = qsat(pp, T), qv2 = s * qs; // 이 기압에서의 포화비
+    const ql = s === 1 ? 0.1 * qs : fq * (1 - s) * qs;
+    const o = satadj(rho, T, qv2, ql, ql) || { T, qv: qv2, qc: ql };
+    sat.push({ name, rho, T, qv: qv2, qc: ql, out: o });
+  }
+  for (let n = 0; n < 1000; n++) {
+    const p = 3e4 + 7e4 * R(), T = 240 + 65 * R(), rho = p / (CONST.Rd * T), qs = qsat(p, T);
+    const qv = qs * (0.5 + 0.55 * R()), qc = R() < 0.3 ? 0 : 4e-3 * R(), qr = R() < 0.2 ? 0 : 6e-3 * R(), dt = 3;
+    kes.push({ rho, p, T, qv, qc, qr, dt, r: kesslerRates(rho, p, T, qv, qc, qr), v: vRain(rho, qr), out: kessler(dt, rho, p, T, qv, qc, qr) });
+  }
+  for (let n = 0; n < 50; n++) {
+    const c = { cd: 1e-3 * (0.5 + R()), ck: 1e-3 * (0.5 + R()), sst: 295 + 10 * R() }, za = 10 + 300 * R(), s1 = 40 * R(), th1 = 295 + 10 * R(), qv1 = 0.01 + 0.01 * R(), ps = 9.5e4 + 7e3 * R();
+    sfc.push({ c, za, s1, th1, qv1, ps, out: surfaceFlux(c, za, s1, th1, qv1, ps) });
+  }
+  return { sat, kes, sfc, C: { ...CONST, ...MC, lv1: MC.lv1, lv2: MC.lv2, L0: latent(273.15) } };
+}
