@@ -15,7 +15,10 @@ function cm1Summary(rows) {
 export default async () => {
   const rows = [];
   // CM1 세 경우를 먼저 띄워 두고 (다른 프로세스), 이 모델을 계산하는 동안 돌게 한다
-  const cm1 = CM1.have() ? Object.fromEntries([12, 14, 16].map(q => [q, CM1.run(`cell-q${q}`, 'supercell', CM1.cellPatch(), CM1.soundingText(P.sounding(q / 1000), 1e5, { top: 20500 }), { threads: 4 })])) : null;
+  // q_v0 = 12 g/kg는 Δx = Δz = 250 m, Δt = 1.5 s에서 비교한다 (명세 13 C4, 2026-12-18 사용자 결정). 500 m 비교는 참고 행으로 남긴다
+  const snd = q => CM1.soundingText(P.sounding(q / 1000), 1e5, { top: 20500 });
+  const cm1 = CM1.have() ? Object.fromEntries([12, 14, 16].map(q => [q, CM1.run(`cell-q${q}`, 'supercell', CM1.cellPatch(), snd(q), { threads: 4 })])) : null;
+  const cm1fine = CM1.have() ? CM1.run('cell-q12-250', 'supercell', CM1.cellPatch(250, 1.5), snd(12), { threads: 8 }) : null;
   const v = T.rest(); rows.push(row('C1 정지 대기 (기포 없음, q_v0 = 14, 1시간): 최대 풍속', '0', `${e(v)} m/s`, '10⁻⁶ m/s 이하', v <= 1e-6));
   const c = M.conserve();
   rows.push(row('C2 보존 (기본 설정 2시간): 건조 공기 질량, 물 + 강수의 상대 오차, 음수 셀', '0, 0, 0', `${e(c.mass)}, ${e(c.water)}, ${c.neg}`, '10⁻¹², 10⁻¹², 0', c.mass <= 1e-12 && c.water <= 1e-12 && c.neg === 0));
@@ -23,17 +26,18 @@ export default async () => {
   const runs = {};
   for (const q of [12, 14, 16]) runs[q] = T.run({ q0: q });
   const S = Object.fromEntries(Object.entries(runs).map(([q, r]) => [q, T.summary(r.rows)]));
-  // C4: CM1과 비교
-  for (const q of [12, 14, 16]) {
-    const me = S[q];
-    if (!cm1) { rows.push(row(`C4 CM1 비교 (q_v0 = ${q})`, 'CM1 없음', '–', '–', false)); continue; }
-    const nc = await cm1[q];
-    const ref = cm1Summary(JSON.parse(await python(['verify/cm1_read.py', 'cell', nc])).rows);
+  // C4: CM1과 비교. 12 g/kg는 250 m에서 판정하고 500 m는 참고로 보고한다
+  const me12 = T.summary(T.run({ q0: 12 }, { dx: 250 }).rows);
+  const cases = [[12, '250 m', me12, cm1fine, true], [14, '500 m', S[14], cm1?.[14], true], [16, '500 m', S[16], cm1?.[16], true], [12, '500 m', S[12], cm1?.[12], false]];
+  for (const [q, res, me, job, judge] of cases) {
+    const nm = judge ? `C4 CM1 비교 (q_v0 = ${q} g/kg, Δx = Δz = ${res}): 첫 정점 w와 시각, 60분 누적 강수, 최고 구름 꼭대기` : `C4 참고 (q_v0 = ${q} g/kg, Δx = Δz = ${res}, 판정하지 않음): 첫 정점 w와 시각, 60분 누적 강수, 최고 구름 꼭대기`;
+    if (!job) { rows.push(row(nm, 'CM1 없음', '–', '–', judge ? false : null)); continue; }
+    const ref = cm1Summary(JSON.parse(await python(['verify/cm1_read.py', 'cell', await job])).rows);
     const ok = ref.tpeak !== null && me.tpeak !== null && Math.abs(me.peak / ref.peak - 1) <= 0.15 && Math.abs(me.tpeak - ref.tpeak) <= 300 && Math.abs(me.rain60 / ref.rain60 - 1) <= 0.25 && Math.abs(me.top - ref.top) <= 1000;
-    rows.push(row(`C4 CM1 비교 (q_v0 = ${q} g/kg): 첫 정점 w와 시각, 60분 누적 강수, 최고 구름 꼭대기`,
+    rows.push(row(nm,
       `${ref.peak.toFixed(1)} m/s (${min(ref.tpeak)}분), ${(ref.rain60 / 1e3).toFixed(1)} t/m, ${(ref.top / 1e3).toFixed(1)} km`,
       `${me.peak.toFixed(1)} m/s (${min(me.tpeak)}분, ${pct(me.peak, ref.peak)}), ${(me.rain60 / 1e3).toFixed(1)} t/m (${pct(me.rain60, ref.rain60)}), ${(me.top / 1e3).toFixed(1)} km`,
-      '±15 %, ±5분, ±25 %, ±1 km', ok));
+      judge ? '±15 %, ±5분, ±25 %, ±1 km' : '기준 없음', judge ? ok : null));
   }
   // C5: 기본 설정의 생애주기
   const d = S[14];
