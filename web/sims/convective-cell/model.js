@@ -10,7 +10,7 @@ export default {
   params: [
     { key: 'q0', label: '하층 수증기 혼합비 q_v0', unit: 'g/kg', min: 12, max: 16, step: 1, def: 14 },
   ],
-  view: { x: [0, 40], z: [0, 16], unit: 1000, mirror: true },
+  view: { x: [0, 30], z: [0, 16], unit: 1000, mirror: true },
   tMax: TEND,
   make(p) { return make(p); },
   // 입자: 절반은 기포 아래 경계층(0~2 km), 절반은 주변 공기
