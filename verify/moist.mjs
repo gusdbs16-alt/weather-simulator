@@ -35,5 +35,7 @@ export default async () => {
   rows.push(row('T3 해면 플럭스 50개: u*, H, E', '독립 Python', `상대 차 최대 ${e(py.sfc)}`, '10⁻¹² 이하', py.sfc <= 1e-12));
   const s = T.surfaceSign();
   rows.push(row('T3 따뜻하고 건조한 바다 위 한 스텝: 최하층 Δθ, Δq_v, Δu', 'Δθ > 0, Δq_v > 0, Δu < 0', `${e(s.dth)} K, ${e(s.dq)}, ${e(s.du)} m/s`, '부호', s.dth > 0 && s.dq > 0 && s.du < 0));
+  const tc = T.tinyCloud();
+  rows.push(row('T4 포화 판정 문턱: 불포화 공기에 q_c = 10⁻²⁰⁰ kg/kg', 'N_m² 차이 0, K_v = 0', `${e(tc.dN2)} s⁻², ${e(tc.kvTiny)} m²/s`, '0, 0', tc.dN2 === 0 && tc.kvTiny === 0));
   return rows;
 };
