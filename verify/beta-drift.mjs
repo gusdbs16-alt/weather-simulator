@@ -15,15 +15,15 @@ const f64 = s => new Float64Array(Uint8Array.from(Buffer.from(s, 'base64')).buff
 const l2 = (a, b) => { const x = f64(a), y = f64(b); let d = 0, n = 0; for (let i = 0; i < x.length; i++) { d += (x[i] - y[i]) ** 2; n += y[i] ** 2; } return Math.sqrt(d / n); };
 export default async () => {
   const rows = [];
-  const fp = run({ what: 'run', p: D, o: { beta: 0 } }), fq = run({ what: 'run', p: D, o: { beta: 0, shift: [0.3, 0.4] } }), cons = run({ what: 'conserve' });
+  const fp = run({ what: 'run', p: D, o: { beta: 0 } }), fq = [D, { ...D, b: 0.75 }].map(p => run({ what: 'run', p, o: { beta: 0, shift: [0.3, 0.4] } })), cons = run({ what: 'conserve' });
   const lats = [10, 20, 35].map(lat => run({ what: 'run', p: { ...D, lat }, o: { field: lat !== 35 } })), bs = [0.75, 1, 1.25].map(b => run({ what: 'run', p: { ...D, b }, o: { field: b === 0.75 } }));
   const vms = [20, 50].map(Vm => run({ what: 'run', p: { ...D, Vm } }));
   const fine = [D, { ...D, b: 0.75 }].map(p => run({ what: 'run', p, o: { n: 512 } }));
-  const big = [run({ what: 'run', p: { ...D, lat: 10, b: 0.75 } }), run({ what: 'run', p: { ...D, lat: 10, b: 0.75 }, o: { n: 512, Lx: 12.288e6 } })];
+  const bigP = [{ ...D, lat: 10, b: 0.75 }, { ...D, lat: 10 }, D], big = bigP.map(p => run({ what: 'run', p, o: { n: 512, Lx: 12.288e6 } }));
   const pys = [[40, 1, 20], [40, 1, 10], [40, 0.75, 20]].map(a => ref(...a));
-  const F = await fp, Fq = await fq, all = [F, Fq];
+  const F = await fp, Fq = await Promise.all(fq), all = [F, ...Fq];
   rows.push(row('B1 f평면 (β = 0, 격자점 중심, 72시간): 중심의 이동', '0', `${(last(F).dist / 1000).toExponential(1)} km`, '10⁻³ km 이하', last(F).dist <= 1));
-  rows.push(row('B1b f평면 (β = 0, 격자점에서 (0.3Δ, 0.4Δ) 옮김, 72시간): 중심의 이동', '0', `${(last(Fq).dist / 1000).toFixed(3)} km`, '1 km 이하', last(Fq).dist <= 1000));
+  Fq.forEach((r, i) => rows.push(row(`B1b f평면 (β = 0, 격자점에서 (0.3Δ, 0.4Δ) 옮김, b = ${i ? '0.75' : '1.0'}, 72시간): t = 0 진단 중심에서의 이동`, '0', `${(last(r).dist / 1000).toFixed(3)} km`, '1 km 이하', last(r).dist <= 1000)));
   const C = await cons; all.push(C);
   rows.push(row('B2 보존 (초점성 없음, 24시간): 한 층 에너지, 엔스트로피의 상대 변화', '0, 0', `${C.E.toExponential(1)}, ${C.Z.toExponential(1)}`, '10⁻⁵, 10⁻³ 이하', C.E <= 1e-5 && C.Z <= 1e-3));
   const La = await Promise.all(lats), Bs = await Promise.all(bs); all.push(...La, ...Bs);
@@ -42,8 +42,9 @@ export default async () => {
   rows.push(row('B7 최대 풍속 (참고): V_m = 20, 40, 50 m/s의 72시간 표류', '기준 없음', [Vs[0], La[1], Vs[1]].map(desc).join(' / '), '기준 없음', null));
   const Fi = await Promise.all(fine); all.push(...Fi);
   [[La[1], Fi[0], '기본'], [Bs[0], Fi[1], 'b = 0.75']].forEach(([a, b, nm]) => rows.push(row(`B8 해상도 (참고, ${nm}): 512² (Δ = 12 km)의 72시간 표류`, `256²: ${desc(a)}`, `${desc(b)}, 변위 차이 ${km(gap(a, b))} km`, '기준 없음', null)));
-  const Bg = await Promise.all(big); all.push(...Bg);
-  rows.push(row('B11 영역 크기 (참고, 위도 10°, b = 0.75): 12,288 km 영역 (512², Δ = 24 km)의 72시간 표류', `6,144 km: ${desc(Bg[0])}`, `${desc(Bg[1])}, 변위 차이 ${km(gap(Bg[0], Bg[1]))} km`, '기준 없음', null));
+  const Bg = await Promise.all(big); all.push(...Bg); const small = [Bs[0], La[0], La[1]];
+  ['위도 10°, b = 0.75', '위도 10°, b = 1.0', '기본 (위도 20°, b = 1.0)'].forEach((nm, i) => rows.push(row(`B11 영역 크기 (참고, ${nm}): 12,288 km 영역 (512², Δ = 24 km)의 72시간 표류`, `6,144 km: ${desc(small[i])}`, `${desc(Bg[i])}, 변위 차이 ${km(gap(small[i], Bg[i]))} km`, '기준 없음', null)));
+  rows.push(row('B11 영역 크기 (참고): 12,288 km 영역의 72시간 표류 거리 (위도 10°, 20°, b = 1.0)', `6,144 km: ${km(dl[0])}, ${km(dl[1])} km (차이 ${(100 * (dl[0] / dl[1] - 1)).toFixed(1)} %)`, `${km(last(Bg[1]).dist)}, ${km(last(Bg[2]).dist)} km (차이 ${(100 * (last(Bg[1]).dist / last(Bg[2]).dist - 1)).toFixed(1)} %)`, '기준 없음', null));
   const cfl = Math.max(...all.filter(r => r.cfl !== undefined).map(r => r.cfl));
   rows.push(row('B9 계산 상태: 값이 유한함, 솔버의 쿠랑 수', '정상', `${all.every(r => r.ok) ? '정상' : '이상'}, ${cfl.toFixed(2)}`, '정상, 1 이하', all.every(r => r.ok) && cfl <= 1));
   const sp = Math.max(...all.map(r => r.split));

@@ -1,5 +1,5 @@
 // 태풍의 베타 표류: β평면 비발산 순압 와도 방정식. 명세 docs/specs/15-beta-drift.md
-// 검증된 두 층 준지균 솔버(core/qg.js)를 고치지 않고, 기본류 0·마찰 0·두 층에 같은 와도를 주어 순압 상태로 푼다.
+// 검증된 두 층 준지균 솔버(core/qg.js)를 고치지 않고, 기본류 0·마찰 0·층 결합 F = 0(N = ∞)·두 층에 같은 유선함수를 주어 순압 상태로 푼다.
 import { TwoLayer } from '../../core/qg.js';
 
 export const HOUR = 3600, L = 6.144e6, RM = 100e3;
@@ -46,9 +46,9 @@ export class BetaDrift extends TwoLayer {
 }
 
 /** p: { Vm [m/s], b, lat [°] }. o: { n, Lx(영역 길이), dt, beta, nuHours, shift: [Δx, Δy] (격자 간격 단위, 격자점에서 옮김) }.
- *  처음 중심: 영역 중심에서 동쪽 L/8, 남쪽 L/8 (L = 6,144 km 기준 768 km). ψ(r)를 격자에 놓는다 (명세 15) */
+ *  처음 중심: 영역 중심에서 동쪽 768 km, 남쪽 768 km (영역 크기와 무관). ψ(r)를 격자에 놓는다 (명세 15) */
 export function make(p, o = {}) {
-  const Lx = o.Lx || L, n = o.n || 256, d = Lx / n, s = new BetaDrift({ n, Lx, Ly: Lx, lat: p.lat, dU: 0, r: 0, dt: o.dt || 180 * d / (L / 256), beta: o.beta, nuHours: o.nuHours ?? 3 });
+  const Lx = o.Lx || L, n = o.n || 256, d = Lx / n, s = new BetaDrift({ n, Lx, Ly: Lx, lat: p.lat, dU: 0, r: 0, N: Infinity, dt: o.dt || 180 * d / (L / 256), beta: o.beta, nuHours: o.nuHours ?? 3 });
   const off = Math.round(L / 8 / d), [sx, sy] = o.shift || [0, 0], x0 = (n / 2 + off + sx) * d, y0 = (n / 2 - off + sy) * d, psi = psiTable(p.Vm, p.b, 0.75 * Lx), P = new Float64Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let x = i * d - x0, y = j * d - y0; x -= Lx * Math.round(x / Lx); y -= Lx * Math.round(y / Lx); P[j * n + i] = psi(Math.hypot(x, y)); }
   s.setPsi(P, P); s.dirty = true; // ψ₁ = ψ₂ (순압)
