@@ -37,7 +37,7 @@ export default async () => {
   const say = d => `적도 동풍 최대 ${(-d.umin).toFixed(1)} m/s (${side(d.xmin)}), 서풍 최대 ${d.umax.toFixed(1)} m/s (${side(d.xmax)}), 최대 풍속 ${d.wmax.toFixed(1)} m/s, 가열 중심 하층 수렴 ${d.conv.toFixed(2)}×10⁻⁶ s⁻¹, 최저 φ/g ${d.hmin.toFixed(1)} m (${side(d.xh)}, ${ns(d.yh)}), 정상 도달 지표 ${e(d.tend)}`;
   const [d1, d10] = await Promise.all(D);
   [['1/α = 2.5일, a = 0', a3], ['1/α = 2.5일, a = 1', a4], ['1/α = 5일, a = 0', a5], ['1/α = 1일, a = 0', d1], ['1/α = 10일, a = 0', d10]].forEach(([nm, r]) =>
-    rows.push(row(`화면 진단 (참고, ${nm}, 적분 30일): 위치는 가열 중심 기준, 정상 도달 지표는 ‖∂U/∂t‖_E / (α‖U‖_E)`, '기준 없음', say(r.screen || r.end), '기준 없음', null)));
+    rows.push(row(`화면 진단 (참고, ${nm}, 적분 30일): 동서 위치는 가열 중심, 남북 위치는 적도 기준, 정상 도달 지표는 ‖∂U/∂t‖_E / (α‖U‖_E)`, '기준 없음', say(r.screen || r.end), '기준 없음', null)));
   const all = [k, a3, a4, a5, a6, d1, d10], cfl = Math.max(...all.map(r => r.cfl)), fine = all.every(r => r.ok);
   rows.push(row('E10 계산 상태 (모든 계산): 값이 유한함, (ck_max + βL_y)Δt', '정상', `${fine ? '정상' : '이상'}, ${cfl.toFixed(3)}`, '정상, 2 이하', fine && cfl <= 2));
   rows.push(row('참조 해의 확인 (참고): 연립방정식 잔차의 최댓값, 버린 나이퀴스트 모드의 가열 계수 / 평균 계수', '기준 없음', `${e(Math.max(...[a3, a4, a5, a6].map(r => r.check.residual)))}, ${e(a3.check.nyquist / a3.check.f0)}`, '기준 없음', null));
