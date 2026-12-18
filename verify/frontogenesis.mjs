@@ -20,7 +20,7 @@ export default async () => {
   const rows = [], all = [];
   const E = eig(), lin = [10, 20, 25].map(UH => run(UH, 1e-6, { days: 10, stop: false }));
   const bud = run(20, 1, { days: 2, budget: true, stop: false });
-  const full = run(20, 1, { days: 10, stop: false, snaps: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }), py = ref(20, 1, 10);
+  const full = run(20, 1, { days: 10, snaps: [1, 2, 3, 4, 5] }), py = ref(20, 1, 5);
   const shear = [10, 15, 20, 25].map(UH => run(UH, 1));
   const fine = run(20, 1, { nx: 512, nz: 129, dt: 50 });
   const e = await E, L = await Promise.all(lin); all.push(...L);
@@ -32,15 +32,15 @@ export default async () => {
   const B = await bud; all.push(B);
   rows.push(row('F3 에너지 수지 (기본 설정, 2일, 초점성·확산 포함): |E(2일) − E(0) − ∫(C + D)dt| / ∫(|C| + |D|)dt', '0', B.budget.resid.toExponential(2), '5×10⁻³ 이하', B.budget.resid <= 5e-3));
   const Fu = await full, P = await py; all.push(Fu);
-  const errs = [1, 2, 3, 4, 5].map(d => rms(Fu.snaps[d], P.snaps[d])), late = [6, 7, 8, 9, 10].map(d => rms(Fu.snaps[d], P.snaps[d]));
+  const errs = [1, 2, 3, 4, 5].map(d => Fu.snaps[d] ? rms(Fu.snaps[d], P.snaps[d]) : NaN);
   rows.push(row('F4 독립 코드 (기본 설정): 1~5일 지표 b′의 상대 RMS 차이', 'NumPy 구현', errs.map(v => v.toExponential(1)).join(', '), '각각 10⁻⁶ 이하', errs.every(v => v <= 1e-6)));
-  rows.push(row('F4 독립 코드 (참고): 6~10일 지표 b′의 상대 RMS 차이 (해상도 한계 뒤 포함)', '기준 없음', late.map(v => v.toExponential(1)).join(', '), '기준 없음', null));
   const S = await Promise.all(shear); all.push(...S); const D = S[2], g = good(D), lastg = g.at(-1);
   rows.push(row('F5 전선 형성 (기본 설정): 해상도 한계 전 마지막 값의 지표 G와 지표 와도/f', 'G ≥ 2, ζ/f ≥ 1', `G ${lastg.sfc.G.toFixed(2)}, ζ/f ${lastg.sfc.z.toFixed(2)} (${d1(lastg.t)}일, 적분 중단 ${D.stopped ? d1(D.stopped) + '일' : '없음'})`, 'G 2 이상, ζ/f 1 이상', lastg.sfc.G >= 2 && lastg.sfc.z >= 1));
   const wb = D.rows.filter(q => q.t >= DAYS && q.t <= 3 * DAYS), mwb = wb.reduce((a, q) => a + q.wb, 0) / wb.length;
   rows.push(row('F6 2차 순환의 방향 (기본 설정, 1~3일 평균 ∫∫w b′ dx dz)', '양수', `${mwb.toExponential(2)} m³ s⁻³`, '0보다 큼', mwb > 0));
-  const tz = S.map(r => first(r, q => q.sfc.z >= 1 && q.sfc.R <= RLIM)), tv = tz.map(t => t ?? Infinity);
-  rows.push(row('F7 시어 의존성: 지표 와도가 f에 이르는 시각 (U_H = 10, 15, 20, 25 m/s, θ′₀ = 1 K)', 'U_H가 클수록 이름', tz.map(t => t === null ? '10일 초과' : d1(t) + '일').join(', '), '단조 감소', tv[0] >= tv[1] && tv[1] > tv[2] && tv[2] > tv[3] && tv[3] < Infinity));
+  // f에 이르기 전에 적분을 멈춘 경우는 미달 (명세 16 F7)
+  const tz = S.map(r => first(r, q => q.sfc.z >= 1 && q.sfc.R <= RLIM)), tv = tz.map(t => t ?? Infinity), early = S.some((r, i) => tz[i] === null && r.stopped);
+  rows.push(row('F7 시어 의존성: 지표 와도가 f에 이르는 시각 (U_H = 10, 15, 20, 25 m/s, θ′₀ = 1 K)', 'U_H가 클수록 이름', tz.map((t, i) => t !== null ? d1(t) + '일' : S[i].stopped ? `중단(${d1(S[i].stopped)}일) 전 미도달` : '10일 초과').join(', '), '단조 감소', !early && tv[0] >= tv[1] && tv[1] > tv[2] && tv[2] > tv[3] && tv[3] < Infinity));
   const Fi = await fine; all.push(Fi); const gf = good(Fi).at(-1), t2 = r => first(r, q => q.sfc.G >= 2 && q.sfc.R <= RLIM);
   rows.push(row('F8 해상도 (참고): 512 × 129, Δt = 50 s. ζ = f 시각, G = 2 시각, 적분 중단 시각, 그때의 G·전선 폭', `256 × 65: ${d1(tz[2])}, ${d1(t2(D))}, ${D.stopped ? d1(D.stopped) : '-'}일, G ${lastg.sfc.G.toFixed(2)}, ${(lastg.sfc.width / 1e3).toFixed(0)} km`, `${d1(first(Fi, q => q.sfc.z >= 1))}, ${d1(t2(Fi))}, ${Fi.stopped ? d1(Fi.stopped) : '-'}일, G ${gf.sfc.G.toFixed(2)}, ${(gf.sfc.width / 1e3).toFixed(0)} km`, '기준 없음', null));
   const cfl = Math.max(...all.map(r => r.cfl)), ok = all.every(r => r.ok);

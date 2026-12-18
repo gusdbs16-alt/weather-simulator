@@ -160,8 +160,8 @@ class Model:
         nz, dz, k, f, N2, lam, kap = self.nz, self.dz, self.k, F0, N0 ** 2, self.lam, self.kappa
         ps = self.psi(eta)
         u = self.dzc(ps)
-        u[0] = (4 * ps[1] - ps[2]) / (2 * dz)
-        u[-1] = (ps[-3] - 4 * ps[-2]) / (2 * dz)
+        u[0] = ps[1] / dz
+        u[-1] = -ps[-2] / dz
         w = -1j * k * ps
         ik = 1j * k
         ug, wg = self.grid(u), self.grid(w)

@@ -69,8 +69,8 @@ export class Front {
       const P = j * nx;
       for (let i = 0; i < nx; i++) {
         const p = P + i; let ur, ui;
-        if (j === 0) { ur = (4 * pr[p + nx] - pr[p + 2 * nx]) * h2; ui = (4 * pi[p + nx] - pi[p + 2 * nx]) * h2; }
-        else if (j === J) { ur = (pr[p - 2 * nx] - 4 * pr[p - nx]) * h2; ui = (pi[p - 2 * nx] - 4 * pi[p - nx]) * h2; }
+        if (j === 0) { ur = 2 * pr[p + nx] * h2; ui = 2 * pi[p + nx] * h2; }
+        else if (j === J) { ur = -2 * pr[p - nx] * h2; ui = -2 * pi[p - nx] * h2; }
         else { ur = (pr[p + nx] - pr[p - nx]) * h2; ui = (pi[p + nx] - pi[p - nx]) * h2; }
         tr[p] = ur; ti[p] = ui; sr[p] = k[i] * pi[p]; si[p] = -k[i] * pr[p]; // u′ = ψ_z, w = −ikψ
       }
@@ -106,8 +106,8 @@ export class Front {
         const p = P + i, kx = k[i];
         // u′ 스펙트럼 (ψ_z)
         let ur, ui;
-        if (j === 0) { ur = (4 * pr[p + nx] - pr[p + 2 * nx]) * h2; ui = (4 * pi[p + nx] - pi[p + 2 * nx]) * h2; }
-        else if (j === J) { ur = (pr[p - 2 * nx] - 4 * pr[p - nx]) * h2; ui = (pi[p - 2 * nx] - 4 * pi[p - nx]) * h2; }
+        if (j === 0) { ur = 2 * pr[p + nx] * h2; ui = 2 * pi[p + nx] * h2; }
+        else if (j === J) { ur = -2 * pr[p - nx] * h2; ui = -2 * pi[p - nx] * h2; }
         else { ur = (pr[p + nx] - pr[p - nx]) * h2; ui = (pi[p + nx] - pi[p - nx]) * h2; }
         // v′, b′의 연직 확산 (경계는 가상점 q₋₁ = q₁)
         const lap = (a) => j === 0 ? 2 * (a[p + nx] - a[p]) : j === J ? 2 * (a[p - nx] - a[p]) : a[p + nx] - 2 * a[p] + a[p - nx];
@@ -156,7 +156,7 @@ export class Front {
     this.invert(er, ei, pr, pi); const tr = new Float64Array(nx * nz), ti = new Float64Array(nx * nz), sr = new Float64Array(nx * nz), si = new Float64Array(nx * nz);
     for (let j = 0; j <= J; j++) {
       const P = j * nx;
-      for (let i = 0; i < nx; i++) { const p = P + i; let ur, ui; if (j === 0) { ur = (4 * pr[p + nx] - pr[p + 2 * nx]) * h2; ui = (4 * pi[p + nx] - pi[p + 2 * nx]) * h2; } else if (j === J) { ur = (pr[p - 2 * nx] - 4 * pr[p - nx]) * h2; ui = (pi[p - 2 * nx] - 4 * pi[p - nx]) * h2; } else { ur = (pr[p + nx] - pr[p - nx]) * h2; ui = (pi[p + nx] - pi[p - nx]) * h2; } tr[p] = ur; ti[p] = ui; sr[p] = k[i] * pi[p]; si[p] = -k[i] * pr[p]; }
+      for (let i = 0; i < nx; i++) { const p = P + i; let ur, ui; if (j === 0) { ur = 2 * pr[p + nx] * h2; ui = 2 * pi[p + nx] * h2; } else if (j === J) { ur = -2 * pr[p - nx] * h2; ui = -2 * pi[p - nx] * h2; } else { ur = (pr[p + nx] - pr[p - nx]) * h2; ui = (pi[p + nx] - pi[p - nx]) * h2; } tr[p] = ur; ti[p] = ui; sr[p] = k[i] * pi[p]; si[p] = -k[i] * pr[p]; }
       this.toGrid2(tr, ti, sr, si, j, g.u, g.w);
       this.toGrid2(vr, vi, br, bi, j, g.v, g.b);
       this.toGrid2(pr, pi, er, ei, j, g.psi, g.eta);
@@ -170,8 +170,8 @@ export class Front {
   dot(ar, ai, br, bi, j) { const { nx } = this, o = j * nx; let s = 0; for (let i = 0; i < nx; i++) s += ar[o + i] * br[o + i] + ai[o + i] * bi[o + i]; return s; }
   /** u′ = ∂ψ/∂z 스펙트럼 (행 j) */
   uSpec(j, i) { const { nx, nz, dz } = this, [pr, pi] = this.ps, p = j * nx + i, h2 = 1 / (2 * dz), J = nz - 1;
-    if (j === 0) return [(4 * pr[p + nx] - pr[p + 2 * nx]) * h2, (4 * pi[p + nx] - pi[p + 2 * nx]) * h2];
-    if (j === J) return [(pr[p - 2 * nx] - 4 * pr[p - nx]) * h2, (pi[p - 2 * nx] - 4 * pi[p - nx]) * h2];
+    if (j === 0) return [2 * pr[p + nx] * h2, 2 * pi[p + nx] * h2];
+    if (j === J) return [-2 * pr[p - nx] * h2, -2 * pi[p - nx] * h2];
     return [(pr[p + nx] - pr[p - nx]) * h2, (pi[p + nx] - pi[p - nx]) * h2]; }
   /** 에너지 수지 (명세 16 F3): E [m⁴ s⁻²], C·D [m⁴ s⁻³] (단위 길이 y당). 스펙트럼에서 파스발로 계산 */
   budget() {
@@ -215,16 +215,18 @@ export class Front {
       const p = j * nx + i, inner = j > 0 && j < J, vz = inner ? (g.v[p + nx] - g.v[p - nx]) / (2 * dz) : 0, bz = inner ? (g.b[p + nx] - g.b[p - nx]) / (2 * dz) : 0;
       const eta = inner ? g.eta[p] : 0, uz = eta + (inner ? wx[p] : 0), n2 = N * N + bz, sh = (lam + uz) ** 2;
       qmin = Math.min(qmin, (f + g.vx[p]) * n2 - vz * g.bx[p] - f * lam * (lam + eta));
-      rxz = Math.min(rxz, n2 / sh); rloc = Math.min(rloc, n2 / (sh + vz * vz));
+      rxz = Math.min(rxz, n2 / Math.max(sh, 1e-30)); rloc = Math.min(rloc, n2 / Math.max(sh + vz * vz, 1e-30)); // 분모 0에서도 유한
       if (inner) wb += g.w[p] * g.b[p];
     }
     return { sfc: edge(0), top: edge(J), qmin, rixz: rxz, riloc: rloc, wb: wb * d * dz, q0: f * (N * N - lam * lam) };
   }
-  /** 쿠랑 수 (명세 16): Δt(max|U + u′|k_max + max|w|/Δz + ω_g)/2√2 */
+  /** 쿠랑 수 (명세 16): Δt(max|U + u′|k_max + max|w|/Δz + ω_g)/2√2, ω_g = max(N² + ∂b′/∂z)^½ k_max/√(k_max² + (π/H)²) */
   health() {
-    this.fresh(); const { g, C, nx, U, N, H, kmax, dz } = this; let a = 0, b = 0;
-    for (let p = 0; p < C; p++) { const j = (p / nx) | 0, s = Math.abs(U[j] + g.u[p]); if (!(s <= a)) a = s; const w = Math.abs(g.w[p]); if (!(w <= b)) b = w; }
-    const og = N * kmax / Math.hypot(kmax, Math.PI / H), cfl = this.cfg.dt * (a * kmax + b / dz + og) / (2 * Math.SQRT2);
+    this.fresh(); const { g, C, nx, nz, U, N, H, kmax, dz } = this; let a = 0, b = 0;
+    let n2 = N * N; // 국지 성층 N² + ∂b′/∂z의 최댓값 (내부 면)
+    for (let p = 0; p < C; p++) { const j = (p / nx) | 0, s = Math.abs(U[j] + g.u[p]); if (!(s <= a)) a = s; const w = Math.abs(g.w[p]); if (!(w <= b)) b = w;
+      if (j > 0 && j < nz - 1) { const q = N * N + (g.b[p + nx] - g.b[p - nx]) / (2 * dz); if (!(q <= n2)) n2 = q; } }
+    const og = Math.sqrt(n2) * kmax / Math.hypot(kmax, Math.PI / H), cfl = this.cfg.dt * (a * kmax + b / dz + og) / (2 * Math.SQRT2);
     return { ok: Number.isFinite(a) && Number.isFinite(b) && a < 400, cfl, limit: 1, wind: a };
   }
 }
