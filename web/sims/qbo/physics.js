@@ -10,7 +10,7 @@ export class Qbo {
    * @param {{A?: number, c?: number, west?: boolean, dz?: number, dt?: number, ztop?: number, sign?: number, months?: number}} o
    *   A: 바닥 플럭스 크기 [m² s⁻²], c: 위상속도 크기 [m/s], west: 서진파 켬, sign: 처음 섭동의 부호, months: 화면 기록 길이
    */
-  constructor({ A = A0, c = 30, west = true, dz = 100, dt = 3600, ztop = 18e3, sign = 1, months = 240 } = {}) {
+  constructor({ A = A0, c = 30, west = true, dz = 50, dt = 3600, ztop = 18e3, sign = 1, months = 240 } = {}) {
     const K = Math.round(ztop / dz);
     Object.assign(this, { A, c, west, dz, ztop, K, t: 0, n: 0, gmax: 30 / dz });
     this.cfg = { dt };

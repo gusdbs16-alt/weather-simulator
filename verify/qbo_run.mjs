@@ -4,7 +4,7 @@ import { Qbo, YEAR, DAY, A0 } from '../web/sims/qbo/physics.js';
 
 const o = JSON.parse(process.argv[2] || '{}');
 const { years = 20, skip = 0, pair = false, steady = false, half = false } = o;
-const opt = { A: o.A ?? A0, c: o.c ?? 30, west: o.west ?? true, dz: o.dz ?? 100, dt: o.dt ?? 3600, ztop: o.ztop ?? 18e3, months: 0 };
+const opt = { A: o.A ?? A0, c: o.c ?? 30, west: o.west ?? true, dz: o.dz ?? 50, dt: o.dt ?? 3600, ztop: o.ztop ?? 18e3, months: 0 };
 const LV = [5, 6, 7, 8, 9, 10, 11].map(k => k * 1e3); // 고도 22~28 km (대류권계면 17 km 위 5~11 km)
 
 

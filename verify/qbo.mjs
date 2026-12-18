@@ -40,8 +40,8 @@ export default async () => {
   const rows = [], D = KW * 30 * 30 / (N * ALPHA), Amu = NU * 30 / D; // μ = AD/(νc) = 1
   const base = run({ ...W, half: true }), bud = run({ years: 20 }), sym = run({ years: 20, pair: true });
   const st = run({ west: false, A: Amu, years: 150, steady: true });
-  const fine = run({ ...W, dz: 50 }), half = run({ ...W, dt: 1800 });
-  const ext = [20, 35].map(c => ({ c, b: run({ ...W, A: 2 * A0, c }), z: run({ ...W, A: 2 * A0, c, dz: 50 }), t: run({ ...W, A: 2 * A0, c, dt: 1800 }) }));
+  const fine = run({ ...W, dz: 25 }), half = run({ ...W, dt: 1800 });
+  const ext = [20, 35].map(c => ({ c, b: run({ ...W, A: 2 * A0, c }), z: run({ ...W, A: 2 * A0, c, dz: 25 }), t: run({ ...W, A: 2 * A0, c, dt: 1800 }) }));
   const As = [0.5, 0.75, 1.5, 2].map(f => ({ f, r: run({ ...W, A: f * A0 }) }));
   const top = [30, 35].map(c => ({ c, r: run({ years: 220, skip: 200, c, ztop: 28e3 }), b: c === 30 ? base : run({ ...W, c }) }));
   const all = [];
@@ -63,12 +63,12 @@ export default async () => {
   const Fz = await fine, Ht = await half; all.push(Fz, Ht);
   const pz = period(Fz).P, pt = period(Ht).P, ex = r => r.ext;
   const q5a = near(pz, p.P) <= 0.02 && Math.abs(ex(Fz)[0] - lo) <= 1 && Math.abs(ex(Fz)[1] - hi) <= 1, q5b = near(pt, p.P) <= 0.02 && Math.abs(ex(Ht)[0] - lo) <= 1 && Math.abs(ex(Ht)[1] - hi) <= 1;
-  rows.push(row('Q5 (가) Δz = 50 m: 평균 주기, 25 km 최대·최소 바람', `${mo(p.P).toFixed(2)}개월, ${hi.toFixed(2)}, ${lo.toFixed(2)} m/s`, `${mo(pz).toFixed(2)}개월 (${(near(pz, p.P) * 100).toFixed(2)} %), ${ex(Fz)[1].toFixed(2)}, ${ex(Fz)[0].toFixed(2)} m/s`, '2 % 이하, 1 m/s 이하', q5a));
+  rows.push(row('Q5 (가) Δz = 25 m: 평균 주기, 25 km 최대·최소 바람', `${mo(p.P).toFixed(2)}개월, ${hi.toFixed(2)}, ${lo.toFixed(2)} m/s`, `${mo(pz).toFixed(2)}개월 (${(near(pz, p.P) * 100).toFixed(2)} %), ${ex(Fz)[1].toFixed(2)}, ${ex(Fz)[0].toFixed(2)} m/s`, '2 % 이하, 1 m/s 이하', q5a));
   rows.push(row('Q5 (나) Δt = 1,800 s: 평균 주기, 25 km 최대·최소 바람', `${mo(p.P).toFixed(2)}개월, ${hi.toFixed(2)}, ${lo.toFixed(2)} m/s`, `${mo(pt).toFixed(2)}개월 (${(near(pt, p.P) * 100).toFixed(2)} %), ${ex(Ht)[1].toFixed(2)}, ${ex(Ht)[0].toFixed(2)} m/s`, '2 % 이하, 1 m/s 이하', q5b));
   for (const x of ext) {
     const [b, z, t] = await Promise.all([x.b, x.z, x.t]); all.push(b, z, t);
     const P0 = period(b).P, Pz = period(z).P, Pt = period(t).P, ok = near(Pz, P0) <= 0.02 && near(Pt, P0) <= 0.02;
-    rows.push(row(`Q5 (다)(라) A = 2배, c = ${x.c} m/s: Δz = 50 m, Δt = 1,800 s의 평균 주기`, `${mo(P0).toFixed(2)}개월`, `${mo(Pz).toFixed(2)}개월 (${(near(Pz, P0) * 100).toFixed(2)} %), ${mo(Pt).toFixed(2)}개월 (${(near(Pt, P0) * 100).toFixed(2)} %)`, '각각 2 % 이하', ok));
+    rows.push(row(`Q5 (다)(라) A = 2배, c = ${x.c} m/s: Δz = 25 m, Δt = 1,800 s의 평균 주기`, `${mo(P0).toFixed(2)}개월`, `${mo(Pz).toFixed(2)}개월 (${(near(Pz, P0) * 100).toFixed(2)} %), ${mo(Pt).toFixed(2)}개월 (${(near(Pt, P0) * 100).toFixed(2)} %)`, '각각 2 % 이하', ok));
   }
 
   const Y = await sym; all.push(Y);
