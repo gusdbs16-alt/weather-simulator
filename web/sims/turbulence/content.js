@@ -8,8 +8,8 @@ export default {
   volume: { max: 0.3, side: `${side}, 끌어서 회전`, cap: '와도 크기 |ω|의 3차원 분포 (0.3 s⁻¹ 이상은 같은 색)' },
   figcap: `높이 z = ${(Math.PI / 4 * L0).toFixed(1)} m의 수평 단면`,
   fields: [
-    { key: 'om', label: '와도 크기 |ω|', unit: '1/s', kind: 'seq', group: '와도', max: 0.3, say: '색이 진할수록 회전이 강한 곳입니다. 소용돌이가 늘어나면서 와도가 큰 영역이 얇은 판 모양으로 모입니다.' },
-    { key: 'oz', label: '연직 와도 ζ', unit: '1/s', group: '와도', max: 0.08, say: '양(빨간색)은 위에서 볼 때 반시계 방향, 음(파란색)은 시계 방향 회전입니다.' },
+    { key: 'om', label: '와도 크기 |ω|', unit: '1/s', kind: 'seq', group: '와도', max: 0.1, say: '색이 진할수록 회전이 강한 곳입니다. 소용돌이가 늘어나면서 와도가 큰 영역이 얇은 판 모양으로 모입니다.' },
+    { key: 'oz', label: '연직 와도 ζ', unit: '1/s', group: '와도', max: 0.07, say: '양(빨간색)은 위에서 볼 때 반시계 방향, 음(파란색)은 시계 방향 회전입니다.' },
     { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '바람', max: 0.5, say: '양(빨간색)은 상승, 음(파란색)은 하강 운동입니다. 처음에는 연직 운동이 없으며, 소용돌이의 회전 세기가 높이에 따라 달라 생기는 연직 기압경도(섭동 기압)에 의해 생겨납니다.' },
     { key: 'u', label: '동서 바람 u', unit: 'm/s', group: '바람', max: 0.8, say: '양(빨간색)은 x가 증가하는 방향, 음(파란색)은 감소하는 방향의 바람입니다.' },
   ],
@@ -33,5 +33,5 @@ export default {
   trust: '같은 WGSL 코드를 서버에서 실행해 정확해(ABC 흐름), 에너지 수지, 대칭성, 그리고 배정밀도로 계산하는 독립 코드(64³, 128³)와 비교했습니다. 문헌에 보고된 수치 결과와는 비교하지 않았습니다.',
   limits: ['레이놀즈수가 50~200으로 대기 난류(10⁸ 정도)보다 매우 작습니다. 이를 위해 동점성계수를 0.1 m²/s 이상으로 두었으며, 이는 실제 공기의 분자 점성(약 1.5×10⁻⁵ m²/s)보다 훨씬 큽니다. 관성 소구간(k^(−5/3))은 나타나지 않으며, 에너지를 가진 규모와 소산이 일어나는 규모가 뚜렷이 분리되지 않습니다. 완전히 발달한 난류보다 그 이전 단계에 가깝습니다.', '외력이 없는 감쇠 난류입니다. 대기경계층 난류를 유지하는 시어와 부력에 의한 생성, 성층, 지구 자전, 지면을 포함하지 않습니다.', '주기 경계조건을 갖는 상자이므로 상자 밖과의 교환이 없습니다. 초기장은 규칙적인 테일러–그린 소용돌이 하나로 고정했습니다.', '그래픽카드에서 단정밀도로 계산하므로 마지막 자릿수는 기기에 따라 다를 수 있습니다. WebGPU를 지원하지 않는 브라우저에서는 서버에서 같은 코드로 미리 계산한 기본 실험을 재생합니다.'],
   refs: ['Taylor, G. I., and A. E. Green, 1937: Mechanism of the production of small eddies from large ones. <i>Proc. R. Soc. Lond. A</i>, 158, 499–521. <a href="https://doi.org/10.1098/rspa.1937.0013">doi</a>', 'Brachet, M. E., D. I. Meiron, S. A. Orszag, B. G. Nickel, R. H. Morf, and U. Frisch, 1983: Small-scale structure of the Taylor–Green vortex. <i>J. Fluid Mech.</i>, 130, 411–452. <a href="https://doi.org/10.1017/S0022112083001159">doi</a>', 'Orszag, S. A., and G. S. Patterson, 1972: Numerical simulation of three-dimensional homogeneous isotropic turbulence. <i>Phys. Rev. Lett.</i>, 28, 76–79. <a href="https://doi.org/10.1103/PhysRevLett.28.76">doi</a>', 'Pope, S. B., 2000: <i>Turbulent Flows</i>. Cambridge University Press, 771 pp. <a href="https://doi.org/10.1017/CBO9780511840531">doi</a>'],
-  figure: { shape: 'side', set: {}, t: 6 * 20, field: 'om', max: 0.3, view: {}, bar: [50, '50 m', 50 / (2 * Math.PI * L0)], text: '규칙적인 소용돌이가 서로를 늘이면서 와도가 얇은 판에 모이고, 작은 규모의 구조가 생겨납니다. 와도가 커질수록 점성에 의한 운동에너지의 소산이 빨라집니다.', cap: '레이놀즈수 200, 적분 2분의 와도 크기 수평 단면 (z = 15.7 m)' },
+  figure: { shape: 'side', set: {}, t: 6 * 20, field: 'om', max: 0.09, view: {}, bar: [50, '50 m', 50 / (2 * Math.PI * L0)], text: '규칙적인 소용돌이가 서로를 늘이면서 와도가 얇은 판에 모이고, 작은 규모의 구조가 생겨납니다. 와도가 커질수록 점성에 의한 운동에너지의 소산이 빨라집니다.', cap: '레이놀즈수 200, 적분 2분의 와도 크기 수평 단면 (z = 15.7 m)' },
 };
