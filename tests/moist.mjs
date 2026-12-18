@@ -141,6 +141,15 @@ export function coefficients() {
   r._prim(); r._turb();
   e = 0; for (let k = 0; k < r.nz; k++) for (let i = 0; i < r.nx; i++) e = Math.max(e, r.Kh[r.id(i, k)] / (1e6 * Om));
   out.push({ name: '강체 회전 (aniso, K_h/(l_h²Ω))', err: e });
+  // 축대칭 순수 변형 u = a r, w = −2a z (aniso). 텐서 꼴 D_h² = 2(∂u/∂r)² + 2(u/r)² = 4a², CM1 꼴 D_h² = 2(2a)² + 2(2a)² = 16a²
+  for (const [dh, K] of [['tensor', 1e6 * 2 * a], ['cm1', 1e6 * 4 * a]]) {
+    const q = new MoistSolver({ geom: 'cyl', xf: uniform(50e3, 25), zf: uniform(10e3, 20), dt: 10, ns: 4, theta0: () => 300, f: 5e-5, turb: { kind: 'aniso', lh: 1000, linf: 100, Pr: 1, dh } });
+    for (let k = 0; k < q.nz; k++) for (let i = 1; i < q.nx; i++) { const c = q.id(i, k); q.U[c] = 0.5 * (q.R[c] + q.R[c - 1]) * a * q.xf[i]; }
+    for (let k = 1; k < q.nz; k++) for (let i = 0; i < q.nx; i++) { const c = q.id(i, k); q.W[c] = 0.5 * (q.R[c] + q.R[c - q.NX]) * -2 * a * q.zf[k]; }
+    q._prim(); q._turb();
+    e = 0; for (let k = 1; k < q.nz - 2; k++) for (let i = 1; i < q.nx - 2; i++) e = Math.max(e, rel(q.Kh[q.id(i, k)], K));
+    out.push({ name: `축대칭 순수 변형 (aniso, D_h ${dh})`, err: e });
+  }
   return out;
 }
 
