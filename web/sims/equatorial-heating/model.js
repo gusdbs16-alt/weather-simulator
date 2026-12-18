@@ -26,7 +26,8 @@ export default {
     const u = s.equator('u'), cv = s.field('conv'), { nx } = s; let lo = 0, hi = 0, wm = 0;
     for (let i = 1; i < nx; i++) { if (u[i] < u[lo]) lo = i; if (u[i] > u[hi]) hi = i; }
     const U = s.field('u'), V = s.field('v'); for (let k = 0; k < U.length; k++) wm = Math.max(wm, Math.hypot(U[k], V[k]));
-    return { umin: u[lo], umax: u[hi], xmin: s.xc[lo] / 1e3, xmax: s.xc[hi] / 1e3, wmax: wm, conv: cv[s.kq], tend: s.t > 0 ? s.tendency() : 1 };
+    const h = s.field('h'); let kh = 0; for (let k = 1; k < h.length; k++) if (h[k] < h[kh]) kh = k; // 가장 낮은 하층 지오퍼텐셜 고도
+    return { umin: u[lo], umax: u[hi], xmin: s.xc[lo] / 1e3, xmax: s.xc[hi] / 1e3, wmax: wm, conv: cv[s.kq], hmin: h[kh], xh: s.xc[kh % nx] / 1e3, yh: s.yc[Math.floor(kh / nx)] / 1e3, tend: s.t > 0 ? s.tendency() : 1 };
   },
   note(s) { const d = this.diag(s); return `적도의 동풍 최대 ${(-d.umin).toFixed(1)} m/s (가열 중심에서 ${side(d.xmin * 1e3)}), 서풍 최대 ${d.umax.toFixed(1)} m/s (${side(d.xmax * 1e3)})`; },
   stop: () => null,

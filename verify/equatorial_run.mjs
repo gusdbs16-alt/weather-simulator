@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { Equatorial, DAY, BETA, C, LX, LS, LH, TS } from '../web/sims/equatorial-heating/physics.js';
 import { python } from './util.mjs';
+import model from '../web/sims/equatorial-heating/model.js';
 
 const q = JSON.parse(process.argv[2]);
 const out = {};
@@ -25,9 +26,11 @@ if (q.mode === 'kelvin') {
   let sxy = 0, sxx = 0; for (let n = 0; n < m; n++) { sxy += (ts[n] - tb) * (ph[n] - pb); sxx += (ts[n] - tb) ** 2; }
   Object.assign(out, { speed: -sxy / sxx / k, vr, de, turns: (ph[0] - ph.at(-1)) / (2 * Math.PI), ok: s.health().ok, cfl: s.omegaDt() });
 } else {
-  const s = new Equatorial({ tau: q.tau * DAY, a: q.a, dx: q.dx, dt: q.dt }), { nx, ny, dx, yc, yv } = s, T = 16 * q.tau * DAY;
-  const t0 = Date.now(); while (s.t < T - 1e-6 * s.cfg.dt) s.step(); out.sec = (Date.now() - t0) / 1e3;
-  const ms = s.mass(); Object.assign(out, { t: s.t, mass: Math.abs(ms.m / ms.steady - 1), tend: s.tendency(), ok: s.health().ok, cfl: s.omegaDt() });
+  // 화면과 같은 생성 함수를 쓴다. nref가 비면 화면 진단만 (30일)
+  const s = model.make({ tau: q.tau, a: q.a }, { dx: q.dx, dt: q.dt }), { nx, ny, dx, yc, yv } = s, T = q.nref.length ? 16 * q.tau * DAY : 30 * DAY;
+  const t0 = Date.now(); while (s.t < T - 1e-6 * s.cfg.dt) { s.step(); if (Math.abs(s.t - 30 * DAY) < 1e-6 * s.cfg.dt) out.screen = model.diag(s); } out.sec = (Date.now() - t0) / 1e3;
+  const ms = s.mass(); Object.assign(out, { t: s.t, mass: Math.abs(ms.m / ms.steady - 1), tend: s.tendency(), ok: s.health().ok, cfl: s.omegaDt(), end: model.diag(s) });
+  if (!q.nref.length) { process.stdout.write(JSON.stringify(out)); process.exit(0); }
   const M = { u: s.S[0], v: s.S[1], p: s.S[2] };
   const refs = [];
   for (const N of q.nref) {

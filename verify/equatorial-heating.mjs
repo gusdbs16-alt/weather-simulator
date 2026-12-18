@@ -16,6 +16,7 @@ export default async () => {
   const K = run({ mode: 'kelvin' });
   const base = { mode: 'steady', tau: 2.5, a: 0, dx: 125e3, dt: 1200, nref: [2048], gill: false };
   const E3 = run({ ...base, nref: [2048, 1024], gill: true }), E4 = run({ ...base, a: 1, gill: true }), E5 = run({ ...base, tau: 5 }), E6 = run({ ...base, dx: 250e3, dt: 2400 });
+  const D = [1, 10].map(tau => run({ ...base, tau, nref: [] })); // 화면 진단만
   const k = await K;
   rows.push(row('E1 켈빈파 (α = 0, 가열 없음, 동서 파수 1, 10일): 위상속도, max|v|/max|u|, 에너지 상대 변화', 'c = 50 m/s, 0, 0', `${k.speed.toFixed(4)} m/s (${e(k.speed / 50 - 1)}), ${e(k.vr)}, ${e(k.de)}`, '상대 오차 2×10⁻³ 이하, 3×10⁻² 이하, 10⁻⁶ 이하', Math.abs(k.speed / 50 - 1) <= 2e-3 && k.vr <= 3e-2 && k.de <= 1e-6));
   const [a3, a4, a5, a6] = await Promise.all([E3, E4, E5, E6]), S = [a3, a4, a5];
@@ -32,7 +33,12 @@ export default async () => {
   const d3 = a3.decay, d4 = a4.decay, L = LS / 1e3;
   rows.push(row('E9 가열 바깥의 감쇠 길이 (참고, E3): 동쪽 켈빈파, 서쪽 로스비파(n = 1). 해석해 / 참조 해 / 모델', `ε⁻¹L* = ${km(L / a3.eps)}, (3ε)⁻¹L* = ${km(L / (3 * a3.eps))}`, `동쪽 ${km(d3.gill.east)} / ${km(d3.ref.east)} / ${km(d3.model.east)}, 서쪽 ${km(d3.gill.west)} / ${km(d3.ref.west)} / ${km(d3.model.west)}`, '기준 없음', null));
   rows.push(row(`E9 가열 바깥의 감쇠 길이 (참고, E4): 반대칭 φ의 서쪽 감쇠 (y = ${km(d4.model.y)}, 로스비파 n = 2). 해석해 / 참조 해 / 모델`, `(5ε)⁻¹L* = ${km(L / (5 * a4.eps))}`, `${km(d4.gill.west)} / ${km(d4.ref.west)} / ${km(d4.model.west)}`, '기준 없음', null));
-  const all = [k, a3, a4, a5, a6], cfl = Math.max(...all.map(r => r.cfl)), fine = all.every(r => r.ok);
+  const side = x => x >= 0 ? `동쪽 ${km(x)}` : `서쪽 ${km(-x)}`, ns = y => y >= 0 ? `북쪽 ${km(y)}` : `남쪽 ${km(-y)}`;
+  const say = d => `적도 동풍 최대 ${(-d.umin).toFixed(1)} m/s (${side(d.xmin)}), 서풍 최대 ${d.umax.toFixed(1)} m/s (${side(d.xmax)}), 최대 풍속 ${d.wmax.toFixed(1)} m/s, 가열 중심 하층 수렴 ${d.conv.toFixed(2)}×10⁻⁶ s⁻¹, 최저 φ/g ${d.hmin.toFixed(1)} m (${side(d.xh)}, ${ns(d.yh)}), 정상 도달 지표 ${e(d.tend)}`;
+  const [d1, d10] = await Promise.all(D);
+  [['1/α = 2.5일, a = 0', a3], ['1/α = 2.5일, a = 1', a4], ['1/α = 5일, a = 0', a5], ['1/α = 1일, a = 0', d1], ['1/α = 10일, a = 0', d10]].forEach(([nm, r]) =>
+    rows.push(row(`화면 진단 (참고, ${nm}, 적분 30일): 위치는 가열 중심 기준, 정상 도달 지표는 ‖∂U/∂t‖_E / (α‖U‖_E)`, '기준 없음', say(r.screen || r.end), '기준 없음', null)));
+  const all = [k, a3, a4, a5, a6, d1, d10], cfl = Math.max(...all.map(r => r.cfl)), fine = all.every(r => r.ok);
   rows.push(row('E10 계산 상태 (모든 계산): 값이 유한함, (ck_max + βL_y)Δt', '정상', `${fine ? '정상' : '이상'}, ${cfl.toFixed(3)}`, '정상, 2 이하', fine && cfl <= 2));
   rows.push(row('참조 해의 확인 (참고): 연립방정식 잔차의 최댓값, 버린 나이퀴스트 모드의 가열 계수 / 평균 계수', '기준 없음', `${e(Math.max(...[a3, a4, a5, a6].map(r => r.check.residual)))}, ${e(a3.check.nyquist / a3.check.f0)}`, '기준 없음', null));
   return rows;
