@@ -32,6 +32,8 @@ export default async () => {
   rows.push(row('T2 난류 연산자 1시간 (r–z 닫힌 원통): 각운동량 총량의 상대 변화', '0', e(t2.amom), '10⁻¹² 이하', t2.amom <= 1e-12));
   rows.push(row('T2 운동에너지 단조 감소', '감소', t2.mono ? '감소' : '증가한 스텝 있음', '감소', t2.mono));
   rows.push(row('T2 강체 회전에서 셀마다 M의 상대 변화', '0', e(t2.solid), '10⁻¹⁴ 이하', t2.solid <= 1e-14));
+  const t2c = T.turbOperator(1, 'cm1');
+  rows.push(row("T2 난류 연산자 1시간, CM1 꼴: 각운동량 총량의 상대 변화, 운동에너지", '0, 단조 감소', `${e(t2c.amom)}, ${t2c.mono ? '감소' : '증가한 스텝 있음'}`, '10⁻¹² 이하, 감소', t2c.amom <= 1e-12 && t2c.mono));
   rows.push(row('T3 해면 플럭스 50개: u*, H, E', '독립 Python', `상대 차 최대 ${e(py.sfc)}`, '10⁻¹² 이하', py.sfc <= 1e-12));
   const s = T.surfaceSign();
   rows.push(row('T3 따뜻하고 건조한 바다 위 한 스텝: 최하층 Δθ, Δq_v, Δu', 'Δθ > 0, Δq_v > 0, Δu < 0', `${e(s.dth)} K, ${e(s.dq)}, ${e(s.du)} m/s`, '부호', s.dth > 0 && s.dq > 0 && s.du < 0));

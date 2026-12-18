@@ -15,7 +15,7 @@ test('습윤: 난류 계수의 해석값 (T1)', () => {
   for (const r of T.coefficients()) below(r.err, 1e-12, r.name);
 });
 test('습윤: 난류 연산자의 각운동량 보존과 소산 (T2, 1시간)', () => {
-  const r = T.turbOperator(); below(r.amom, 1e-12, '각운동량 총량'); assert.ok(r.mono, '운동에너지 단조 감소'); below(r.solid, 1e-14, '강체 회전');
+  for (const form of ['tensor', 'cm1']) { const r = T.turbOperator(1, form); below(r.amom, 1e-12, '각운동량 총량'); assert.ok(r.mono, '운동에너지 단조 감소'); below(r.solid, 1e-14, '강체 회전'); }
 });
 test('습윤: 불포화 공기의 아주 작은 구름물은 N_m²를 바꾸지 않음 (T4)', () => {
   const r = T.tinyCloud(); assert.equal(r.dN2, 0, JSON.stringify(r)); assert.equal(r.kvTiny, 0, JSON.stringify(r));
