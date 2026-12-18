@@ -11,7 +11,7 @@ export default {
     { key: 'u', label: '동서 해류 편차', unit: 'm/s', group: '해양', max: 0.5, say: '양(빨간색)은 동쪽, 음(파란색)은 서쪽으로 향하는 해류 편차입니다.' },
     { key: 'tau', label: '동서 바람응력 편차', unit: 'N/m²', group: '대기', max: 0.08, say: '양(빨간색)은 서풍 편차, 즉 무역풍이 평년보다 약한 상태이며 음(파란색)은 무역풍이 강한 상태입니다.' },
   ],
-  hov: { key: 'hovT', contour: { key: 'hovh', step: 5 }, max: 4, cap: '적도의 시간–경도 단면: 색은 해수면 온도 편차(±4 K), 등치선은 수온약층 깊이 편차 (5 m 간격)',
+  hov: { key: 'hovT', contour: { key: 'hovh', step: 5 }, max: 4, cap: '적도의 시간–경도 단면 (해수면 온도와 수온약층 깊이)', sub: '색은 해수면 온도 편차(±4 K), 등치선은 수온약층 깊이 편차(5 m 간격)입니다.',
     view: { x: [0, 15], z: [0, 20], unit: 1e6, ratio: 0.5, xlabel: '서쪽 해안에서의 거리 (천 km)', zlabel: '시간 (년)' }, grid: g => ({ ...g, nz: 244, zc: Float64Array.from({ length: 244 }, (_, j) => j * 30 / 365 * 1e6) }) },
   charts: [
     { title: '동태평양 해수면 온도 편차', unit: 'K', lines: [{ key: 'TE', label: '동태평양 평균' }] },

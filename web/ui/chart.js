@@ -25,7 +25,7 @@ export class Chart {
     this.tip.hidden = true;
     if (this.hx && this.data.length) { const t = (this.hx - L) / (W - L - R) * this.tMax, near = D => D.reduce((a, r) => Math.abs(r[0] - t) < Math.abs(a[0] - t) ? r : a), r = near(this.data);
       h += `<line x1="${X(r[0])}" x2="${X(r[0])}" y1="${T}" y2="${HH - B}" stroke="var(--color-muted)"/>`; const pr = this.prev && near(this.prev);
-      this.tip.hidden = false; this.tip.style.top = '30px'; const far = r[0] > this.tMax / 2; this.tip.style.left = far ? `${L + 12}px` : 'auto'; this.tip.style.right = far ? 'auto' : '0';
+      this.tip.hidden = false; this.tip.style.top = `${this.svg.offsetTop + 4}px`; const far = r[0] > this.tMax / 2; this.tip.style.left = far ? `${L + 12}px` : 'auto'; this.tip.style.right = far ? 'auto' : '0';
       this.tip.innerHTML = `${(r[0] / this.T.sec).toFixed(1)}${this.T.name}` + s.lines.map((q, j) => `<br>${q.label} <b>${fmt(r[j + 1])}</b>${pr ? ` (이전 ${fmt(pr[j + 1])})` : ''}`).join(''); }
     this.svg.innerHTML = `<g font-size="${FS}" fill="var(--color-muted)">${h}</g>`;
     this.keys.innerHTML = (s.lines.length > 1 ? s.lines.map((q, j) => `<span><i style="border-color:var(--series-${j + 1});${q.dash ? 'border-top-style:dashed' : ''}"></i>${q.label}</span>`).join('') : '') + (this.prev ? '<span><i style="border-color:var(--series-prev)"></i>이전 실행</span>' : '');

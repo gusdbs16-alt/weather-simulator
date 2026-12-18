@@ -1,7 +1,7 @@
 // 대류셀 생애주기 탭의 설명. 명세 docs/specs/13-convective-cell.md. 숫자는 검증 보고서(docs/verification/convective-cell.md)의 이 모델 결과만 쓴다.
 const m = s => `<div class="eq"><math display="block">${s}</math></div>`;
 export default {
-  title: '대류셀 생애주기', figcap: '연직 단면 (x = 0에 대해 대칭이므로 오른쪽 절반을 계산하여 거울상으로 표시)',
+  title: '대류셀 생애주기', figcap: '연직 단면 (오른쪽 절반을 계산하여 좌우 대칭으로 표시)', figsub: '초기 조건과 방정식이 x = 0에 대해 대칭이므로, 왼쪽 절반은 오른쪽 절반의 거울상입니다.',
   lead: '조건부 불안정 대기에서 온난 기포가 적운으로 성장하고, 강수와 하강류가 발생한 뒤, 하강류와 냉기가 상승류를 차단하여 소멸하는 단일 대류셀의 생애를 2차원 습윤 모델로 모의합니다.',
   rates: [30, 60, 120], rate0: 1, vscale: p => 1.2 * p.q0,
   contour: { key: 'thr', step: 1, label: '밀도 온위 섭동 등치선 (1 K 간격)' },
