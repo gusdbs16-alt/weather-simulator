@@ -442,12 +442,13 @@ export class MoistSolver extends Solver {
     this._prim();
   }
 
-  /** 흡수층 계수 α(x, z) [1/s] (CM1 irdamp·hrdamp: 두 모양 중 큰 값) */
-  _alpha(x, z) {
+  /** 흡수층 계수 α(x, z) [1/s]. 옆 흡수층은 연직속도에만 작용한다(side = true, CM1 r22.0 param.F의 hrdamp와 같음).
+   *  θ까지 기본장으로 되돌리면 상승하는 기둥의 단열 냉각이 지워져 약한 상승이 멈추지 않고 가짜 대류로 자란다 */
+  _alpha(x, z, side = false) {
     const d = this.cfg.damp, top = this.zf[this.nz], L = this.xf[this.nx];
     let t = 0;
     if (d.zd != null && z > d.zd) t = 0.5 * (1 - Math.cos(Math.PI * (z - d.zd) / (top - d.zd)));
-    if (d.xd != null && x > L - d.xd) t = Math.max(t, 0.5 * (1 - Math.cos(Math.PI * (x - (L - d.xd)) / d.xd)));
+    if (side && d.xd != null && x > L - d.xd) t = Math.max(t, 0.5 * (1 - Math.cos(Math.PI * (x - (L - d.xd)) / d.xd)));
     return d.alpha * t;
   }
 
@@ -458,7 +459,7 @@ export class MoistSolver extends Solver {
       const tgt = cfg.u0 ? 0.5 * (R[c] + R[c - 1]) * cfg.u0(this.zc[c]) : 0; U[c] = (U[c] + a * tgt) / (1 + a);
     }
     for (let k = 1; k < nz; k++) for (let i = 0; i < nx; i++) {
-      const c = this.id(i, k), a = dt * this._alpha(this.xc[i + H], this.zf[k]); if (a) W[c] /= 1 + a;
+      const c = this.id(i, k), a = dt * this._alpha(this.xc[i + H], this.zf[k], true); if (a) W[c] /= 1 + a;
     }
     if (cfg.swirl) for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
       const c = this.id(i, k), r = this.xc[i + H], a = dt * this._alpha(r, this.zc[c]); if (a) M[c] = (M[c] + a * R[c] * 0.5 * f * r * r) / (1 + a);

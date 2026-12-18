@@ -93,6 +93,16 @@ export function rest() {
   return out;
 }
 
+/** T5: 옆 흡수층은 연직속도에만 작용한다 (CM1 hrdamp). 바깥 벽 옆, 위 흡수층 아래에서 물리 과정을 1 스텝 거쳐도 θ, u, v는 그대로이고 w만 준다.
+ *  θ까지 되돌리던 때에는 태풍 모의의 바깥 벽 100 km 안에서 1일째부터 깊은 대류가 생겼다 */
+export function sideSponge() {
+  const s = new MoistSolver({ geom: 'cyl', xf: uniform(400e3, 40), zf: uniform(20e3, 20), dt: 20, ns: 4, theta0: z => 300 + 4e-3 * z, f: 5e-5, damp: { zd: 15e3, xd: 100e3, alpha: 1 / 300 }, swirl: true });
+  for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k), r = s.xc[i + 3]; s.T[c] = s.R[c] * (s.thb[c] + 1); s.M[c] = s.R[c] * (r * 5 + 0.5 * s.cfg.f * r * r); if (i) s.U[c] = s.R[c] * 2; if (k) s.W[c] = s.R[c] * 0.5; }
+  const i = s.nx - 2, lo = s.id(i, 5), hi = s.id(i, 18), a = { T: s.T.slice(), U: s.U.slice(), M: s.M.slice(), W: s.W.slice() };
+  s._physics(20);
+  const d = (q, c) => Math.abs(s[q][c] / a[q][c] - 1);
+  return { side: Math.max(d('T', lo), d('U', lo), d('M', lo)), w: s.W[lo] / a.W[lo], top: d('T', hi) };
+}
 /** T4: 불포화 공기에 아주 작은 구름물(10⁻²⁰⁰ kg/kg)이 있어도 N_m²는 구름물이 없을 때와 같아야 함 (CM1 nmsat = 10⁻¹⁰).
  *  결과: N_m²의 최대 차이, 두 경우의 K_v 최대 */
 export function tinyCloud() {

@@ -39,5 +39,6 @@ export default async () => {
   rows.push(row('T3 따뜻하고 건조한 바다 위 한 스텝: 최하층 Δθ, Δq_v, Δu', 'Δθ > 0, Δq_v > 0, Δu < 0', `${e(s.dth)} K, ${e(s.dq)}, ${e(s.du)} m/s`, '부호', s.dth > 0 && s.dq > 0 && s.du < 0));
   const tc = T.tinyCloud();
   rows.push(row('T4 포화 판정 문턱: 불포화 공기에 q_c = 10⁻²⁰⁰ kg/kg', 'N_m² 차이 0, K_v = 0', `${e(tc.dN2)} s⁻², ${e(tc.kvTiny)} m²/s`, '0, 0', tc.dN2 === 0 && tc.kvTiny === 0));
+  const sp = T.sideSponge(); rows.push(row('T5 옆 흡수층: 위 흡수층 아래에서 θ, u, v의 상대 변화와 w의 비 (20초)', '0, 1보다 작음', `${e(sp.side)}, ${sp.w.toFixed(3)}`, '10⁻¹⁴ 이하, 0.97 미만', sp.side <= 1e-14 && sp.w < 0.97));
   return rows;
 };

@@ -20,6 +20,9 @@ test('습윤: 난류 연산자의 각운동량 보존과 소산 (T2, 1시간)', 
 test('습윤: 불포화 공기의 아주 작은 구름물은 N_m²를 바꾸지 않음 (T4)', () => {
   const r = T.tinyCloud(); assert.equal(r.dN2, 0, JSON.stringify(r)); assert.equal(r.kvTiny, 0, JSON.stringify(r));
 });
+test('습윤: 옆 흡수층은 연직속도에만 작용함 (T5)', () => {
+  const r = T.sideSponge(); assert.ok(r.side <= 1e-14 && r.w < 0.97 && r.top > 1e-5, JSON.stringify(r));
+});
 test('습윤: 따뜻하고 건조한 바다 위에서 θ, q_v 증가, 바람 감소 (T3)', () => {
   const r = T.surfaceSign(); assert.ok(r.dth > 0 && r.dq > 0 && r.du < 0, JSON.stringify(r));
 });
