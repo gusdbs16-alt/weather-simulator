@@ -93,6 +93,17 @@ export function rest() {
   return out;
 }
 
+/** T4: 불포화 공기에 아주 작은 구름물(10⁻²⁰⁰ kg/kg)이 있어도 N_m²는 구름물이 없을 때와 같아야 함 (CM1 nmsat = 10⁻¹⁰).
+ *  결과: N_m²의 최대 차이, 두 경우의 K_v 최대 */
+export function tinyCloud() {
+  const snd = CC.sounding(0.014);
+  const s = new MoistSolver({ geom: 'cyl', xf: uniform(100e3, 50), zf: uniform(20e3, 40), dt: 10, ns: 4, theta0: z => snd.th[Math.min(Math.round(z / 10), snd.z.length - 1)], qv0: z => snd.qv[Math.min(Math.round(z / 10), snd.z.length - 1)], water: ['v', 'l'], micro: 're87', vt: 7, f: 5e-5, turb: { kind: 'aniso', lh: 1000, linf: 100, Pr: 1 } });
+  const run = q => { for (let c = 0; c < s.N; c++) s.Q[s.ic][c] = s.R[c] * q; s._prim(); s._turb(); return { N2: Float64Array.from(s.N2), kv: Math.max(...s.Kv) }; };
+  const a = run(1e-200), b = run(0); let d = 0;
+  for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k); d = Math.max(d, Math.abs(a.N2[c] - b.N2[c])); }
+  return { dN2: d, kvTiny: a.kv, kvDry: b.kv };
+}
+
 /** M7: BF02 습윤 기포 1000초의 진단 */
 export function bubble(s = bf02Solver()) {
   while (s.t < 1000 - 1e-9) s.step();
