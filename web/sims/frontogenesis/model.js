@@ -36,6 +36,6 @@ export default {
   note(s) { const d = s.last || s.diag(); return `지표 전선 강도 G ${d.sfc.G.toFixed(2)}, 지표 와도의 최댓값 ${d.sfc.z.toFixed(1)}f, 전선 폭 ${(d.sfc.width / 1e3).toFixed(0)} km`; },
   stop(s) {
     const d = s.diag(); s.last = d;
-    return d.sfc.R > RLIM || d.top.R > RLIM ? '전선의 폭이 격자 간격 수준으로 좁아져 격자 규모의 진동이 생기기 시작했으므로 적분을 중단했습니다. 이후의 해는 이 격자로 풀리지 않습니다.' : null;
+    return d.sfc.R > RLIM || d.top.R > RLIM ? '전선의 폭이 이 모델의 동서 해상도(격자 간격과 초점성)로 나타낼 수 있는 한계에 이르러 전선 양쪽에 수치 진동이 생기기 시작했으므로 적분을 멈췄습니다. 이후의 계산은 방정식의 해를 나타내지 못합니다.' : null;
   },
 };
