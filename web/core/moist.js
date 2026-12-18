@@ -65,6 +65,9 @@ export function kessler(dt, rho, p, T, qv, qc, qr) {
 }
 
 /** 해면 벌크식 (CM1 cecd=1). za: 최하층 높이, s1: 최하층 풍속. 반환 u*, s₁₀, H [K m/s], E [m/s] */
+/** 포화 N_m² 식을 쓰는 구름물 문턱 [kg/kg] (CM1 r22.0 turb.F calcnm의 nmsat) */
+export const NMSAT = 1e-10;
+
 export function surfaceFlux({ cd, ck, sst }, za, s1, th1, qv1, ps) {
   const k = MC.kap, z0 = 10 / (Math.exp(k / Math.sqrt(cd)) - 1), L = Math.log((za + z0) / z0);
   const ust = k * s1 / L, s10 = s1 * Math.log((10 + z0) / z0) / L;
@@ -323,7 +326,7 @@ export class MoistSolver extends Solver {
     const st = c => { const p = this.p[c] + this.pb[c], T = thd[c] * Math.pow(p / CONST.p0, Rd / cp); return { p, T }; };
     for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
       const c = this.id(i, k), lo = k === 0 ? c : this.id(i, k - 1), hi = k === nz - 1 ? c : this.id(i, k + 1), dzz = this.zc[hi] - this.zc[lo];
-      if (qc && qc[c] > 0) {
+      if (qc && qc[c] > NMSAT) { // 구름물이 문턱(CM1 turb.F calcnm의 nmsat)을 넘을 때만 포화 식
         const s0 = st(lo), s1 = st(hi), sc = st(c), L = latent(sc.T), qs = qsat(sc.p, sc.T);
         const A = (1 + L * qs / (Rd * sc.T)) / (1 + eps * L * L * qs / (cp * Rd * sc.T * sc.T));
         N2[c] = g * (A * ((Math.log(thd[hi]) - Math.log(thd[lo])) / dzz + L / (cp * sc.T) * (qsat(s1.p, s1.T) - qsat(s0.p, s0.T)) / dzz) - (qt(hi) - qt(lo)) / dzz);
