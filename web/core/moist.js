@@ -82,7 +82,8 @@ export class MoistSolver extends Solver {
    *   qv0, ql0 기본장 q_v(z), q_l(z) [kg/kg] (q_l은 구름물로 넣는다)
    *   u0       기본장 수평 바람 u(z) [m/s] (x–z)
    *   micro    're87' | 'kessler' | null,  vt: RE87 낙하 속도 [m/s],  adjust: 포화 조정 (기본 true)
-   *   turb     { kind: 'smag'|'aniso'|'const', lh, linf, K, Pr }  (없으면 난류 없음)
+   *   turb     { kind: 'smag'|'aniso'|'const', lh, linf, K, Pr, dh }  (없으면 난류 없음)
+   *            dh ('aniso'만): 'tensor'(기본, 변형률 텐서의 수평 성분) | 'cm1' (CM1 r22.0 turb.F calcdef의 defh 꼴, 명세 12)
    *   surface  { sst [K], cd, ck } (없으면 해면 플럭스 없음),  f: 전향력 매개변수 [1/s] (축대칭)
    *   rterm    { tau [s], cap [K] },  damp: { zd [m], xd [m] (이 반지름·x 바깥), alpha [1/s] }
    *   gammaFix 습윤 비열비 보정 (기본 true)
@@ -258,7 +259,9 @@ export class MoistSolver extends Solver {
       const ux = (u[c + 1] - u[c]) / dx[j], wz = (w[c + NX] - w[c]) / h, hoop = cyl ? 0.5 * (u[c] + u[c + 1]) / xc[j] : 0;
       const s13 = 0.25 * (S13[c] ** 2 + S13[c + 1] ** 2 + S13[c + NX] ** 2 + S13[c + NX + 1] ** 2);
       const s12 = swirl ? 0.5 * (S12[c] ** 2 + S12[c + 1] ** 2) : 0, vz = swirl ? 0.5 * (Vz[c] ** 2 + Vz[c + NX] ** 2) : 0;
-      const Dh = 2 * ux * ux + 2 * hoop * hoop + s12, Dv = s13 + vz;
+      // 'cm1': 2((1/r)∂(ru)/∂r)² + 2(∂w/∂z)² + (r∂(v/r)/∂r)² (x–z에서는 2(∂u/∂x)² + 2(∂w/∂z)² + …)
+      const div = cyl ? (xf[i + 1] * u[c + 1] - xf[i] * u[c]) / (xc[j] * dx[j]) : ux;
+      const Dh = tb.dh === 'cm1' ? 2 * div * div + 2 * wz * wz + s12 : 2 * ux * ux + 2 * hoop * hoop + s12, Dv = s13 + vz;
       let kh = 0, kv = 0;
       if (tb.kind === 'smag') { const L = 0.18 * Math.cbrt(dx[j] * dx[j] * h); kh = kv = L * L * Math.sqrt(Math.max(Dh + Dv + 2 * wz * wz - N2[c] / tb.Pr, 0)); }
       else if (tb.kind === 'aniso') {
