@@ -10,6 +10,7 @@ export const SCALES = [
 export const SIMS = [
   { id: 'rossby-wave', scale: 'planetary', title: '로스비파', en: 'Rossby Waves', lo: 1e7, hi: 4e7, about: '절대와도의 남북 경도에 의해 전파하는 행성규모 파동', ready: true },
   { id: 'equatorial-heating', scale: 'planetary', title: '적도 가열에 대한 대기 반응', en: 'Gill Response to Equatorial Heating', lo: 1e7, hi: 4e7, about: '적도의 고정된 가열이 켈빈파와 로스비파를 통해 만드는 정상 순환', ready: true },
+  { id: 'qbo', scale: 'planetary', title: '준2년 진동', en: 'Quasi-Biennial Oscillation', lo: 1e7, hi: 4e7, about: '적도 성층권의 동서풍이 약 2년 주기로 바뀌며 시어층이 내려오는 현상', ready: true },
   { id: 'enso', scale: 'planetary', title: '엘니뇨·라니냐', en: 'El Niño and La Niña', lo: 1e7, hi: 2e7, about: '적도 태평양의 해양과 대기가 결합하여 나타나는 경년 변동', ready: true },
   { id: 'cyclone', scale: 'synoptic', title: '온대저기압', en: 'Extratropical Cyclone', lo: 2e6, hi: 1e7, about: '경압 불안정에 의해 발달하는 중위도 저기압', ready: true },
   { id: 'geostrophic-adjustment', scale: 'synoptic', title: '지균 조절', en: 'Geostrophic Adjustment', lo: 2e6, hi: 5e6, about: '기압과 바람의 불균형이 관성중력파를 내보내며 지균 균형으로 조절되는 과정', ready: true },
