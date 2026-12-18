@@ -9,10 +9,10 @@ const LV = [5, 6, 7, 8, 9, 10, 11].map(k => k * 1e3); // 고도 22~28 km (대류
 
 
 const s = new Qbo({ ...opt, sign: 1 }), s2 = pair ? new Qbo({ ...opt, sign: -1 }) : null;
-const dt = opt.dt, nstep = Math.round(years * YEAR / dt), n0 = Math.round(skip * YEAR / dt);
+const dt = opt.dt, nstep = Math.round(years * YEAR / dt), n0 = Math.round(skip * YEAR / dt), T0 = n0 * dt;
 // 고도별 서풍·동풍 시작 시각 (명세 '진동 진단의 정의'): 마지막 0 교차 시각을 기억했다가 ±2 m/s 문턱을 넘으면 기록
 const L = LV.map(() => ({ st: 0, last: NaN, W: [], E: [] }));
-let prev = LV.map(z => s.at(z)), qmax = 0, symErr = 0, umax = 0, leak = 0, nl = 0, ext = [Infinity, -Infinity];
+let prev = LV.map(z => s.at(z)), late = [Infinity, -Infinity], qmax = 0, symErr = 0, umax = 0, leak = 0, nl = 0, ext = [Infinity, -Infinity];
 const daily = half ? [] : null, perDay = Math.round(DAY / dt);
 for (let n = 1; n <= nstep; n++) {
   s.step(); if (s2) s2.step();
@@ -29,11 +29,12 @@ for (let n = 1; n <= nstep; n++) {
     prev[i] = v;
   });
   const v25 = s.at(8e3); ext = [Math.min(ext[0], v25), Math.max(ext[1], v25)];
+  if (t >= T0 + (nstep * dt - T0) / 2) late = [Math.min(late[0], v25), Math.max(late[1], v25)]; // 구간 뒤쪽 절반의 25 km 극값 (화면 구간 진단)
   for (const v of s.u) umax = Math.max(umax, Math.abs(v));
   leak += s.leak(); nl++;
   if (daily && n % perDay === 0) daily.push(Float64Array.from(s.u));
 }
-const out = { opt: { ...opt, years, skip }, budget: qmax, ext, leak: leak / Math.max(nl, 1), onsets: LV.map((z, i) => ({ z: 17 + z / 1e3, W: L[i].W, E: L[i].E })), T0: n0 * dt, T1: nstep * dt };
+const out = { opt: { ...opt, years, skip }, budget: qmax, ext, late, u25: s.at(8e3), leak: leak / Math.max(nl, 1), onsets: LV.map((z, i) => ({ z: 17 + z / 1e3, W: L[i].W, E: L[i].E })), T0: n0 * dt, T1: nstep * dt };
 if (pair) out.sym = symErr;
 if (steady) { // 끝의 ∂ū/∂t: 한 단계 더 적분해 차분
   const u0 = Float64Array.from(s.u); s.step(); let d = 0, m = 0; for (let k = 0; k < s.K; k++) { d = Math.max(d, Math.abs(s.u[k] - u0[k]) / dt); m = Math.max(m, Math.abs(u0[k])); }

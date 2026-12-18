@@ -43,6 +43,7 @@ export default async () => {
   const fine = run({ ...W, dz: 25 }), half = run({ ...W, dt: 1800 });
   const ext = [20, 35].map(c => ({ c, b: run({ ...W, A: 2 * A0, c }), z: run({ ...W, A: 2 * A0, c, dz: 25 }), t: run({ ...W, A: 2 * A0, c, dt: 1800 }) }));
   const As = [0.5, 0.75, 1.5, 2].map(f => ({ f, r: run({ ...W, A: f * A0 }) }));
+  const scr = [{}, { A: 0.5 * A0 }, { A: 2 * A0 }, { c: 35 }, { west: false }].map(q => ({ q, r: run({ years: 20, ...q }) })); // 화면과 같은 처음 20년
   const top = [30, 35].map(c => ({ c, r: run({ years: 220, skip: 200, c, ztop: 28e3 }), b: c === 30 ? base : run({ ...W, c }) }));
   const all = [];
 
@@ -83,6 +84,10 @@ export default async () => {
   const T = await Promise.all(top.map(async q => ({ c: q.c, r: await q.r, b: await q.b }))); T.forEach(q => all.push(q.r, q.b));
   rows.push(row('Q10 맨 위 고도 (참고): z_top = 18 km와 28 km의 평균 주기, 25 km 최대·최소 바람, 맨 위로 나가는 비율', '기준 없음', T.map(q => `c = ${q.c} m/s: ${mo(period(q.b).P).toFixed(1)} → ${mo(period(q.r).P).toFixed(1)}개월, ${q.b.ext[1].toFixed(1)}/${q.b.ext[0].toFixed(1)} → ${q.r.ext[1].toFixed(1)}/${q.r.ext[0].toFixed(1)} m/s, ${(q.b.leak * 100).toFixed(1)} → ${(q.r.leak * 100).toFixed(1)} %`).join('; '), '기준 없음', null));
   rows.push(row('Q11 반주기 대칭 (참고, Q3 구간): ū(t + P/2) + ū(t)의 상대 L2', '기준 없음', Number.isFinite(Bs.half) ? Bs.half.toExponential(2) : '-', '기준 없음', null));
+
+  const SC = await Promise.all(scr.map(x => x.r)); all.push(...SC);
+  const nm = ['기본 설정', 'A 0.5배', 'A 2배', 'c = 35 m/s', '서진파 끔'], yr = t => (t / YEAR).toFixed(1);
+  rows.push(row('화면 구간 (참고, 처음 상태에서 20년, 25 km): 첫 서풍 시작, 20년 안의 마지막 시작 간격, 10~20년의 최대·최소 바람, 20년의 바람', '기준 없음', SC.map((r, i) => { const W = r.onsets[3].W; return `${nm[i]}: ${W.length ? yr(W[0]) + '년' : '없음'}, ${W.length > 1 ? mo(W.at(-1) - W.at(-2)).toFixed(1) + '개월' : '-'}, ${r.late[1].toFixed(1)}/${r.late[0].toFixed(1)} m/s, ${r.u25.toFixed(1)} m/s`; }).join('; '), '기준 없음', null));
 
   const ok = all.every(r => r && !r.blowup);
   rows.push(row('Q9 계산 상태: 모든 계산의 값이 유한함', '정상', ok ? '정상' : '발산 있음', '정상', ok));
