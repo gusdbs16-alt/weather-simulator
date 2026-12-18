@@ -41,5 +41,5 @@ export default {
     'Blumen, W., 1972: Geostrophic adjustment. <i>Rev. Geophys. Space Phys.</i>, 10, 485–528. <a href="https://doi.org/10.1029/RG010i002p00485">doi</a>',
     'Gill, A. E., 1982: <i>Atmosphere–Ocean Dynamics</i>. Academic Press, 662 pp.',
   ],
-  figure: { shape: 'trio', set: {}, t: 6 * 3600, view: { x: [1.5, 12.5], z: [1.5, 12.5] }, fields: [['eta', 4, '자유면 높이 편차'], ['div', 0.004, '수평 발산(빨간색: 발산)'], ['speed', 0.3, '풍속']], bar: [2e6, '2,000 km', 2 / 11], text: '반지름 1,000 km, 높이 10 m의 높이 혹이 6시간 동안 조절된 모습입니다. 높이 혹이 낮아지며 내보낸 관성중력파가 바깥으로 진행하고, 중심부에는 지균풍이 형성되기 시작합니다.', cap: '북위 45°, 적분 6시간' },
+  figure: { shape: 'trio', set: {}, t: 6 * 3600, view: { x: [3, 11], z: [3, 11] }, fields: [['eta', 4, '자유면 높이 편차'], ['div', 0.004, '수평 발산(빨간색: 발산)'], ['speed', 0.3, '풍속']], bar: [2e6, '2,000 km', 2 / 8], text: '반지름 1,000 km, 높이 10 m의 높이 혹이 6시간 동안 조절된 모습입니다. 높이 혹이 낮아지며 내보낸 관성중력파가 바깥으로 진행하고, 중심부에는 지균풍이 형성되기 시작합니다.', cap: '북위 45°, 적분 6시간' },
 };
