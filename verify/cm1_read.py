@@ -15,7 +15,7 @@ EPS = RD / RV
 kind, path = sys.argv[1], sys.argv[2]
 d = nc.Dataset(path)
 t = np.asarray(d['time'][:], float)
-km = lambda v: np.asarray(d[v][:], float) * (1000.0 if float(np.max(d[v][:])) < 1000 else 1.0)
+km = lambda v: np.asarray(d[v][:], float) * (1000.0 if getattr(d[v], 'units', '') == 'km' else 1.0)  # 좌표를 m로 (CM1은 km로 쓴다)
 z, x = km('zh'), km('xh')
 if z.ndim > 1:
     z = z.reshape(-1)[: len(d.dimensions['zh'])]
