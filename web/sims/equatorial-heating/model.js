@@ -19,6 +19,7 @@ export default {
     const s = new Equatorial({ tau: p.tau * DAY, a: p.a, ...o });
     s.kq = s.Q.reduce((m, q, k, Q) => q > Q[m] ? k : m, 0); // 가열이 가장 강한 칸
     s.grid = () => ({ nx: s.nx, nz: s.ny, xc: s.xc.map(x => x + S), zc: s.yc });
+    s.move = () => {}; // 입자 없음
     return s;
   },
   seed: () => ({ x: S, z: 0, tag: 0 }),
