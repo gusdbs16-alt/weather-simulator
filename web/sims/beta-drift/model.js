@@ -49,6 +49,8 @@ function solve4(m0, v0) {
   const x = [0, 0, 0, 0]; for (let c = 3; c >= 0; c--) { let s = a[c][4]; for (let k = c + 1; k < 4; k++) s -= a[c][k] * x[k]; x[c] = s / a[c][c]; } return x;
 }
 
+export { gyre, vent }; // 검증 표 B12(참고)에서 쓴다
+
 export default {
   id: 'beta-drift', kind: 'map',
   params: [
