@@ -3,7 +3,7 @@
 // 유한 체적(ū는 칸 중심, F와 확산 플럭스는 칸 면), 확산은 Crank–Nicolson, 파 강제는 AB2 (첫 단계 전진 오일러).
 export const DAY = 86400, YEAR = 365 * DAY, MONTH = YEAR / 12;
 export const N = 0.02, ALPHA = 1 / (10 * DAY), KW = 2 * Math.PI / 4e7, NU = 0.3, Z0 = 17e3; // 부력 진동수 [s⁻¹], 뉴턴 냉각 [s⁻¹], 동서 파수 [m⁻¹], 확산 [m² s⁻¹], 바닥 고도 [m]
-export const A0 = 6e-3; // 기본 바닥 플럭스 A [m² s⁻²]. 서버 시험 계산으로 고름 (검토 기록)
+export const A0 = 1.75e-2; // 기본 바닥 플럭스 A [m² s⁻²]. 주기 약 28개월이 되도록 서버 시험 계산으로 고름 (docs/reviews/20261218_qbo.md)
 
 export class Qbo {
   /**
