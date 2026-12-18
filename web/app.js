@@ -5,6 +5,8 @@ import { SectionView, SwirlView, fmt } from './ui/view.js';
 import { GlobeView } from './ui/globe.js';
 import { Chart } from './ui/chart.js';
 import { lut } from './ui/colors.js';
+import { VolumeView } from './ui/volume.js';
+import { Spectrum } from './ui/spectrum.js';
 
 const num = (v, p) => typeof v === 'function' ? v(p) : v, show = (q, v) => q.fmt ? q.fmt(v) : `${v}${q.unit ? ' ' + q.unit : ''}`;
 const $ = (q, r = document) => r.querySelector(q), main = $('#main');
@@ -26,7 +28,7 @@ class Lab {
   constructor(model, content, report) {
     this.m = model; this.c = content; this.T = CLOCK[content.time || 'min']; this.run = 0; this.playing = false; this.seen = {};
     this.p = Object.fromEntries(model.params.map(q => [q.key, q.def])); this.rate = content.rates[content.rate0];
-    this.field = content.fields[0]; this.html(report); this.worker = new Worker('core/worker.js', { type: 'module' });
+    this.field = content.fields[0]; this.html(report); this.worker = new Worker(content.worker ? `sims/${model.id}/worker.js` : 'core/worker.js', { type: 'module' }); // 그래픽카드로 푸는 탭은 자기 작업자를 쓴다
     this.worker.onmessage = e => this.on(e.data); this.worker.onerror = e => { this.say('계산 모듈을 불러오지 못했습니다. 로컬에서는 웹서버로 열어야 합니다 (README 참고).'); console.error(e); };
     this.restart(false);
   }
@@ -42,7 +44,7 @@ class Lab {
       <div class="bar"><label>채색 변수 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>${c.arrowLabel || '바람 벡터'}</label>${c.particles === null ? '' : `<label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>`}
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
-      <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}"><figure class="view wide">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas><div class="tip" hidden></div></figure>
+      <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}">${c.volume ? `<figure class="view"><figcaption>${c.volume.cap}</figcaption><canvas id="sw" class="turn" tabindex="0" role="img" aria-label="${c.title}의 3차원 그림 (드래그 또는 방향키로 회전)"></canvas></figure>` : ''}<figure class="view ${c.volume ? '' : 'wide'}">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${c.volume ? '수평 단면' : this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas><div class="tip" hidden></div></figure>
         ${c.swirl ? '<figure class="view"><figcaption>공기 입자의 이동 경로 (투시도)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>정사도법 투영 (드래그 또는 방향키로 회전)</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="같은 결과의 정사도법 지도"></canvas></figure>' : ''}${c.hov ? `<figure class="view"><figcaption>${c.hov.cap}</figcaption><canvas id="sw" role="img" aria-label="시간–경도 단면"></canvas></figure>` : ''}</div>
       <div class="legend"><span id="lo"></span><canvas id="lg" width="220" height="12"></canvas><span id="hi"></span><span class="say" id="say"></span></div>
       <p class="msg" id="msg" role="status"></p>
@@ -61,8 +63,9 @@ class Lab {
     $('#field').onchange = e => { this.setField(e.target.value); }; $('#csv').onclick = () => this.csv();
     for (const id of ['arrows', 'particles', 'contour']) if ($('#' + id)) $('#' + id).onchange = () => this.draw();
     main.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { const l = c.lessons[b.dataset.l]; Object.assign(this.p, Object.fromEntries(this.m.params.map(q => [q.key, q.def])), l.set); if (l.field) { $('#field').value = l.field; this.setField(l.field); } this.controls(); this.restart(true); $('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
-    this.sec = new SectionView($('#sec'), this.m.view, $('.view .tip')); this.sw = c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : c.hov ? new SectionView($('#sw'), c.hov.view) : null;
+    this.sec = new SectionView($('#sec'), this.m.view, $('.view .tip')); this.sw = c.volume ? new VolumeView($('#sw'), c.volume) : c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : c.hov ? new SectionView($('#sw'), c.hov.view) : null;
     this.charts = c.charts.map(s => { const d = document.createElement('div'); $('#charts').append(d); return new Chart(d, s, this.tMax(), this.T); });
+    if (c.spectrum) { const d = document.createElement('div'); $('#charts').append(d); this.spec = new Spectrum(d, c.spectrum); }
     this.ro = new ResizeObserver(() => { this.sec.size(); this.sw?.size(); this.draw(); }); this.ro.observe($('.views')); this.controls();
   }
   controls() {
@@ -72,7 +75,7 @@ class Lab {
   }
   need() { const v = this.c.hov; return [...new Set([this.field.key, ...(v ? [v.key, v.contour.key] : []), ...(this.c.contour ? [this.c.contour.key] : [])])]; }
   restart(play) {
-    this.run++; this.busy = true; this.fr = null; this.done = false; this.active = { ...this.p }; this.say(''); this.charts.forEach(c => c.reset(true, this.tMax())); this.tm = this.tMax(); this.log = [];
+    this.run++; this.busy = true; this.fr = null; this.done = false; this.active = { ...this.p }; this.say(''); this.charts.forEach(c => c.reset(true, this.tMax())); this.spec?.reset(); this.tm = this.tMax(); this.log = [];
     this.setPlay(play); this.worker.postMessage({ type: 'init', id: this.m.id, params: this.active, fields: this.need(), run: this.run });
   }
   setPlay(v) { this.playing = v; $('#play').textContent = v ? '멈춤' : this.fr && this.fr.t > 0 ? '계속' : '시작'; if (v) this.next(); }
@@ -81,8 +84,8 @@ class Lab {
   on(d) {
     if (d.run !== this.run) return;
     if (d.type === 'grid') { this.sec.grid(d); this.sw?.grid(this.c.hov ? this.c.hov.grid(d) : d); return; }
-    this.fr = d; this.busy = false; if (!d.still) { this.charts.forEach(c => c.push(d.t, d.diag)); this.log.push([d.t, d.diag]); }
-    this.draw(); if (!this.lastC || performance.now() - this.lastC > 200 || d.t >= this.tm) { this.charts.forEach(c => c.draw()); this.lastC = performance.now(); }
+    this.fr = d; this.busy = false; if (!d.still) { this.charts.forEach(c => c.push(d.t, d.diag)); this.log.push([d.t, d.diag]); if (d.spec) this.spec?.push(d.spec); } if (d.warn) this.say(d.warn);
+    this.draw(); if (!this.lastC || performance.now() - this.lastC > 200 || d.t >= this.tm) { this.charts.forEach(c => c.draw()); this.spec?.draw(); this.lastC = performance.now(); }
     $('#clk').textContent = this.T.clock(d.t);
     if (d.dead || d.t >= this.tm - 1e-6) { this.done = true; this.setPlay(false); $('#play').textContent = '다시 실행'; this.say(d.dead || `적분을 완료했습니다. ${d.note}, 최대 쿠랑 수 ${d.health.cfl.toFixed(2)}.`); return; }
     if (d.still) { if (this.playing) this.next(); return; }

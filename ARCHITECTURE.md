@@ -12,14 +12,17 @@ web/sims/<id>/model.js    초기조건, 경계조건, 조절값 범위, 진단 (
 web/sims/tornado/physics.js  토네이도의 물리 설정. 긴 계산은 이 파일과 솔버에만 의존한다
 web/sims/thermal/physics.js  열기포의 물리 설정 (공통 솔버의 축대칭 형태)
 web/sims/enso/physics.js     적도 해양–대기 결합 모델 (모드 전개, 이 탭 전용)
+web/sims/turbulence/gpu.js   3차원 유사 스펙트럼 솔버 (WebGPU). 화면을 모르며 브라우저와 Node(시험)가 같은 WGSL을 쓴다
+web/sims/turbulence/worker.js 난류 탭의 작업자. core/worker.js와 같은 메시지. WebGPU가 없으면 저장된 기본 실험을 재생
 web/sims/<id>/content.js  설명, 색 필드, 그래프, 실험 과제, 한계, 참고문헌
-web/ui/               첫 화면과 그리기 (색, 단면·지도, 지구본, 등치선, 시계열)
+web/ui/               첫 화면과 그리기 (색, 단면·지도, 지구본, 등치선, 시계열, 3차원 볼륨, 스펙트럼)
 web/css/tokens.css    색·글꼴·간격. 다른 파일에는 값을 직접 쓰지 않는다 (docs/design.md)
 web/app.js            화면 전환과 실험 화면
 web/data/<id>.json    검증 결과. scripts/verify.mjs가 만든다. 손으로 고치지 않는다
 web/data/snap/        첫 화면 그림에 쓰는 계산 결과. scripts/snapshots.mjs가 만든다
 tests/*.mjs           검증 사례. 빠른 시험과 보고서가 함께 쓴다 (단면 모델은 cases.mjs, 지도형은 현상마다 하나)
 verify/               현상별 검증 표(<id>.mjs)와, JS와 독립된 Python 계산
+scripts/snap_<id>.mjs 그래픽카드로 푸는 현상의 첫 화면 그림과 재생 자료 (Node의 webgpu 패키지, 서버에서는 CPU 구현 llvmpipe)
 scripts/cache.mjs     입력이 같은 계산의 결과를 다시 쓴다 (검증 표, 토네이도 계산 하나하나, 첫 화면 그림)
 ```
 
