@@ -20,7 +20,7 @@ export const SIMS = [
   { id: 'mountain-wave', scale: 'meso', title: '산악파와 강풍', en: 'Mountain Waves', lo: 2e4, hi: 2e5, about: '산악에 의한 중력파와 풍하측 강풍', ready: false },
   { id: 'sea-breeze', scale: 'meso', title: '해륙풍', en: 'Sea Breeze', lo: 2e4, hi: 2e5, about: '해륙 온도 차에 의한 국지 순환', ready: false },
   { id: 'gust-front', scale: 'meso', title: '돌풍전선', en: 'Gust Front', lo: 2e3, hi: 2e4, about: '뇌우의 하강류에서 유출된 한기의 선단', ready: true },
-  { id: 'convective-cell', scale: 'meso', title: '대류셀 생애주기', en: 'Convective Cell', lo: 2e3, hi: 2e4, about: '단일 대류셀의 발달, 성숙, 소멸 과정', ready: false },
+  { id: 'convective-cell', scale: 'meso', title: '대류셀 생애주기', en: 'Convective Cell', lo: 2e3, hi: 2e4, about: '단일 대류셀의 발달, 성숙, 소멸 과정', ready: true },
   { id: 'tornado', scale: 'meso', parent: true, title: '토네이도 형성', en: 'Tornadogenesis', lo: 200, hi: 2e3, about: '상승류 하부로 수렴하는 회전류의 강화 과정', ready: true },
   { id: 'thermal', scale: 'micro', title: '열기포', en: 'Thermals', lo: 100, hi: 2e3, about: '가열된 공기덩이의 상승과 주변 공기의 유입', ready: true },
   { id: 'turbulence', scale: 'micro', title: '난류', en: 'Turbulence', lo: 20, hi: 200, about: '큰 소용돌이에서 작은 소용돌이로 전달되는 운동에너지', ready: true },
