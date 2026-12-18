@@ -48,7 +48,9 @@ export async function run(name, config, kv, sounding, { threads = 8 } = {}) {
   const nl = patch(fs.readFileSync(`${ROOT}/config_files/${config}/namelist.input`, 'utf8'), kv);
   fs.writeFileSync(`${dir}/namelist.input`, nl); fs.writeFileSync(`${dir}/input_sounding`, sounding);
   fs.writeFileSync(`${dir}/key.json`, key);
-  await promisify(execFile)('bash', ['-c', `cd ${dir} && OMP_NUM_THREADS=${threads} OMP_STACKSIZE=512M nice -n 10 ./cm1.exe > out.log 2>&1 && touch done`], { maxBuffer: 1 << 24 });
+  // CM1을 빌드할 때 쓴 netCDF 모듈을 불러온다 (환경 모듈 시스템이 있을 때만. 모듈 이름은 CM1_MODULES로 바꿀 수 있다)
+  const mods = `[ -f /etc/profile.d/modules.sh ] && . /etc/profile.d/modules.sh && module load ${process.env.CM1_MODULES || 'gcc/netcdf-4.9.2'};`;
+  await promisify(execFile)('bash', ['-c', `${mods} cd ${dir} && OMP_NUM_THREADS=${threads} OMP_STACKSIZE=512M nice -n 10 ./cm1.exe > out.log 2>&1 && touch done`], { maxBuffer: 1 << 24 });
   if (!fs.existsSync(nc)) throw new Error(`CM1 실행 실패: ${dir}/out.log`);
   return nc;
 }
