@@ -8,11 +8,12 @@ cd "$(dirname "$0")/.."
 branch=${1:?브랜치 이름이 필요합니다}; shift
 cpus=${VERIFY_CPUS:-32}; env_bin=${WEATHER_ENV:-$HOME/miniforge3/envs/weather}/bin
 export PATH="$env_bin:$PATH" PYTHON="$env_bin/python" VERIFY_JOBS=$cpus
-export OMP_NUM_THREADS=$cpus OPENBLAS_NUM_THREADS=$cpus
+export OMP_NUM_THREADS=$cpus OPENBLAS_NUM_THREADS=$cpus LP_NUM_THREADS=$cpus   # LP: 그래픽카드 없이 WebGPU를 CPU로 실행하는 llvmpipe의 스레드 수
 
 exec 9>.git/verify.lock; flock -n 9 || { echo "이미 검증이 돌고 있습니다."; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "커밋하지 않은 변경이 있어 멈춥니다."; git status --short; exit 1; }
 git fetch -q origin; git switch -q "$branch"; git merge -q --ff-only "origin/$branch"
+[ -d node_modules/webgpu ] && [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --silent   # 시험용 WebGPU(Dawn). 웹페이지는 쓰지 않는다
 code=$(git rev-parse --short HEAD); echo "$(date '+%F %T') $branch $code 검증 시작, CPU $cpus개"
 
 low="nice -n 10 taskset -c 0-$((cpus - 1))"
