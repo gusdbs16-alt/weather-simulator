@@ -93,6 +93,16 @@ export function rest() {
   return out;
 }
 
+/** T5: 옆 흡수층은 연직속도에만 작용한다 (CM1 hrdamp). 바깥 벽 옆, 위 흡수층 아래에서 물리 과정을 1 스텝 거쳐도 θ, u, v는 그대로이고 w만 준다.
+ *  θ까지 되돌리던 때에는 태풍 모의의 바깥 벽 100 km 안에서 1일째부터 깊은 대류가 생겼다 */
+export function sideSponge() {
+  const s = new MoistSolver({ geom: 'cyl', xf: uniform(400e3, 40), zf: uniform(20e3, 20), dt: 20, ns: 4, theta0: z => 300 + 4e-3 * z, f: 5e-5, damp: { zd: 15e3, xd: 100e3, alpha: 1 / 300 }, swirl: true });
+  for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k), r = s.xc[i + 3]; s.T[c] = s.R[c] * (s.thb[c] + 1); s.M[c] = s.R[c] * (r * 5 + 0.5 * s.cfg.f * r * r); if (i) s.U[c] = s.R[c] * 2; if (k) s.W[c] = s.R[c] * 0.5; }
+  const i = s.nx - 2, lo = s.id(i, 5), hi = s.id(i, 18), a = { T: s.T.slice(), U: s.U.slice(), M: s.M.slice(), W: s.W.slice() };
+  s._physics(20);
+  const d = (q, c) => Math.abs(s[q][c] / a[q][c] - 1);
+  return { side: Math.max(d('T', lo), d('U', lo), d('M', lo)), w: s.W[lo] / a.W[lo], top: d('T', hi) };
+}
 /** T4: 불포화 공기에 아주 작은 구름물(10⁻²⁰⁰ kg/kg)이 있어도 N_m²는 구름물이 없을 때와 같아야 함 (CM1 nmsat = 10⁻¹⁰).
  *  결과: N_m²의 최대 차이, 두 경우의 K_v 최대 */
 export function tinyCloud() {
@@ -141,15 +151,25 @@ export function coefficients() {
   r._prim(); r._turb();
   e = 0; for (let k = 0; k < r.nz; k++) for (let i = 0; i < r.nx; i++) e = Math.max(e, r.Kh[r.id(i, k)] / (1e6 * Om));
   out.push({ name: '강체 회전 (aniso, K_h/(l_h²Ω))', err: e });
-  // 축대칭 순수 변형 u = a r, w = −2a z (aniso). 텐서 꼴 D_h² = 2(∂u/∂r)² + 2(u/r)² = 4a², CM1 꼴 D_h² = 2(2a)² + 2(2a)² = 16a²
-  for (const [dh, K] of [['tensor', 1e6 * 2 * a], ['cm1', 1e6 * 4 * a]]) {
-    const q = new MoistSolver({ geom: 'cyl', xf: uniform(50e3, 25), zf: uniform(10e3, 20), dt: 10, ns: 4, theta0: () => 300, f: 5e-5, turb: { kind: 'aniso', lh: 1000, linf: 100, Pr: 1, dh } });
-    for (let k = 0; k < q.nz; k++) for (let i = 1; i < q.nx; i++) { const c = q.id(i, k); q.U[c] = 0.5 * (q.R[c] + q.R[c - 1]) * a * q.xf[i]; }
-    for (let k = 1; k < q.nz; k++) for (let i = 0; i < q.nx; i++) { const c = q.id(i, k); q.W[c] = 0.5 * (q.R[c] + q.R[c - q.NX]) * -2 * a * q.zf[k]; }
-    q._prim(); q._turb();
-    e = 0; for (let k = 1; k < q.nz - 2; k++) for (let i = 1; i < q.nx - 2; i++) e = Math.max(e, rel(q.Kh[q.id(i, k)], K));
-    out.push({ name: `축대칭 순수 변형 (aniso, D_h ${dh})`, err: e });
+  // 축대칭 변형 (aniso). 텐서 꼴 D_h² = 2(∂u/∂r)² + 2(u/r)², CM1 꼴 D_h² = 2(r∂(u/r)/∂r)² + 2(∂w/∂z)²
+  // 순수 변형 u = a r, w = −2a z: 텐서 4a², CM1 0 + 8a².  u = b r², w = −3b r z: CM1 2(br)² + 2(3br)² = 20 b²r² (수평 발산 3br로 잘못 쓰면 36 b²r²)
+  const cyl = (form, u, w) => { // u(면 반지름) [m/s], w(셀 중심 반지름, 면 고도)
+    const q = new MoistSolver({ geom: 'cyl', xf: uniform(50e3, 25), zf: uniform(10e3, 20), dt: 10, ns: 4, theta0: () => 300, f: 5e-5, turb: { kind: 'aniso', lh: 1000, linf: 100, Pr: 1, form } });
+    for (let k = 0; k < q.nz; k++) for (let i = 1; i < q.nx; i++) { const c = q.id(i, k); q.U[c] = 0.5 * (q.R[c] + q.R[c - 1]) * u(q.xf[i]); }
+    for (let k = 1; k < q.nz; k++) for (let i = 0; i < q.nx; i++) { const c = q.id(i, k); q.W[c] = 0.5 * (q.R[c] + q.R[c - q.NX]) * w(q.xc[i + 3], q.zf[k]); }
+    q._prim(); return q;
+  };
+  const b = a / 25e3;
+  for (const [name, form, u, w, K, k0] of [['순수 변형, 기본 꼴', 'tensor', r => a * r, (r, z) => -2 * a * z, () => 2 * a, 1], ['순수 변형, CM1 꼴', 'cm1', r => a * r, (r, z) => -2 * a * z, () => Math.sqrt(8) * a, 0],
+    ['u = br², CM1 꼴', 'cm1', r => b * r * r, (r, z) => -3 * b * r * z, r => Math.sqrt(20) * b * r, 0]]) {
+    const q = cyl(form, u, w); q._turb();
+    e = 0; for (let k = k0; k < q.nz - 2; k++) for (let i = 1; i < q.nx - 2; i++) e = Math.max(e, rel(q.Kh[q.id(i, k)], 1e6 * K(q.xc[i + 3])));
+    out.push({ name: `축대칭 ${name} (aniso K_h)`, err: e });
   }
+  // CM1 꼴의 K_v는 w면에서: 접선풍의 연직 시어 S, 중립. 지면에 가장 가까운 면까지 K_v = l_v(z)² S
+  const q = cyl('cm1', () => 0, () => 0); for (let k = 0; k < q.nz; k++) for (let i = 0; i < q.nx; i++) { const c = q.id(i, k), r = q.xc[i + 3]; q.M[c] = q.R[c] * (r * 0.01 * q.zc[c] + 0.5 * 5e-5 * r * r); }
+  q._prim(); q._turb(); e = 0; for (let k = 1; k < q.nz; k++) for (let i = 0; i < q.nx; i++) e = Math.max(e, rel(q.Kvf[q.id(i, k)], 0.01 / (1 / 1e4 + 1 / (0.4 * q.zf[k]) ** 2)));
+  out.push({ name: '접선풍 연직 시어, CM1 꼴 (w면의 K_v)', err: e });
   return out;
 }
 
@@ -157,7 +177,7 @@ export function coefficients() {
  * T2: 난류 연산자만 1시간 적분 (전진 오일러, Δt = 10 s, 역학 없음). 각운동량 총량 보존, 운동에너지 단조 감소,
  * 강체 회전에서 각 셀의 M이 바뀌지 않음 (상대 변화 max|ΔM|/M)
  */
-export function turbOperator(hours = 1) {
+export function turbOperator(hours = 1, form = 'tensor') {
   const run = (s, init) => {
     init(s); s._prim();
     const n = Math.round(hours * 3600 / s.cfg.dt), dt = s.cfg.dt, M0 = Float64Array.from(s.M);
@@ -174,7 +194,7 @@ export function turbOperator(hours = 1) {
   };
   const mk = turb => new MoistSolver({ geom: 'cyl', xf: uniform(100e3, 50), zf: uniform(10e3, 20), dt: 10, ns: 4, theta0: z => 300 + 0.003 * z, f: 5e-5, turb });
   const R = rng(3);
-  const a = run(mk({ kind: 'aniso', lh: 1000, linf: 100, Pr: 1 }), s => {
+  const a = run(mk({ kind: 'aniso', lh: 1000, linf: 100, Pr: 1, form }), s => {
     for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k), x = s.xc[i + 3]; s.M[c] = s.R[c] * (x * 20 * Math.exp(-x / 30e3) * (1 - s.zc[c] / 12e3) + 3 * R() * x + 0.5 * 5e-5 * x * x); }
     for (let k = 0; k < s.nz; k++) for (let i = 1; i < s.nx; i++) { const c = s.id(i, k); s.U[c] = 0.5 * (s.R[c] + s.R[c - 1]) * (2 * R() - 1) * 5; }
     for (let k = 1; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k); s.W[c] = 0.5 * (s.R[c] + s.R[c - s.NX]) * (2 * R() - 1); }
