@@ -8,5 +8,5 @@ const out = q.kind === 'run' ? await T.simulate(q.p, q.opt)
   : q.kind === 'analytic' ? await T.analytic()
   : null;
 if (!out) throw new Error(`모르는 계산: ${q.kind}`);
-process.stdout.write(JSON.stringify(out));
-process.exit(0);
+await T.close();
+process.stdout.write(JSON.stringify(out), () => process.exit(0));

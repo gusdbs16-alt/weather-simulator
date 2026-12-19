@@ -13,6 +13,8 @@ export async function open() {
   return dev;
 }
 export const adapter = async () => { const a = await gpu.requestAdapter({ powerPreference: 'high-performance' }); return `${a.info.vendor} ${a.info.description || a.info.architecture}`.trim(); };
+/** 장치를 닫는다 (서버의 NVIDIA 드라이버는 닫지 않고 끝내면 종료할 때 가끔 SIGSEGV로 죽는다) */
+export async function close() { if (dev) { await dev.queue.onSubmittedWorkDone(); dev.destroy(); dev = undefined; await new Promise(ok => setTimeout(ok, 100)); } }
 const check = async () => { await dev.queue.onSubmittedWorkDone(); if (failed) throw new Error('WebGPU 오류: ' + failed); };
 export async function storm(g) { const s = new Storm(await open(), g); await check(); return s; }
 
