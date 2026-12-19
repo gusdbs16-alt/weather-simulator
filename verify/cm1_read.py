@@ -3,7 +3,7 @@
 사용: python verify/cm1_read.py <종류> <cm1out.nc>  → 표준 출력에 JSON
   bf02     시각마다 최대 w, θ_ρ′ = 0.5 K 등치선의 최고 고도(셀 중심), θ_ρ′ > 0인 공기의 질량 가중 평균 고도
   cell     1분마다 최대·최소 w, 누적 강수 [kg m⁻¹] (rain [cm] × 10 × Δx, 전체 폭), 구름 꼭대기 (q_c ≥ 0.1 g/kg인 셀 중심의 최고 고도)
-  typhoon  1시간마다 V_max, 최하층 대칭축의 기압 편차, 최하층 RMW
+  typhoon  1시간마다 V_max, 최하층 대칭축과 같은 시각 바깥 경계의 기압 차, 최하층 RMW
 θ_ρ = θ (1 + q_v/ε)/(1 + q_v + q_l), 건조 공기 밀도 ρ_d = p/(R_d T (1 + q_v/ε)). 상수는 CM1의 값 (R_d = 287.04, R_v = 461.5).
 """
 import json, sys
@@ -15,7 +15,7 @@ EPS = RD / RV
 kind, path = sys.argv[1], sys.argv[2]
 d = nc.Dataset(path)
 t = np.asarray(d['time'][:], float)
-km = lambda v: np.asarray(d[v][:], float) * (1000.0 if float(np.max(d[v][:])) < 1000 else 1.0)
+km = lambda v: np.asarray(d[v][:], float) * (1000.0 if getattr(d[v], 'units', '') == 'km' else 1.0)  # 좌표를 m로 (CM1은 km로 쓴다)
 z, x = km('zh'), km('xh')
 if z.ndim > 1:
     z = z.reshape(-1)[: len(d.dimensions['zh'])]
@@ -59,7 +59,6 @@ elif kind == 'cell':
     out['rows'] = rows
 elif kind == 'typhoon':
     rows = []
-    prs0 = float(d['prs'][0, 0, 0, -1])  # 처음 시각 바깥 경계 (소용돌이 밖) = 기본장 p̄
     for n in range(len(t)):
         v = np.asarray(d['vinterp'][n, :, 0, :], float)
         v1 = v[0]
@@ -72,6 +71,6 @@ elif kind == 'typhoon':
         else:
             rmw = float(x[i])
         p1 = np.asarray(d['prs'][n, 0, 0, :], float)
-        rows.append({'t': float(t[n]), 'vmax': float(v.max()), 'v1': float(v1.max()), 'rmw': rmw, 'dp': float((p1[0] - prs0) / 100.0)})
+        rows.append({'t': float(t[n]), 'vmax': float(v.max()), 'v1': float(v1.max()), 'rmw': rmw, 'dp': float((p1[0] - p1[-1]) / 100.0)})
     out['rows'] = rows
 print(json.dumps(out))

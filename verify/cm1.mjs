@@ -2,11 +2,14 @@
 // CM1은 서버의 tmp/cm1/cm1r22.0에 빌드해 두었다 (저장소에 넣지 않음). 결과는 tmp/cm1/runs/<이름>/cm1out.nc
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 export const ROOT = 'tmp/cm1/cm1r22.0/run';
-export const have = () => fs.existsSync(`${ROOT}/cm1.exe`);
+/** 경계층 혼합의 단위를 고친 CM1 (verify/cm1_pblfix.py, 태풍만 씀) */
+export const FIXED = 'tmp/cm1/cm1r22.0-rhofix/run';
+export const have = (root = ROOT) => fs.existsSync(`${root}/cm1.exe`);
 
 /** namelist의 "키 = 값," 줄을 바꾼다. 없는 키는 오류 */
 export function patch(text, kv) {
@@ -39,13 +42,14 @@ export const typhoonPatch = (sst, ck, cd = 1e-3, days = 12) => ({
 });
 
 /** CM1 실행 디렉터리를 만들고 돌린다 (비동기, 낮은 우선순위). 이미 끝난 실행이 있으면 그대로 쓴다 */
-export async function run(name, config, kv, sounding, { threads = 8, files = {} } = {}) { // files: 실행 디렉터리에 더 둘 파일 {이름: Buffer} (지형 등)
+export async function run(name, config, kv, sounding, { threads = 8, root = ROOT, files = {} } = {}) { // root: CM1 빌드 폴더, files: 실행 디렉터리에 더 둘 파일 {이름: Buffer} (지형 등)
   const dir = `tmp/cm1/runs/${name}`, nc = `${dir}/cm1out.nc`;
-  const key = JSON.stringify({ config, kv, sounding, ...(Object.keys(files).length && { files: Object.entries(files).map(([n, b]) => [n, b.toString('base64')]) }) });
+  const key = JSON.stringify({ config, kv, sounding, ...(root === ROOT ? {} : { root, exe: createHash('sha256').update(fs.readFileSync(`${root}/cm1.exe`)).digest('hex') }),
+    ...(Object.keys(files).length && { files: Object.entries(files).map(([n, b]) => [n, b.toString('base64')]) }) });
   if (fs.existsSync(nc) && fs.existsSync(`${dir}/key.json`) && fs.readFileSync(`${dir}/key.json`, 'utf8') === key && fs.existsSync(`${dir}/done`)) return nc;
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-  for (const f of fs.readdirSync(ROOT)) if (/\.(TBL|dat|bin|exe)$/.test(f) || f === 'cm1.exe') fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
-  const nl = patch(fs.readFileSync(`${ROOT}/config_files/${config}/namelist.input`, 'utf8'), kv);
+  for (const f of fs.readdirSync(root)) if (/\.(TBL|dat|bin|exe)$/.test(f) || f === 'cm1.exe') fs.copyFileSync(path.join(root, f), path.join(dir, f));
+  const nl = patch(fs.readFileSync(`${root}/config_files/${config}/namelist.input`, 'utf8'), kv);
   fs.writeFileSync(`${dir}/namelist.input`, nl); fs.writeFileSync(`${dir}/input_sounding`, sounding);
   for (const [n, b] of Object.entries(files)) fs.writeFileSync(`${dir}/${n}`, b);
   fs.writeFileSync(`${dir}/key.json`, key);
