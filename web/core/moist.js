@@ -5,6 +5,7 @@
 // 상태방정식 p = ρ_d (R_d + R_v q_v) T_abs  ⇔  p = p₀ (R_d ρ_d θ_m / p₀)^(c_p/c_v)  (건조 솔버의 기압 식과 같은 꼴)
 // 미세물리와 포화 조정은 CM1 r22.0 (kessler.F, mp_driver.F)의 식을 옮긴 것이다.
 import { Solver, CONST, fWall } from './solver.js';
+import { cell, n2face, ksmag } from './turb_face.js';
 
 const H = 3;
 const f5 = (q, c, s, v) => fWall(q, c, s, v, 99); // 5차 풍상 면 값
@@ -82,7 +83,7 @@ export class MoistSolver extends Solver {
    *   qv0, ql0 기본장 q_v(z), q_l(z) [kg/kg] (q_l은 구름물로 넣는다)
    *   u0       기본장 수평 바람 u(z) [m/s] (x–z)
    *   micro    're87' | 'kessler' | null,  vt: RE87 낙하 속도 [m/s],  adjust: 포화 조정 (기본 true)
-   *   turb     { kind: 'smag'|'aniso'|'const', lh, linf, K, Pr, form }  (없으면 난류 없음)
+   *   turb     { kind: 'smag'|'aniso'|'const', lh, linf, K, Pr, form }  (없으면 난류 없음). smag의 form: 'cm1'은 K를 w면에 둔다 (CM1 turbsmag, x–z만)
    *            form ('aniso'만): 'tensor'(기본, 셀 중심의 변형률 텐서) | 'cm1' (CM1 r22.0 turb.F의 이산화, 명세 12 'CM1 꼴')
    *            진단용으로 { dh, kv, kh, zz, rr } 가운데 켤 항목만 true로 둔 객체도 받는다
    *   surface  { sst [K], cd, ck } (없으면 해면 플럭스 없음),  f: 전향력 매개변수 [1/s] (축대칭)
@@ -238,7 +239,8 @@ export class MoistSolver extends Solver {
     const edge = i => !this.per && (i === 0 || i === nx); // 옆 벽의 면 (주기 경계에는 없음)
     const cyl = this.cyl, swirl = cfg.swirl, tb = cfg.turb || { kind: 'none' }, g = cfg.g;
     const rf = i => cyl ? xf[i] : 1, rc = j => cyl ? xc[j] : 1;
-    const all = { dh: true, kv: true, kh: true, zz: true, rr: true }, cm = tb.kind !== 'aniso' ? {} : tb.form === 'cm1' ? all : typeof tb.form === 'object' ? tb.form : {}; // CM1 꼴로 할 항목
+    const smagW = tb.kind === 'smag' && tb.form === 'cm1'; if (smagW && (cyl || swirl)) throw new Error('smag의 cm1 꼴은 x–z 단면만 지원한다');
+    const all = { dh: true, kv: true, kh: true, zz: true, rr: true }, cm = smagW ? { kv: true, kh: true } : tb.kind !== 'aniso' ? {} : tb.form === 'cm1' ? all : typeof tb.form === 'object' ? tb.form : {}; // CM1 꼴로 할 항목
     const { tU, tW, tM, tTh, tT, tQ, Kvf, Dhc } = this;
     tU.fill(0); tW.fill(0); tM.fill(0); tTh.fill(0); tT.fill(0); for (const t of tQ) t.fill(0);
     this._qprim(); if (this.nq) this._sumQ(this.Qt);
@@ -255,7 +257,7 @@ export class MoistSolver extends Solver {
       if (swirl && i < nx) Vz[c] = k === 0 || k === nz ? 0 : (V(c, i) - V(c - NX, i)) / Gw[c];
     }
     // 부력 진동수 N_m²
-    if (tb.kind === 'smag' || tb.kind === 'aniso') this._n2(qv, qc);
+    if ((tb.kind === 'smag' && !smagW) || tb.kind === 'aniso') this._n2(qv, qc);
     // 확산 계수 (셀 중심)
     let kmax = 0;
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
@@ -266,6 +268,7 @@ export class MoistSolver extends Solver {
       // CM1 꼴: 2(r∂(u/r)/∂r)² + 2(∂w/∂z)² + (r∂(v/r)/∂r)² (x–z에서는 2(∂u/∂x)² + 2(∂w/∂z)² + …)
       const Dh = cm.dh ? 2 * this._srr(i, k) ** 2 + 2 * wz * wz + s12 : 2 * ux * ux + 2 * hoop * hoop + s12, Dv = s13 + vz; Dhc[c] = Dh;
       let kh = 0, kv = 0;
+      if (smagW) continue; // w면에서 구한다 (turb_face.js ksmag)
       if (tb.kind === 'smag') { const L = 0.18 * Math.cbrt(dx[j] * dx[j] * h); kh = kv = L * L * Math.sqrt(Math.max(Dh + Dv + 2 * wz * wz - N2[c] / tb.Pr, 0)); }
       else if (tb.kind === 'aniso') {
         const z = this.zc[c] - this.zf[0], l = 1 / Math.sqrt(1 / (tb.linf * tb.linf) + 1 / (MC.kap * z) ** 2);
@@ -274,7 +277,7 @@ export class MoistSolver extends Solver {
       Kh[c] = kh; Kv[c] = kv;
       kmax = Math.max(kmax, kh * 4 / (dx[j] * dx[j]) + kv * 4 / (h * h));
     }
-    if (cm.kv || cm.kh) kmax = this._kface(cm, qv);
+    if (smagW) kmax = ksmag(this, qv); else if (cm.kv || cm.kh) kmax = this._kface(cm, qv);
     this.Kmax = kmax * cfg.dt; // 운동량 법선 응력(2K)까지 넣은 확산 수 Σ 2K Δt/Δ²의 2배
     this._haloS(Kh); this._haloS(Kv);
     const rho = c => R[c] / vol[c], Pr = tb.Pr || 1, rhoA = this.xq;
@@ -351,20 +354,14 @@ export class MoistSolver extends Solver {
 
   /** CM1 꼴의 확산 계수 (turb.F turbparam_vert·turbparam_horiz): K_v는 w면에서, K_h는 w면에서 구해 셀 중심으로 평균. 최대 확산 수 [1/s]를 돌려준다 */
   _kface(cm, qv) {
-    const { nx, nz, NX, Kh, Kv, Kvf, Dhc, S13, Vz, dx, dz, Gw, cfg, thd, R } = this, tb = cfg.turb, g = cfg.g, { cp, Rd, p0 } = CONST, { cpv, cpl, eps } = MC, sw = cfg.swirl;
-    const at = c => { // 셀의 기압, 기온, q_v, 전체 액체수, 구름물, 밀도 온위
-      const p = this.p[c] + this.pb[c], q = qv ? qv[c] : 0, qt = this.nq ? this.Qt[c] / R[c] : 0, qc = this.ic >= 0 ? Math.max(this.qx[this.ic][c], 0) : 0;
-      return { p, T: thd[c] * Math.pow(p / p0, Rd / cp), q, qt, qs: q + qc, thr: thd[c] * (1 + q / eps) / (1 + qt) };
-    };
+    const { nx, nz, NX, Kh, Kv, Kvf, Dhc, S13, Vz, dx, dz, Gw, cfg } = this, tb = cfg.turb, sw = cfg.swirl;
+    const at = c => cell(this, c, qv);
     let kmax = 0; const kf = new Float64Array(nz + 1);
     for (let i = 0; i < nx; i++) {
       let a = at(this.id(i, 0)); Kvf[this.id(i, 0)] = 0; Kvf[this.id(i, nz)] = 0;
       for (let k = 1; k < nz; k++) {
         const c = this.id(i, k), b = at(c), h = Gw[c];
-        let n2 = g * Math.log(b.thr / a.thr) / h;
-        if (qv) { const p = 0.5 * (a.p + b.p), T = 0.5 * (a.T + b.T), qs = qsat(p, T), tot = 0.5 * (a.qs + b.qs), ql = Math.max(tot - qs, 0);
-          if (ql > NMSAT) { const L = latent(T), d = 17.67 * 243.5 * qs / ((T - 29.65) * (T - 29.65)), gam = g * (1 + 0.5 * (a.qt + b.qt)) * (1 + L * qs / (Rd * T)) / (cp + cpv * (tot - ql) + cpl * ql + L * d);
-            n2 = g * ((Math.log(b.T / a.T) / h + gam / T) * (1 + T * d / (eps + qs)) - Math.log((1 + b.qt) / (1 + a.qt)) / h); } }
+        const n2 = n2face(this, a, b, h, qv);
         const z = this.zf[k] - this.zf[0], l2 = 1 / (1 / (tb.linf * tb.linf) + 1 / (MC.kap * z) ** 2), D = 0.5 * (S13[c] ** 2 + S13[c + 1] ** 2) + (sw ? Vz[c] ** 2 : 0);
         Kvf[c] = l2 * Math.sqrt(Math.max(D - n2 / tb.Pr, 0));
         kf[k] = tb.lh * tb.lh * Math.sqrt(0.5 * (Dhc[c - NX] + Dhc[c]));
