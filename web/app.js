@@ -22,7 +22,7 @@ function siblings(sim) {
 // 시간 표시: 구름 규모는 분:초, 일변화는 시간, 지구 규모는 일. content.clock0은 적분 시작의 하루 중 시각 [시]
 const CLOCK = { min: { sec: 60, name: '분', clock: t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, rate: r => `${r}배`, real: r => `실제 ${r.toFixed(0)}배`, label: '적분 속도' },
   hour: { sec: 3600, name: 'h', ticks: [1, 2, 3, 6, 12, 24], clock: (t, c0) => `${(t / 3600).toFixed(1)}시간${c0 == null ? '' : ` (${Math.floor(c0 + t / 3600 + 1e-6) % 24}시)`}`, rate: r => `${r / 60}분/초`, real: r => `실제 ${(r / 60).toFixed(0)}분/초`, label: '적분 속도' },
-  day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간/초` : `${r / 86400}일/초`, real: r => `실제 ${(r / 3600).toFixed(0)}시간/초`, label: '적분 속도' },
+  day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간/초` : `${r / 86400}일/초`, real: r => `실제 ${(r / 3600).toFixed(r < 36000 ? 1 : 0)}시간/초`, label: '적분 속도' },
   year: { sec: 31536000, name: '년', clock: t => `${(t / 31536000).toFixed(1)}년`, rate: r => r < 31536000 ? `${(r / 2628000).toFixed(0)}개월/초` : `${r / 31536000}년/초`, real: r => `실제 ${(r / 2628000).toFixed(0)}개월/초`, label: '적분 속도' } };
 
 class Lab {

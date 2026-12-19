@@ -42,14 +42,16 @@ export const typhoonPatch = (sst, ck, cd = 1e-3, days = 12) => ({
 });
 
 /** CM1 실행 디렉터리를 만들고 돌린다 (비동기, 낮은 우선순위). 이미 끝난 실행이 있으면 그대로 쓴다 */
-export async function run(name, config, kv, sounding, { threads = 8, root = ROOT } = {}) {
+export async function run(name, config, kv, sounding, { threads = 8, root = ROOT, files = {} } = {}) { // root: CM1 빌드 폴더, files: 실행 디렉터리에 더 둘 파일 {이름: Buffer} (지형 등)
   const dir = `tmp/cm1/runs/${name}`, nc = `${dir}/cm1out.nc`;
-  const key = JSON.stringify({ config, kv, sounding, ...(root === ROOT ? {} : { root, exe: createHash('sha256').update(fs.readFileSync(`${root}/cm1.exe`)).digest('hex') }) });
+  const key = JSON.stringify({ config, kv, sounding, ...(root === ROOT ? {} : { root, exe: createHash('sha256').update(fs.readFileSync(`${root}/cm1.exe`)).digest('hex') }),
+    ...(Object.keys(files).length && { files: Object.entries(files).map(([n, b]) => [n, b.toString('base64')]) }) });
   if (fs.existsSync(nc) && fs.existsSync(`${dir}/key.json`) && fs.readFileSync(`${dir}/key.json`, 'utf8') === key && fs.existsSync(`${dir}/done`)) return nc;
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   for (const f of fs.readdirSync(root)) if (/\.(TBL|dat|bin|exe)$/.test(f) || f === 'cm1.exe') fs.copyFileSync(path.join(root, f), path.join(dir, f));
   const nl = patch(fs.readFileSync(`${root}/config_files/${config}/namelist.input`, 'utf8'), kv);
   fs.writeFileSync(`${dir}/namelist.input`, nl); fs.writeFileSync(`${dir}/input_sounding`, sounding);
+  for (const [n, b] of Object.entries(files)) fs.writeFileSync(`${dir}/${n}`, b);
   fs.writeFileSync(`${dir}/key.json`, key);
   // CM1을 빌드할 때 쓴 netCDF 모듈을 불러온다 (환경 모듈 시스템이 있을 때만. 모듈 이름은 CM1_MODULES로 바꿀 수 있다)
   const mods = `[ -f /etc/profile.d/modules.sh ] && . /etc/profile.d/modules.sh && module load ${process.env.CM1_MODULES || 'gcc/netcdf-4.9.2'};`;
@@ -77,4 +79,12 @@ export const bf02Patch = (dx = 100, tmax = 1000) => ({
   wbc: 3, ebc: 3, sbc: 1, nbc: 1, bbc: 1, tbc: 1, irdamp: 0, hrdamp: 0,
   isfcflx: 0, sfcmodel: 0, icor: 0, imove: 0, umove: '0.0', vmove: '0.0',
   output_format: 2, output_filetype: 1, output_dbz: 0, output_tke: 0, output_sws: 0, output_svs: 0, output_sps: 0, output_srs: 0, output_sgs: 0, output_sus: 0, output_shs: 0,
+});
+
+/** 산악파 (명세 19 W6~W8): 660 × 96, Δx = 500 m, Δζ = 250 m. 아격자 난류와 명시 확산 없음, 지형은 perts.dat (itern = 4)에서 읽는다 */
+export const mountainPatch = (hours = 6) => ({
+  nx: 660, ny: 1, nz: 96, dx: '500.0', dy: '500.0', dz: '250.0', dtl: '4.000', timax: (hours * 3600).toFixed(1), tapfrq: '600.0', rstfrq: `-${(hours * 3600).toFixed(1)}`, statfrq: '600.0',
+  cm1setup: 0, imoist: 0, hadvordrs: 5, vadvordrs: 5, hadvordrv: 5, vadvordrv: 5, advwenos: 0, advwenov: 0, idiff: 0, icor: 0, lspgrad: 0,
+  wbc: 2, ebc: 2, sbc: 1, nbc: 1, bbc: 1, tbc: 1, irdamp: 1, hrdamp: 1, zd: '12000.0', xhd: '50000.0', rdalpha: '3.3333333333e-3', isnd: 7, iwnd: 0, itern: 4, iinit: 0, iorigin: 2, umove: '0.0', vmove: '0.0',
+  stretch_x: 0, stretch_z: 0, ztop: '24000.0', output_format: 2, output_filetype: 1, output_dbz: 0, output_tke: 0, output_km: 0, output_kh: 0, output_sws: 0, output_svs: 0, output_sps: 0, output_srs: 0, output_sgs: 0, output_sus: 0, output_shs: 0,
 });
