@@ -145,6 +145,16 @@ export function coefficients() {
   d._prim(); d._turb();
   e = 0; for (let k = 1; k < d.nz - 2; k++) for (let i = 1; i < d.nx - 2; i++) { const c = d.id(i, k), L = 0.18 * Math.cbrt(1e3 * 1e3 * 500), K = L * L * 2 * a; e = Math.max(e, rel(d.Kh[c], K)); }
   out.push({ name: '순수 변형 (smag)', err: e });
+  // CM1 꼴 (w면의 K, 주기 경계): 선형 시어 + 안정 성층은 안쪽 면에서 같은 값, 맨 아래·위 면은 0. 순수 변형은 셀 중심(위아래 면 평균)에서 같은 값
+  for (const [name, set, want] of [['선형 시어 + 안정 성층 (smag, CM1 꼴)', 'shear', (L) => L * L * Math.sqrt(a * a - 3 * N2)], ['순수 변형 (smag, CM1 꼴)', 'strain', (L) => L * L * 2 * a]]) {
+    const q = new MoistSolver({ geom: 'slab', xf: uniform(20e3, 20), zf: uniform(10e3, 20), dt: 1, ns: 6, periodic: set === 'shear', theta0: set === 'shear' ? z => 300 * Math.exp(N2 * z / 9.81) : () => 300, turb: { kind: 'smag', Pr: 1 / 3, form: 'cm1' } });
+    for (let k = 0; k < q.nz; k++) for (let i = 0; i <= q.nx; i++) { const c = q.id(i, k); q.U[c] = 0.5 * (q.R[c] + q.R[c - 1]) * a * (set === 'shear' ? q.zc[c] : q.xf[i]); }
+    if (set === 'strain') for (let k = 1; k < q.nz; k++) for (let i = 0; i < q.nx; i++) { const c = q.id(i, k); q.W[c] = 0.5 * (q.R[c] + q.R[c - q.NX]) * -a * q.zf[k]; }
+    q._prim(); q._turb(); const L = 0.18 * Math.cbrt(1e3 * 1e3 * 500); e = 0;
+    if (set === 'shear') for (let i = 0; i < q.nx; i++) { for (let k = 1; k < q.nz; k++) e = Math.max(e, rel(q.Kvf[q.id(i, k)], want(L))); e = Math.max(e, q.Kvf[q.id(i, 0)], q.Kvf[q.id(i, q.nz)]); }
+    else for (let k = 1; k < q.nz - 2; k++) for (let i = 1; i < q.nx - 2; i++) e = Math.max(e, rel(q.Kh[q.id(i, k)], want(L)));
+    out.push({ name, err: e });
+  }
   // 강체 회전 (aniso, 축대칭): K_h = 0. l_h²Ω에 대한 비
   const r = new MoistSolver({ geom: 'cyl', xf: uniform(50e3, 25), zf: uniform(10e3, 20), dt: 10, ns: 4, theta0: () => 300, f: 5e-5, turb: { kind: 'aniso', lh: 1000, linf: 100, Pr: 1 } });
   const Om = 1e-4; for (let k = 0; k < r.nz; k++) for (let i = 0; i < r.nx; i++) { const c = r.id(i, k), x = r.xc[i + 3]; r.M[c] = r.R[c] * (Om * x * x + 0.5 * 5e-5 * x * x); }
