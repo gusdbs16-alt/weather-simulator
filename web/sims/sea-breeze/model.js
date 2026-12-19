@@ -19,7 +19,7 @@ class Screen extends SeaBreeze {
 export default {
   id: 'sea-breeze',
   params: [
-    { key: 'dT', label: '육지 지표 온도의 진폭 ΔT', unit: 'K', min: 2, max: 12, step: 1, def: 6 },
+    { key: 'dT', label: '육지 지표 온도의 진폭 ΔT', unit: 'K', min: 2, max: 8, step: 1, def: 6 },
     { key: 'lat', label: '위도', unit: '°', min: 0, max: 60, step: 5, def: 35 },
     { key: 'N', label: '대기 안정도 N', unit: '10⁻² s⁻¹', min: 1, max: 1.6, step: 0.2, def: 1 },
   ],
