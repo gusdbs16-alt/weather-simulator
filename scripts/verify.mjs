@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { memo, log } from './cache.mjs';
 import { row, waves, pyVersion } from '../verify/util.mjs';
 process.chdir(new URL('..', import.meta.url).pathname); fs.mkdirSync('tmp', { recursive: true });
-const ids = process.argv.slice(2).filter(a => a !== '--fresh'), ALL = { 'rossby-wave': ['verify/waves.py'], cyclone: ['verify/waves.py'], thermal: ['verify/thermal.py'], enso: ['verify/enso.py'], turbulence: ['verify/turbulence.py'], moist: ['verify/moist.py', 'verify/cm1_read.py'], 'geostrophic-adjustment': null, 'beta-drift': null, frontogenesis: null, qbo: null, 'gust-front': ['verify/analytic.py'], tornado: null , 'equatorial-heating': null, 'convective-cell': ['verify/cm1_read.py'], 'mountain-wave': null, 'sea-breeze': null, typhoon: null}; // 표 전체를 저장할 때 함께 볼 Python 파일. null이면 계산마다 따로 저장
+const ids = process.argv.slice(2).filter(a => a !== '--fresh'), ALL = { 'rossby-wave': ['verify/waves.py'], cyclone: ['verify/waves.py'], thermal: ['verify/thermal.py'], enso: ['verify/enso.py'], turbulence: ['verify/turbulence.py'], moist: ['verify/moist.py', 'verify/cm1_read.py'], 'geostrophic-adjustment': null, 'beta-drift': null, frontogenesis: null, qbo: null, 'gust-front': ['verify/analytic.py'], tornado: null , 'equatorial-heating': null, 'convective-cell': ['verify/cm1_read.py'], 'mountain-wave': null, 'sea-breeze': null, typhoon: null, supercell: null}; // 표 전체를 저장할 때 함께 볼 Python 파일. null이면 계산마다 따로 저장
 const bad = ids.filter(i => !(i in ALL)); if (bad.length) { console.error(`모르는 현상: ${bad.join(', ')}`); process.exit(1); }
 const date = new Date().toLocaleDateString('sv-SE');
 function save(id, title, rows, extra = '') {
