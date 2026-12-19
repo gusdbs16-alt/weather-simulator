@@ -24,7 +24,7 @@ export class Flow extends Solver {
   /** p: {U0 [m/s], h [m], S [1/s]}, o: {f: 격자 세분 배수, ext: 옆 경계를 더 멀리 두는 거리 [m], zf} */
   constructor(p, o = {}) {
     const f = o.f || 1, ext = o.ext || 0;
-    super({ xf: xfaces(500 / f, ext), zf: o.zf || zfaces(250 / f), dt: o.dt || 5 / f, ns: 6, K: 0, theta0, terrain: hill(p.h), ubar: z => p.U0 + p.S * Math.min(Math.max(z, 0), ZS) });
+    super({ xf: xfaces(500 / f, ext), zf: o.zf || zfaces(250 / f), dt: o.dt || 3 / f, ns: 4, K: 0, theta0, terrain: hill(p.h), ubar: z => p.U0 + p.S * Math.min(Math.max(z, 0), ZS) });
     const { nx, nz, NX, U, Rb, zc, xf, zf, cfg } = this;
     this.ub = Float64Array.from(zc, (z, c) => cfg.ubar(0.5 * (z + (c % NX ? zc[c - 1] : z)))); // u점의 기본장 바람
     for (let k = 0; k < nz; k++) for (let i = 0; i <= nx; i++) { const c = this.id(i, k); U[c] = 0.5 * (Rb[c] + Rb[c - 1]) * this.ub[c]; }
