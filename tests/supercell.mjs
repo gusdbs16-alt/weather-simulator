@@ -7,12 +7,14 @@ import { MoistSolver } from '../web/core/moist.js';
 import { uniform } from '../web/core/solver.js';
 import { sounding, interp } from '../web/sims/convective-cell/physics.js';
 Object.assign(globalThis, globals);
-const gpu = create([]); let dev, failed = null; // gpu를 잡아 두지 않으면 Dawn이 장치를 거둬 간다
+let gpu = create([]), dev, failed = null; // gpu를 잡아 두지 않으면 Dawn이 장치를 거둬 간다
+/** 어댑터를 얻을 때까지 몇 번 다시 시도한다. 서버의 NVIDIA 드라이버는 앞 프로세스가 GPU를 놓는 동안 Vulkan 인스턴스를 만들지 못할 때가 있다 */
+async function retry(f) { for (let i = 0; ; i++) { const r = await f(gpu); if (r || i === 4) return r; await new Promise(ok => setTimeout(ok, 2000)); gpu = create([]); } }
 export async function open() {
-  if (!dev) { dev = await device(gpu); if (!dev) throw new Error('WebGPU 어댑터가 없습니다'); dev.onuncapturederror = e => { failed = e.error.message; console.error('WebGPU 오류:', failed); }; }
+  if (!dev) { dev = await retry(device); if (!dev) throw new Error('WebGPU 어댑터가 없습니다'); dev.onuncapturederror = e => { failed = e.error.message; console.error('WebGPU 오류:', failed); }; }
   return dev;
 }
-export const adapter = async () => { const a = await gpu.requestAdapter({ powerPreference: 'high-performance' }); return `${a.info.vendor} ${a.info.description || a.info.architecture}`.trim(); };
+export const adapter = async () => { const a = await retry(g => g.requestAdapter({ powerPreference: 'high-performance' })); if (!a) throw new Error('WebGPU 어댑터가 없습니다'); return `${a.info.vendor} ${a.info.description || a.info.architecture}`.trim(); };
 /** 장치를 닫는다 (서버의 NVIDIA 드라이버는 닫지 않고 끝내면 종료할 때 가끔 SIGSEGV로 죽는다) */
 export async function close() { if (dev) { await dev.queue.onSubmittedWorkDone(); dev.destroy(); dev = undefined; await new Promise(ok => setTimeout(ok, 100)); } }
 const check = async () => { await dev.queue.onSubmittedWorkDone(); if (failed) throw new Error('WebGPU 오류: ' + failed); };
@@ -185,5 +187,3 @@ export async function simulate(p, { T = 7200, damp = true, still = false } = {})
   };
 }
 
-/** 기간 (a, b] 분의 평균 (5분 출력) */
-export const avg = (series, key, a, b, f = v => v) => { const s = series.filter(r => r.t > a * 60 && r.t <= b * 60 && r[key] != null).map(r => f(r[key])); return s.length ? s.reduce((x, y) => x + y) / s.length : NaN; };

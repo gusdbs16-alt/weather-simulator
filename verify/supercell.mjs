@@ -5,15 +5,17 @@ import { createHash } from 'node:crypto';
 import { memo } from '../scripts/cache.mjs';
 import { row, pct, python, pyVersion } from './util.mjs';
 import * as CM1 from './cm1.mjs';
-import { adapter, avg } from '../tests/supercell.mjs';
 import * as P from '../web/sims/convective-cell/physics.js';
 export const title = '슈퍼셀과 연직 시어';
 export let note = '';
 const L = 192; // 영역 [km]
 // 이 모델: 계산마다 다른 프로세스 (GPU 하나를 차례로 쓴다)
 let busy = Promise.resolve(), gpuName;
+const sub = q => promisify(execFile)(process.execPath, ['verify/supercell_run.mjs', JSON.stringify(q)], { maxBuffer: 1 << 26 }).then(r => JSON.parse(r.stdout)); // 이 프로세스는 GPU를 잡지 않는다
+/** 기간 (a, b] 분의 평균 (5분 출력) */
+const avg = (series, key, a, b, f = v => v) => { const s = series.filter(r => r.t > a * 60 && r.t <= b * 60 && r[key] != null).map(r => f(r[key])); return s.length ? s.reduce((x, y) => x + y) / s.length : NaN; };
 const mine = q => memo('sc-run', { files: ['verify/supercell_run.mjs'], args: q, env: gpuName }, () => {
-  const job = busy.then(async () => JSON.parse((await promisify(execFile)(process.execPath, ['verify/supercell_run.mjs', JSON.stringify(q)], { maxBuffer: 1 << 26 })).stdout));
+  const job = busy.then(() => sub(q));
   busy = job.catch(() => {}); return job;
 });
 // CM1 r22.0 설정 (명세 11 "기준을 정한 과정"). 사운딩은 명세 13과 같고, 바람은 좌표의 속도를 뺀 값
@@ -44,7 +46,7 @@ const where = (a, r, pos, val) => {
 };
 
 export default async () => {
-  const rows = []; gpuName = await adapter(); const have = CM1.have();
+  const rows = []; gpuName = await sub({ kind: 'adapter' }); const have = CM1.have();
   note = `\n이 모델의 값은 화면과 같은 단정밀도 WebGPU 코드로 구했다 (계산한 GPU: ${gpuName}). CM1 r22.0의 설정은 \`verify/supercell.mjs\`의 \`sc\`, 진단은 \`verify/supercell_cm1.py\`다. 세 값은 30~60분, 60~90분, 90~120분의 평균이다. 위치와 누적 강수는 움직이는 좌표의 값이다.\n`;
   const cases = { s0: [{ Us: 0 }, tanh(0, 0)], s10: [{ Us: 10 }, tanh(10, 5)], s20: [{ Us: 20 }, tanh(20, 10)], s30: [{ Us: 30 }, tanh(30, 15)], s40: [{ Us: 40 }, tanh(40, 20)], c30: [{ Us: 30, shape: 'curved' }, null] };
   // CM1을 먼저 띄우고 (CPU) 이 모델의 계산을 차례로 (GPU)
