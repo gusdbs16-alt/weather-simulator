@@ -1,0 +1,45 @@
+// 스콜선 탭의 설명. 명세 docs/specs/21-squall-line.md. 숫자는 검증 보고서(docs/verification/squall-line.md)의 이 모델 결과만 쓴다.
+const m = s => `<div class="eq"><math display="block">${s}</math></div>`;
+export default {
+  title: '스콜선과 하층 시어', figcap: '스콜선에 직각인 연직 단면 (+x 방향으로 ΔU의 속도로 움직이는 좌표)', figsub: '높이 방향을 크게 늘인 그림입니다. 화살표와 u는 움직이는 좌표에 대한 바람입니다. 폭 600 km 가운데 160 km를 표시하며, 5시간을 모두 계산하는 데 일반적인 컴퓨터에서 10분 안팎이 걸립니다.',
+  lead: '강수의 증발로 형성된 냉기풀이 전방의 습윤한 공기를 들어 올려 새로운 대류를 연속적으로 일으키는 과정을 2차원 습윤 모델로 모의하고, 하층 시어의 세기에 따라 상승류의 세기와 기울기가 달라지는 것을 살펴봅니다.',
+  rates: [60, 120, 300], rate0: 1, vscale: () => 25,
+  contour: { key: 'thr', step: 2, label: '밀도 온위 섭동 등치선 (2 K 간격)' },
+  fields: [
+    { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '기본 변수', max: () => 15, say: '양(빨간색)은 상승, 음(파란색)은 하강 운동입니다. 냉기풀 선단의 상승류가 고도에 따라 어느 쪽으로 기울어 있는지 확인합니다.' },
+    { key: 'thr', label: '밀도 온위 섭동 θ_ρ′', unit: 'K', group: '기본 변수', max: () => 8, say: '수증기가 공기를 가볍게 하는 효과와 구름물·빗물의 무게를 함께 반영한 밀도의 지표입니다. 지면 부근의 음(파란색)의 영역이 냉기풀입니다.' },
+    { key: 'th', label: '온위 섭동 θ′', unit: 'K', group: '기본 변수', max: () => 8, say: '같은 고도의 처음 대기에 대한 온위의 차입니다. 응결이 활발한 영역은 대체로 높고, 강수가 증발하는 영역은 낮습니다.' },
+    { key: 'u', label: '수평 바람 u (움직이는 좌표 기준)', unit: 'm/s', group: '기본 변수', max: () => 30, say: '양(빨간색)은 오른쪽, 음(파란색)은 왼쪽으로 향하는 바람입니다. 좌표가 ΔU의 속도로 오른쪽으로 움직이므로, 처음에는 고도 2.5 km 위의 바람이 0이고 지면 부근에서는 스콜선을 향하여 왼쪽으로 붑니다. 지면에 대한 바람은 이 값에 ΔU를 더한 값입니다.' },
+    { key: 'p', label: '기압 섭동 p′', unit: 'hPa', scale: 0.01, group: '기본 변수', max: () => 400, say: '처음 대기에 대한 기압의 차입니다. 냉기풀 안의 지면 부근에서 높습니다.' },
+    { key: 'qc', label: '구름물 혼합비 q_c', unit: 'g/kg', scale: 1000, kind: 'seq', group: '물', max: () => 0.004, say: '수증기가 응결하여 생긴 구름물입니다.' },
+    { key: 'qr', label: '빗물 혼합비 q_r', unit: 'g/kg', scale: 1000, kind: 'seq', group: '물', max: () => 0.006, say: '구름물이 자동변환과 수집으로 빗물이 되어 낙하합니다. 상승류가 뒤로 기울면 빗물이 상승류 밖으로 떨어집니다.' },
+    { key: 'rh', label: '상대습도', unit: '%', scale: 100, kind: 'seq', group: '물', max: () => 1, say: '포화 혼합비에 대한 수증기 혼합비의 비입니다.' },
+    { key: 'buoy', label: '부력 (수적 부하 포함)', unit: 'm/s²', group: '와도 균형', max: () => 0.25, say: '처음 대기와의 밀도 차에 의한 단위 질량당 연직 힘입니다. 냉기풀 세기 C는 음의 부력을 지면부터 냉기풀 꼭대기까지 적분하여 구합니다.' },
+    { key: 'baro', label: '수평 와도의 부력 생성률 −∂B/∂x', unit: '1/s²', group: '와도 균형', max: () => 1e-4, say: '수평 방향의 부력 차가 화면에 수직인 축의 와도를 만드는 비율입니다. 양(빨간색)은 시계 방향, 음(파란색)은 반시계 방향의 회전을 만듭니다. 오른쪽 전선에서는 반시계 방향의 회전이 생성됩니다.' },
+    { key: 'vort', label: '수평축 와도 η', unit: '1/s', group: '와도 균형', max: () => 0.02, say: '화면에 수직인 축의 와도입니다. 양(빨간색)은 시계 방향, 음(파란색)은 반시계 방향 회전입니다. 처음의 하층 시어는 시계 방향의 와도를 갖습니다.' },
+  ],
+  charts: [
+    { title: '오른쪽 전선 부근의 최대 상승 속도', unit: 'm/s', lines: [{ key: 'wl', label: '전선 뒤 40 km~앞 10 km의 최대 w' }] },
+    { title: '냉기풀 세기 C와 하층 바람 차 ΔU', unit: 'm/s', lines: [{ key: 'C', label: '냉기풀 세기 C (전선 뒤 5~15 km)' }, { key: 'dU', label: '바람 차 ΔU', dash: 1 }] },
+    { title: '상승류의 기울기 (6~9 km와 1~3 km의 위치 차)', unit: 'km', lines: [{ key: 'tilt', label: '양: 전방, 음: 후방으로 기울어짐' }] },
+    { title: '전선의 이동 속도 (지면 기준, 앞선 30분 평균)', unit: 'm/s', lines: [{ key: 'speed', label: '이동 속도' }] },
+    { title: '누적 강수 (전체 폭, 단면 폭 1 m당)', unit: 't/m', lines: [{ key: 'rain', label: '누적 강수' }] },
+  ],
+  lessons: [
+    { title: '기본 실험 (ΔU = 20 m/s)', text: '작성 중', set: {}, btn: '기본 실험 실행' },
+    { title: '시어가 없는 경우 (ΔU = 0)', text: '작성 중', set: { dU: 0 } },
+    { title: '약한 시어 (ΔU = 10 m/s)', text: '작성 중', set: { dU: 10 } },
+    { title: '강한 시어 (ΔU = 25 m/s)', text: '작성 중', set: { dU: 25 } },
+    { title: '하층 수증기 (q_v0 = 13, 16 g/kg)', text: '작성 중', set: { q0: 16 } },
+  ],
+  why: [
+    { title: '냉기풀이 만드는 수평 와도', html: `${m('<mrow><mfrac><mrow><mi>D</mi><mi>η</mi></mrow><mrow><mi>D</mi><mi>t</mi></mrow></mfrac><mo>≈</mo><mo>−</mo><mfrac><mrow><mi>∂</mi><mi>B</mi></mrow><mrow><mi>∂</mi><mi>x</mi></mrow></mfrac><mo>,</mo><mspace width="1em"/><mi>η</mi><mo>=</mo><mfrac><mrow><mi>∂</mi><mi>u</mi></mrow><mrow><mi>∂</mi><mi>z</mi></mrow></mfrac><mo>−</mo><mfrac><mrow><mi>∂</mi><mi>w</mi></mrow><mrow><mi>∂</mi><mi>x</mi></mrow></mfrac></mrow>')}<p>η는 화면에 수직인 축의 와도(양은 시계 방향), B는 부력입니다. 냉기풀 안의 부력은 음이고 전방의 부력은 0에 가까우므로, 오른쪽 전선에서는 ∂B/∂x가 양이고 반시계 방향의 와도가 생성됩니다. 이 회전만 있으면 전선에서 들어 올려진 공기는 냉기풀 위를 따라 뒤쪽으로 기울어 상승합니다. 왼쪽 전선에서는 방향이 반대입니다.</p>` },
+    { title: '시어와의 균형 (RKW 이론)', html: `${m('<mrow><msup><mi>C</mi><mn>2</mn></msup><mo>=</mo><mn>2</mn><msubsup><mo>∫</mo><mn>0</mn><mi>H</mi></msubsup><mrow><mo>(</mo><mo>−</mo><mi>B</mi><mo>)</mo></mrow><mi>d</mi><mi>z</mi></mrow>')}<p>H는 냉기풀의 깊이입니다. 하층 시어(∂u/∂z &gt; 0)는 시계 방향의 와도를 갖습니다. Rotunno et al. (1988)은 냉기풀이 만드는 반시계 방향의 와도와 시어가 가져오는 시계 방향의 와도가 비슷할 때(C ≈ ΔU) 상승류가 곧게 서서 공기를 가장 깊이 들어 올린다고 해석하였습니다. C가 ΔU보다 크면 상승류가 뒤쪽(냉기풀 쪽)으로, 작으면 앞쪽(시어가 향하는 쪽)으로 기웁니다. 냉기풀의 깊이와 시어층의 깊이가 비슷하다는 등의 가정에 근거한 단순화된 이론이므로, C/ΔU = 1을 정확한 경계로 사용할 수는 없습니다.</p>` },
+    { title: '대류가 지속되는 이유', html: '<p>한 셀의 수명은 한 시간 안팎입니다. 스콜선이 오래 유지되는 것은 하나의 상승류가 지속되기 때문이 아니라, 강수의 증발로 냉각된 공기가 지면을 따라 퍼지면서 전방의 습윤한 공기를 자유 대류 고도까지 들어 올려 새로운 셀을 반복하여 만들기 때문입니다. 새로운 셀의 강수는 다시 냉기를 공급합니다.</p>' },
+    { title: '두 전선의 비대칭', html: '<p>초기 기포에서 형성된 냉기풀은 양쪽으로 퍼지지만, 시어의 와도는 어느 쪽에서나 시계 방향입니다. 따라서 오른쪽 전선에서는 냉기풀의 와도와 상쇄되고 왼쪽 전선에서는 더해집니다. 시어가 있으면 오른쪽 전선에서 깊은 대류가 조직화되므로, 이 탭에서는 오른쪽 전선을 스콜선으로 봅니다.</p>' },
+  ],
+  trust: '작성 중',
+  limits: ['2차원 모델이므로 스콜선이 화면에 수직인 방향으로 무한히 길고 균일합니다. 공기가 상승류를 돌아서 흐를 수 없고 냉기가 옆으로 빠져나가지 못하므로, 시어가 없어도 대류가 5시간 동안 이어지는 등 3차원보다 오래 유지됩니다. 선을 이루는 개별 셀의 구조와 선 끝의 소용돌이는 모의하지 못합니다.', '얼음 과정을 포함하지 않는 Kessler 미세물리를 사용하므로, 스콜선 후면의 넓은 층운형 강수 영역과 융해에 의한 냉각, 후방 유입 제트를 정량적으로 모의하지 못합니다.', '전향력을 포함하지 않습니다. 중위도에서 전향력이 작용하는 시간 규모는 약 3시간이므로, 5시간에 걸친 실제 스콜선의 발달에는 전향력의 영향이 나타납니다.', '좌우가 이어지는 폭 600 km의 닫힌 영역에서 계산하므로 잠열이 영역 안에 쌓이고, 대류가 일으킨 중력파가 되돌아옵니다.'],
+  refs: ['Rotunno, R., J. B. Klemp, and M. L. Weisman, 1988: A theory for strong, long-lived squall lines. <i>J. Atmos. Sci.</i>, 45, 463–485. <a href="https://doi.org/10.1175/1520-0469(1988)045<0463:ATFSLL>2.0.CO;2">doi</a>', 'Weisman, M. L., and J. B. Klemp, 1982: The dependence of numerically simulated convective storms on vertical wind shear and buoyancy. <i>Mon. Wea. Rev.</i>, 110, 504–520. <a href="https://doi.org/10.1175/1520-0493(1982)110<0504:TDONSC>2.0.CO;2">doi</a>', 'Kessler, E., 1969: On the distribution and continuity of water substance in atmospheric circulations. <i>Meteor. Monogr.</i>, No. 32, Amer. Meteor. Soc., 84 pp.', 'Bryan, G. H., and J. M. Fritsch, 2002: A benchmark simulation for moist nonhydrostatic numerical models. <i>Mon. Wea. Rev.</i>, 130, 2917–2928. <a href="https://doi.org/10.1175/1520-0493(2002)130<2917:ABSFMN>2.0.CO;2">doi</a>'],
+  figure: { shape: 'wide', set: {}, t: 10800, field: 'w', max: 15, view: { x: [-60, 30], z: [0, 16] }, bar: [10000, '10 km', 10 / 90], text: '냉기풀의 오른쪽 선단에서 공기가 상승하여 새로운 대류가 이어집니다. 등치선은 밀도 온위 섭동(2 K 간격)입니다.', cap: '하층 바람 차 20 m/s, 적분 3시간의 연직 속도 연직 단면' },
+};
