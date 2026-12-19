@@ -38,6 +38,11 @@ for n in range(len(t)):
     s = smooth(uh)
     r['cyc'], r['anti'] = at(s), at(-s)
     r['scyc'], r['santi'] = float(s.max()), float(s.min())  # 두 폭풍 위치의 5 × 5 km 평균 UH
+    # 직선 호도그래프: 반시계 방향 폭풍은 y < 0, 시계 방향 폭풍은 y > 0에서 찾는다 (명세 11 초안 6)
+    south, north = y < 0, y > 0
+    ss, sn = np.where(south[:, None], s, -np.inf), np.where(north[:, None], s, np.inf)
+    r['cycH'], r['antiH'] = at(ss), at(-sn)
+    r['scycH'], r['santiH'] = float(ss.max()), float(sn.min())
     # 회전하는 상승류의 정도: 3~6 km의 w > 5 m/s에서 |w ζ| 가중 부호, 그리고 w와 |ζ| 중심의 겹침
     r['corr'] = float(np.corrcoef(a, b)[0, 1]) if m.sum() > 20 else None
     h = y[None, :, None] < 0
