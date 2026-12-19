@@ -63,10 +63,19 @@ fn ser(x: f32, a: f32) -> f32 { return a * x * (1.0 + (a - 1.0) / 2.0 * x * (1.0
 fn lnr(a: f32, b: f32) -> f32 { let y = (a - b) / (a + b); return 2.0 * (y + y * y * y / 3.0); }
 
 // 5차 풍상 면 값 (solver.js f5): 면은 d와 e 사이, v는 면을 지나는 흐름
+// 거울 쌍의 합(a + g, …)과 차(g − a, …)를 먼저 만들고 ob로 고정한다. 그래픽카드 컴파일러는 식을 재배열하므로 (서버 GPU에서 확인),
+// 그대로 두면 거울상 입력 (−g, −f, −e, −d, −b, −a, −v)에서 비트 단위로 −f5가 나오지 않는다. 합은 부호만, 차는 값 그대로 바뀐다.
 fn f5(a: f32, b: f32, d: f32, e: f32, f: f32, g: f32, v: f32) -> f32 {
-  let cen = 37.0 * (d + e) - 8.0 * (b + f) + a + g; let up = g - a - 5.0 * (f - b) + 10.0 * (e - d);
+  let cen = ob(37.0 * ob(d + e) - 8.0 * ob(b + f) + ob(a + g)); let up = ob(ob(g - a) - 5.0 * ob(f - b) + 10.0 * ob(e - d));
   return select(cen + up, cen - up, v >= 0.0) / 60.0;
 }
+// y 거울(j ↔ −j)에서 서로 바뀌는 두 항의 합과 차. 직선 호도그래프의 두 폭풍이 비트 단위로 거울상이 되게 한다 (CM1처럼).
+// a + b는 교환법칙이 정확하지만, 그래픽카드 컴파일러가 a·b + c·d를 FMA로 합치면 어느 곱이 합쳐지는지에 따라 반올림이 달라진다.
+// min, max를 거치면 FMA가 끼어들 수 없고 값은 반올림한 a + b와 같다.
+fn sa(a: f32, b: f32) -> f32 { return min(a, b) + max(a, b); }
+fn df(a: f32, b: f32) -> f32 { return sa(a, -b); }
+// 컴파일러가 꿰뚫어 보지 못하는 항등 함수: 실행 중에만 아는 0(B.a[63], nz ≤ 63이라 쓰지 않는 칸)과 비트 XOR
+fn ob(x: f32) -> f32 { return bitcast<f32>(bitcast<u32>(x) ^ bitcast<u32>(B.a[63].w)); }
 // P의 장 f에서 (i−1, i) 사이 면의 값 (x), (j−1, j) (y), (k−1, k) (z, 셀 중심 값은 거울 대칭)
 fn fx5(f: i32, i: i32, j: i32, k: i32, v: f32) -> f32 { let o = f * NF; return f5(P[o + ix(i - 3, j, k)], P[o + ix(i - 2, j, k)], P[o + ix(i - 1, j, k)], P[o + ix(i, j, k)], P[o + ix(i + 1, j, k)], P[o + ix(i + 2, j, k)], v); }
 fn fy5(f: i32, i: i32, j: i32, k: i32, v: f32) -> f32 { let o = f * NF; return f5(P[o + ix(i, j - 3, k)], P[o + ix(i, j - 2, k)], P[o + ix(i, j - 1, k)], P[o + ix(i, j, k)], P[o + ix(i, j + 1, k)], P[o + ix(i, j + 2, k)], v); }
@@ -100,7 +109,7 @@ fn sn() -> f32 { if (STG == 0u) { return 2.0; } if (STG == 1u) { return 3.0; } r
   var fzl = 0.0; if (k > 0) { fzl = Wc * (thmw(k) + fz5(0, i, j, k, Wc)); }
   var fzr = 0.0; if (k < NZ - 1) { fzr = Wt * (thmw(k + 1) + fz5(0, i, j, k + 1, Wt)); }
   var ft = -(thm(k) * ((Ue - Uc) / DX + (Vn - Vc) / DY) + (Ue * fx5(0, i + 1, j, k, Ue) - Uc * fx5(0, i, j, k, Uc)) / DX
-    + (Vn * fy5(0, i, j + 1, k, Vn) - Vc * fy5(0, i, j, k, Vc)) / DY + (fzr - fzl) / DZ);
+    + df(Vn * fy5(0, i, j + 1, k, Vn), Vc * fy5(0, i, j, k, Vc)) / DY + (fzr - fzl) / DZ);
   let r = rho(c, k); let qv = sl(5, c) / r; let ql = (sl(6, c) + sl(7, c)) / r;
   let gm = (CP + CPV * qv + CPL * ql) / (CV + CVV * qv + CPL * ql);
   let dv = (pl(2, ce) - pl(2, c)) / DX + (pl(3, cn) - pl(3, c)) / DY + (pl(4, ct) - pl(4, c)) / DZ;
@@ -111,7 +120,7 @@ fn sn() -> f32 { if (STG == 0u) { return 2.0; } if (STG == 1u) { return 3.0; } r
     let Ga = 0.5 * (sl(3, cw) + Vc); let Gb = 0.5 * (sl(3, ix(i - 1, j + 1, k)) + Vn);
     var za = 0.0; if (k > 0) { let h = 0.5 * (sl(4, cw) + Wc); za = h * fz5(2, i, j, k, h); }
     var zb = 0.0; if (k < NZ - 1) { let h = 0.5 * (sl(4, ix(i - 1, j, k + 1)) + Wt); zb = h * fz5(2, i, j, k + 1, h); }
-    F[2 * NF + c] = -((Fb * fx5(2, i + 1, j, k, Fb) - Fa * fx5(2, i, j, k, Fa)) / DX + (Gb * fy5(2, i, j + 1, k, Gb) - Ga * fy5(2, i, j, k, Ga)) / DY + (zb - za) / DZ)
+    F[2 * NF + c] = -((Fb * fx5(2, i + 1, j, k, Fb) - Fa * fx5(2, i, j, k, Fa)) / DX + df(Gb * fy5(2, i, j + 1, k, Gb), Ga * fy5(2, i, j, k, Ga)) / DY + (zb - za) / DZ)
       - (pl(1, c) - pl(1, cw)) / DX + T[c];
   }
   // V (y면 j)
@@ -120,7 +129,7 @@ fn sn() -> f32 { if (STG == 0u) { return 2.0; } if (STG == 1u) { return 3.0; } r
     let Ka = 0.5 * (sl(2, cs) + Uc); let Kb = 0.5 * (sl(2, ix(i + 1, j - 1, k)) + Ue);
     var za = 0.0; if (k > 0) { let h = 0.5 * (sl(4, cs) + Wc); za = h * fz5(3, i, j, k, h); }
     var zb = 0.0; if (k < NZ - 1) { let h = 0.5 * (sl(4, ix(i, j - 1, k + 1)) + Wt); zb = h * fz5(3, i, j, k + 1, h); }
-    F[3 * NF + c] = -((Kb * fx5(3, i + 1, j, k, Kb) - Ka * fx5(3, i, j, k, Ka)) / DX + (Hb * fy5(3, i, j + 1, k, Hb) - Ha * fy5(3, i, j, k, Ha)) / DY + (zb - za) / DZ)
+    F[3 * NF + c] = -((Kb * fx5(3, i + 1, j, k, Kb) - Ka * fx5(3, i, j, k, Ka)) / DX + df(Hb * fy5(3, i, j + 1, k, Hb), Ha * fy5(3, i, j, k, Ha)) / DY + (zb - za) / DZ)
       - (pl(1, c) - pl(1, cs)) / DY + T[NF + c];
   }
   // W (z면 k, 벽 k = 0은 0): x, y 플럭스는 모서리, z 플럭스는 셀 중심
@@ -130,7 +139,7 @@ fn sn() -> f32 { if (STG == 0u) { return 2.0; } if (STG == 1u) { return 3.0; } r
     let Ga = 0.5 * (Vc + sl(3, cb)); let Gb = 0.5 * (Vn + sl(3, ix(i, j + 1, k - 1)));
     let Ha = 0.5 * (sl(4, cb) + Wc); let Hb = 0.5 * (Wc + Wt);
     let qa = sl(5, c) + sl(6, c) + sl(7, c) - qtb(k); let qb = sl(5, cb) + sl(6, cb) + sl(7, cb) - qtb(k - 1);
-    F[4 * NF + c] = -((Fb * fx5(4, i + 1, j, k, Fb) - Fa * fx5(4, i, j, k, Fa)) / DX + (Gb * fy5(4, i, j + 1, k, Gb) - Ga * fy5(4, i, j, k, Ga)) / DY
+    F[4 * NF + c] = -((Fb * fx5(4, i + 1, j, k, Fb) - Fa * fx5(4, i, j, k, Fa)) / DX + df(Gb * fy5(4, i, j + 1, k, Gb), Ga * fy5(4, i, j, k, Ga)) / DY
       + (Hb * fzw(i, j, k + 1, Hb) - Ha * fzw(i, j, k, Ha)) / DZ)
       - (pl(1, c) - pl(1, cb)) / DZ - G * 0.5 * (S[c] + S[cb] + qa + qb) + T[2 * NF + c];
   }
@@ -165,7 +174,7 @@ fn sn() -> f32 { if (STG == 0u) { return 2.0; } if (STG == 1u) { return 3.0; } r
     let r0 = al(4, c); let r1 = al(4, c + NH); let uw = al(2, c); let ue = al(2, ce); let vs = al(3, c); let vn = al(3, cn);
     rr[k] = al(0, c); cT[k] = al(7, c); dp[k] = al(5, c);
     Rs[k] = rr[k] + d * (F[c] - (ue - uw) / DX - (vn - vs) / DY - ALF * (r1 - r0) / DZ);
-    Ts[k] = al(1, c) + d * (F[NF + c] - (ue * te - uw * tw) / DX - (vn * tn - vs * ts) / DY - ALF * (r1 * thz[k + 1] - r0 * thz[k]) / DZ);
+    Ts[k] = al(1, c) + d * (F[NF + c] - (ue * te - uw * tw) / DX - df(vn * tn, vs * ts) / DY - ALF * (r1 * thz[k + 1] - r0 * thz[k]) / DZ);
   }
   wt[0] = 0.0; wt[NZ] = 0.0;
   for (var k = 1; k < NZ; k++) {
@@ -210,7 +219,7 @@ fn lim(s: i32, f: f32, up: i32, dn: i32) -> f32 { if (STG != 2u) { return f; } r
     let ys = lim(s, wflux(5 + s, i, j, k, 1), ix(i, j - 1, k), c); let yn = lim(s, wflux(5 + s, i, j + 1, k, 1), c, ix(i, j + 1, k));
     var zb = 0.0; if (k > 0) { zb = lim(s, wflux(5 + s, i, j, k, 2), c - NH, c); }
     var zt = 0.0; if (k < NZ - 1) { zt = lim(s, wflux(5 + s, i, j, k + 1, 2), c, c + NH); }
-    S[(5 + s) * NF + c] = sl(13 + s, c) + dt * (T[(4 + s) * NF + c] - ((xe - xw) / DX + (yn - ys) / DY + (zt - zb) / DZ));
+    S[(5 + s) * NF + c] = sl(13 + s, c) + dt * (T[(4 + s) * NF + c] - ((xe - xw) / DX + df(yn, ys) / DY + (zt - zb) / DZ));
   }
 }
 
@@ -244,7 +253,7 @@ fn kof(c: i32) -> f32 { return 0.5 * (T[7 * NF + c] + T[7 * NF + c + NH]); } // 
 fn uxs(i: i32, j: i32, k: i32) -> f32 { return (uP(i + 1, j, k) - uP(i, j, k)) / DX; }
 fn vys(i: i32, j: i32, k: i32) -> f32 { return (vP(i, j + 1, k) - vP(i, j, k)) / DY; }
 fn wzs(i: i32, j: i32, k: i32) -> f32 { return (wP(i, j, k + 1) - wP(i, j, k)) / DZ; }
-fn s12q(i: i32, j: i32, k: i32) -> f32 { let f = s12(i, j, k); let h = s12(i + 1, j, k); let f2 = s12(i, j + 1, k); let h2 = s12(i + 1, j + 1, k); return 0.25 * (f * f + h * h + f2 * f2 + h2 * h2); }
+fn s12q(i: i32, j: i32, k: i32) -> f32 { let f = s12(i, j, k); let h = s12(i + 1, j, k); let f2 = s12(i, j + 1, k); let h2 = s12(i + 1, j + 1, k); return 0.25 * (sa(f * f, f2 * f2) + sa(h * h, h2 * h2)); }
 fn tT(c: i32, k: i32) -> f32 { let p = pb(k) + P[NF + c]; return thd(c, k) * pow(p / P0, KAP); }
 fn thv(c: i32, k: i32) -> f32 { return thd(c, k) * (1.0 + P[5 * NF + c] / EPS) / (1.0 + qt(c)); }
 @compute @workgroup_size(256) fn turbK(@builtin(global_invocation_id) g: vec3u) {
@@ -254,7 +263,7 @@ fn thv(c: i32, k: i32) -> f32 { return thd(c, k) * (1.0 + P[5 * NF + c] / EPS) /
   let t11 = 0.5 * (pow(uxs(i, j, k - 1), 2.0) + pow(uxs(i, j, k), 2.0)); let t22 = 0.5 * (pow(vys(i, j, k - 1), 2.0) + pow(vys(i, j, k), 2.0)); let t33 = 0.5 * (pow(wzs(i, j, k - 1), 2.0) + pow(wzs(i, j, k), 2.0));
   let t12 = 0.5 * (s12q(i, j, k - 1) + s12q(i, j, k));
   let a = s13(i, j, k); let b = s13(i + 1, j, k); let d = s23(i, j, k); let e = s23(i, j + 1, k);
-  let D2 = 2.0 * (t11 + t22 + t33) + t12 + 0.5 * (a * a + b * b) + 0.5 * (d * d + e * e);
+  let D2 = 2.0 * (t11 + t22 + t33) + t12 + 0.5 * (a * a + b * b) + 0.5 * sa(d * d, e * e);
   // N_m² (CM1 calcnm, 얼음 없음): 면 아래위 셀
   var n2 = G * log(thv(c, k) / thv(lo, k - 1)) / DZ;
   let pa = 0.5 * (pb(k - 1) + P[NF + lo] + pb(k) + P[NF + c]); let ta = 0.5 * (tT(lo, k - 1) + tT(c, k));
@@ -272,7 +281,7 @@ fn thv(c: i32, k: i32) -> f32 { return thd(c, k) * (1.0 + P[5 * NF + c] / EPS) /
 }
 fn txy(i: i32, j: i32, k: i32) -> f32 { // (x면 i, y면 j) 모서리
   let a = ix(i - 1, j - 1, k); let b = ix(i, j - 1, k); let c = ix(i - 1, j, k); let d = ix(i, j, k);
-  return 0.25 * (rho(a, k) + rho(b, k) + rho(c, k) + rho(d, k)) * 0.25 * (kof(a) + kof(b) + kof(c) + kof(d)) * s12(i, j, k);
+  return 0.25 * ((rho(a, k) + rho(c, k)) + (rho(b, k) + rho(d, k))) * 0.25 * ((kof(a) + kof(c)) + (kof(b) + kof(d))) * s12(i, j, k); // 거울 쌍 (a, c), (b, d)
 }
 fn txz(i: i32, j: i32, k: i32) -> f32 { // (x면 i, z면 k) 모서리. K는 w 고도의 두 기둥 평균
   if (k == 0 || k == NZ) { return 0.0; } let a = ix(i - 1, j, k - 1); let b = ix(i, j, k - 1); let c = ix(i - 1, j, k); let d = ix(i, j, k);
@@ -280,7 +289,7 @@ fn txz(i: i32, j: i32, k: i32) -> f32 { // (x면 i, z면 k) 모서리. K는 w �
 }
 fn tyz(i: i32, j: i32, k: i32) -> f32 {
   if (k == 0 || k == NZ) { return 0.0; } let a = ix(i, j - 1, k - 1); let b = ix(i, j, k - 1); let c = ix(i, j - 1, k); let d = ix(i, j, k);
-  return 0.25 * (rho(a, k - 1) + rho(b, k - 1) + rho(c, k) + rho(d, k)) * 0.5 * (kw(c) + kw(d)) * s23(i, j, k);
+  return 0.25 * ((rho(a, k - 1) + rho(b, k - 1)) + (rho(c, k) + rho(d, k))) * 0.5 * (kw(c) + kw(d)) * s23(i, j, k);
 }
 fn txx(i: i32, j: i32, k: i32) -> f32 { let c = ix(i, j, k); return 2.0 * rho(c, k) * kof(c) * (uP(i + 1, j, k) - uP(i, j, k)) / DX; }
 fn tyy(i: i32, j: i32, k: i32) -> f32 { let c = ix(i, j, k); return 2.0 * rho(c, k) * kof(c) * (vP(i, j + 1, k) - vP(i, j, k)) / DY; }
@@ -291,20 +300,21 @@ fn scal(f: i32, i: i32, j: i32, k: i32) -> f32 { // 장 f(0: 건조 θ, 5~7: q)�
   var cc = array<i32, 7>(c, ix(i - 1, j, k), ix(i + 1, j, k), ix(i, j - 1, k), ix(i, j + 1, k), ix(i, j, max(k - 1, 0)), ix(i, j, min(k + 1, NZ - 1)));
   var kk = array<i32, 7>(k, k, k, k, k, max(k - 1, 0), min(k + 1, NZ - 1));
   for (var m = 0; m < 7; m++) { if (f == 0) { phi[m] = thd(cc[m], kk[m]); } else { phi[m] = P[f * NF + cc[m]]; } }
-  var o = 0.0;
+  var tm = array<f32, 5>(0.0, 0.0, 0.0, 0.0, 0.0);
   for (var m = 1; m < 5; m++) {
     let h = select(DY, DX, m < 3);
-    o += 0.5 * (rc + rho(cc[m], k)) * 0.5 * (kc + kof(cc[m])) / PR * (phi[m] - phi[0]) / (h * h);
+    tm[m] = 0.5 * (rc + rho(cc[m], k)) * 0.5 * (kc + kof(cc[m])) / PR * (phi[m] - phi[0]) / (h * h);
   }
+  var o = (tm[1] + tm[2]) + sa(tm[3], tm[4]); // 남북 항은 거울 쌍
   if (k > 0) { o += 0.5 * (rc + rho(cc[5], k - 1)) * kw(c) / PR * (phi[5] - phi[0]) / (DZ * DZ); }
   if (k < NZ - 1) { o += 0.5 * (rc + rho(cc[6], k + 1)) * kw(c + NH) / PR * (phi[6] - phi[0]) / (DZ * DZ); }
   return o;
 }
 @compute @workgroup_size(256) fn turbT(@builtin(global_invocation_id) g: vec3u) {
   let c = i32(g.x); if (c >= N) { return; } let i = c % NX; let j = (c / NX) % NY; let k = c / NH;
-  T[c] = (txx(i, j, k) - txx(i - 1, j, k)) / DX + (txy(i, j + 1, k) - txy(i, j, k)) / DY + (txz(i, j, k + 1) - txz(i, j, k)) / DZ;
-  T[NF + c] = (txy(i + 1, j, k) - txy(i, j, k)) / DX + (tyy(i, j, k) - tyy(i, j - 1, k)) / DY + (tyz(i, j, k + 1) - tyz(i, j, k)) / DZ;
-  if (k > 0) { T[2 * NF + c] = (txz(i + 1, j, k) - txz(i, j, k)) / DX + (tyz(i, j + 1, k) - tyz(i, j, k)) / DY + (tzz(i, j, k) - tzz(i, j, k - 1)) / DZ; }
+  T[c] = (txx(i, j, k) - txx(i - 1, j, k)) / DX + df(txy(i, j + 1, k), txy(i, j, k)) / DY + (txz(i, j, k + 1) - txz(i, j, k)) / DZ;
+  T[NF + c] = (txy(i + 1, j, k) - txy(i, j, k)) / DX + df(tyy(i, j, k), tyy(i, j - 1, k)) / DY + (tyz(i, j, k + 1) - tyz(i, j, k)) / DZ;
+  if (k > 0) { T[2 * NF + c] = (txz(i + 1, j, k) - txz(i, j, k)) / DX + df(tyz(i, j + 1, k), tyz(i, j, k)) / DY + (tzz(i, j, k) - tzz(i, j, k - 1)) / DZ; }
   let qv = P[5 * NF + c]; let tq = scal(5, i, j, k);
   T[3 * NF + c] = (1.0 + ER * qv) * scal(0, i, j, k) + thd(c, k) * ER * tq;
   T[4 * NF + c] = tq; T[5 * NF + c] = scal(6, i, j, k); T[6 * NF + c] = scal(7, i, j, k);
