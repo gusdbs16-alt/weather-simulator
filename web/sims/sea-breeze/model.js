@@ -21,7 +21,7 @@ export default {
   params: [
     { key: 'dT', label: '육지 지표 온도의 진폭 ΔT', unit: 'K', min: 2, max: 8, step: 1, def: 6 },
     { key: 'lat', label: '위도', unit: '°', min: 0, max: 60, step: 5, def: 35 },
-    { key: 'N', label: '대기 안정도 N', unit: '10⁻² s⁻¹', min: 1, max: 1.6, step: 0.2, def: 1 },
+    { key: 'N', label: '대기 안정도 N', unit: '× 10⁻² s⁻¹', min: 1, max: 1.6, step: 0.2, def: 1 },
   ],
   view: { x: [-X / 1e3, X / 1e3], z: [0, ZT / 1e3], unit: 1000, ratio: 0.36, shore: true, xlabel: '해안에서의 거리 (km, 왼쪽 바다, 오른쪽 육지)', zstep: 1, where: (x, z) => `해안에서 ${x < 0 ? '바다' : '육지'} 쪽 ${Math.abs(x).toFixed(1)} km, 고도 ${z.toFixed(2)} km` },
   tMax: 48 * 3600,
@@ -33,7 +33,7 @@ export default {
     for (let k = 0; k < nz && zc[k] <= ZT; k++) for (let i = 0; i < nx; i++) if (Math.abs(xc[i]) <= X) wm = Math.max(wm, s.w[s.id(i, k)]);
     for (let i = 0; i < nx; i++) if (xc[i] > 0 && xc[i] < 150e3) { const q = s.o.K0 * (s.bsurf(s.t) * s.F[i] - s.b[s.id(i, 0)]) / s.Zw[0] * RHOCP * TH0 / G; if (Math.abs(q) > Math.abs(hf)) hf = q; }
     if (Math.abs(u) > 0.1) for (let k = 1, a = s.coast(zc[0])[0]; k < nz - 1 && zc[k] < 5000; k++) { const b = s.coast(zc[k])[0]; if (a * b < 0) { depth = (zc[k - 1] + (zc[k] - zc[k - 1]) * a / (a - b)) / 1e3; break; } a = b; }
-    return { land: s.bsurf(s.t) * TH0 / G, u, v, on, off: -off, depth, front: s.bs0 && s.t <= 12 * 3600 + 1 ? s.front() / 1e3 : NaN, wmax: wm, flux: hf };
+    return { land: s.bsurf(s.t) * TH0 / G, u, v, on, off: -off, depth, front: u > 0.3 && s.t <= 12 * 3600 + 1 ? s.front() / 1e3 : NaN, wmax: wm, flux: hf };
   },
   note(s) { return `열 수지의 상대 오차 ${((s.total() - s.heat + s.lost) / (s.heatAbs || 1)).toExponential(1)}`; },
   stop() { return null; },
