@@ -24,7 +24,7 @@ export async function storm(g) { const s = new Storm(await open(), g); await che
 export function solver2d(p, L = 192e3, n = 192, turb = true) {
   const snd = sounding((p.q0 ?? 14) / 1000), th = interp(snd, 'th'), h = setup(p, { nx: 4, ny: 4 }).hodo;
   const s = new MoistSolver({ geom: 'slab', xf: uniform(L, n).map(x => x - L / 2), zf: uniform(20e3, 40), dt: 6, ns: 6, periodic: true, theta0: th, qv0: interp(snd, 'qv'),
-    u0: z => h.u(z) - h.cx, water: ['v', 'c', 'r'], micro: 'kessler', turb: turb ? { kind: 'smag', Pr: 1 / 3 } : undefined, damp: { zd: 15e3, alpha: 1 / 300 } });
+    u0: z => h.u(z) - h.cx, water: ['v', 'c', 'r'], micro: 'kessler', turb: turb ? { kind: 'smag', Pr: 1 / 3, form: 'cm1' } : undefined, damp: { zd: 15e3, alpha: 1 / 300 } });
   s.setMoist((x, z) => ({ th: th(z) + bubble(Math.abs(x), z) }));
   return s;
 }
@@ -117,7 +117,7 @@ export async function analytic(n = 96, lam = 48) {
     for (let z = 0; z < nz; z++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const c = i + n * (j + n * z), r = g.base.rho[z]; o[2 * NF + c] = r * uf(xf[i], xc[j]); o[3 * NF + c] = r * vf(xc[i], xf[j]); o[5 * NF + c] = r * g.base.qv[z]; }
     s.load(o);
   };
-  const err = (got, want) => { let e = 0, m = 0; for (let z = 0; z < nz; z++) for (let q = 0; q < NH; q++) { const a = want(q % n, (q / n) | 0, z); e = Math.max(e, Math.abs(got[q + NH * z] - a)); m = Math.max(m, Math.abs(a)); } return e / m; };
+  const err = (got, want, z0 = 0) => { let e = 0, m = 0; for (let z = z0; z < nz; z++) for (let q = 0; q < NH; q++) { const a = want(q % n, (q / n) | 0, z); e = Math.max(e, Math.abs(got[q + NH * z] - a)); m = Math.max(m, Math.abs(a)); } return e / m; };
   // (가) u = A cos kx cos ky, v = A sin kx sin ky + A cos kx
   const u = (x, y) => A * cos(k * x) * cos(k * y), v = (x, y) => A * sin(k * x) * sin(k * y) + A * cos(k * x);
   const ux = (x, y) => -A * k * sin(k * x) * cos(k * y), uy = (x, y) => -A * k * cos(k * x) * sin(k * y);
@@ -126,14 +126,14 @@ export async function analytic(n = 96, lam = 48) {
   const adv = Math.max(
     err(FU, (i, j, z) => { const x = xf[i], y = xc[j]; return -g.base.rho[z] * (2 * u(x, y) * ux(x, y) + u(x, y) * vy(x, y) + v(x, y) * uy(x, y)); }),
     err(FV, (i, j, z) => { const x = xc[i], y = xf[j]; return -g.base.rho[z] * (ux(x, y) * v(x, y) + u(x, y) * vx(x, y) + 2 * v(x, y) * vy(x, y)); }));
-  // (나) D² = S₁₂² (셀 중심)
+  // (나) D² = S₁₂² (w면. 맨 아래 면은 K = 0이라 구하지 않는다)
   const d2 = [];
   for (const sg of [-1, 1]) {
     put((x, y) => sg * A * sin(k * y), (x, y) => A * sin(k * x)); s.pass(r => r('turbK')); const [D2] = await s.read('M', [3]); await check();
-    d2.push(err(D2, (i, j) => (A * k * (sg * cos(k * xc[j]) + cos(k * xc[i]))) ** 2));
+    d2.push(err(D2, (i, j) => (A * k * (sg * cos(k * xc[j]) + cos(k * xc[i]))) ** 2, 1));
   }
-  // (다) 응력 발산: K = K₀(1 + 0.5 sin kx) (셀 중심)
-  put(u, v); const Kf = new Float32Array(NF); for (let z = 0; z < nz; z++) for (let q = 0; q < NH; q++) Kf[q + NH * z] = K0 * (1 + 0.5 * sin(k * xc[q % n]));
+  // (다) 응력 발산: K = K₀(1 + 0.5 sin kx) (w면 모두)
+  put(u, v); const Kf = new Float32Array(NF); for (let z = 0; z <= nz; z++) for (let q = 0; q < NH; q++) Kf[q + NH * z] = K0 * (1 + 0.5 * sin(k * xc[q % n]));
   s.write('T', 7, Kf); s.pass(r => r('turbT')); const [tU, tV] = await s.read('T', [0, 1]); await check();
   const Kx = x => K0 * (1 + 0.5 * sin(k * x)), Kp = x => 0.5 * K0 * k * cos(k * x);
   const uxx = (x, y) => -A * k * k * cos(k * x) * cos(k * y), uyy = uxx, uxy = (x, y) => A * k * k * sin(k * x) * sin(k * y);

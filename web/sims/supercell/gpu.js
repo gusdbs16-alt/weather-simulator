@@ -30,9 +30,9 @@ struct Base { a: array<vec4f, 64>, b: array<vec4f, 64>, c: array<vec4f, 64> }
 @group(0) @binding(1) var<storage, read_write> S: array<f32>;   // 상태 (장 16개: 0~7 현재, 8~15 스텝 처음)
 @group(0) @binding(2) var<storage, read_write> P: array<f32>;   // 원시 변수
 @group(0) @binding(3) var<storage, read_write> F: array<f32>;   // 느린 경향 FR, FT, FU, FV, FW
-@group(0) @binding(4) var<storage, read_write> T: array<f32>;   // 난류 경향 tU, tV, tW, tT, tQv, tQc, tQr, 그리고 K
+@group(0) @binding(4) var<storage, read_write> T: array<f32>;   // 난류 경향 tU, tV, tW, tT, tQv, tQc, tQr, 그리고 K (w면)
 @group(0) @binding(5) var<storage, read_write> A: array<f32>;   // 음파 소단계 rr, rt, ru, rv, rw, dp, dpd, cT
-@group(0) @binding(6) var<storage, read_write> M: array<f32>;   // 평균 질량 플럭스 3개, 제한자 3개 (난류 계산 중에는 D², N_m²)
+@group(0) @binding(6) var<storage, read_write> M: array<f32>;   // 평균 질량 플럭스 3개, 제한자 3개 (난류 계산 중에는 w면의 D², N_m²)
 @group(0) @binding(7) var<storage, read_write> D: array<atomic<u32>>; // [0] 확산 수의 최대, [16, 16+NH) 누적 강수 [kg/m²], [16+NH, 16+2NH) 음수 보정으로 늘어난 물 [kg/m²]
 
 fn rb(k: i32) -> f32 { return B.a[k].x; }   // ρ̄_d
@@ -227,7 +227,7 @@ fn lim(s: i32, f: f32, up: i32, dn: i32) -> f32 { if (STG != 2u) { return f; } r
   for (var f = 0; f < 8; f++) { S[(8 + f) * NF + c] = S[f * NF + c]; }
 }
 
-// ---------- 난류 (moist.js _turb, _n2): 스텝 처음에 한 번 ----------
+// ---------- 난류 (moist.js _turb, _ksmag: CM1 꼴, K는 w면): 스텝 처음에 한 번 ----------
 fn uP(i: i32, j: i32, k: i32) -> f32 { return P[2 * NF + ix(i, j, km(k))]; }
 fn vP(i: i32, j: i32, k: i32) -> f32 { return P[3 * NF + ix(i, j, km(k))]; }
 fn s13(i: i32, j: i32, k: i32) -> f32 { if (k == 0 || k == NZ) { return 0.0; } return (uP(i, j, k) - uP(i, j, k - 1)) / DZ + (wP(i, j, k) - wP(i - 1, j, k)) / DX; }
@@ -239,43 +239,48 @@ fn esat(tk: f32, p: f32) -> f32 { return min(611.2 * exp(17.67 * (tk - 273.15) /
 fn qsat(p: f32, tk: f32) -> f32 { let e = esat(tk, p); return EPS * e / (p - e); }
 fn lat(tk: f32) -> f32 { return LV1 - LV2 * tk; }
 fn tabs(c: i32, k: i32) -> vec2f { let p = pb(k) + P[NF + c]; return vec2f(p, thd(c, k) * pow(p / P0, KAP)); } // (p, T)
-fn kof(c: i32) -> f32 { return T[7 * NF + c]; }
+fn kw(c: i32) -> f32 { return T[7 * NF + c]; } // w 고도의 K (CM1 배치). 면 색인
+fn kof(c: i32) -> f32 { return 0.5 * (T[7 * NF + c] + T[7 * NF + c + NH]); } // 셀 중심 = 위아래 면의 평균
+fn uxs(i: i32, j: i32, k: i32) -> f32 { return (uP(i + 1, j, k) - uP(i, j, k)) / DX; }
+fn vys(i: i32, j: i32, k: i32) -> f32 { return (vP(i, j + 1, k) - vP(i, j, k)) / DY; }
+fn wzs(i: i32, j: i32, k: i32) -> f32 { return (wP(i, j, k + 1) - wP(i, j, k)) / DZ; }
+fn s12q(i: i32, j: i32, k: i32) -> f32 { let f = s12(i, j, k); let h = s12(i + 1, j, k); let f2 = s12(i, j + 1, k); let h2 = s12(i + 1, j + 1, k); return 0.25 * (f * f + h * h + f2 * f2 + h2 * h2); }
+fn tT(c: i32, k: i32) -> f32 { let p = pb(k) + P[NF + c]; return thd(c, k) * pow(p / P0, KAP); }
+fn thv(c: i32, k: i32) -> f32 { return thd(c, k) * (1.0 + P[5 * NF + c] / EPS) / (1.0 + qt(c)); }
 @compute @workgroup_size(256) fn turbK(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } let i = c % NX; let j = (c / NX) % NY; let k = c / NH;
-  let ux = (uP(i + 1, j, k) - uP(i, j, k)) / DX; let vy = (vP(i, j + 1, k) - vP(i, j, k)) / DY; let wz = (wP(i, j, k + 1) - wP(i, j, k)) / DZ;
-  let a = s13(i, j, k); let b = s13(i + 1, j, k); let a2 = s13(i, j, k + 1); let b2 = s13(i + 1, j, k + 1);
-  let d = s23(i, j, k); let e = s23(i, j + 1, k); let d2 = s23(i, j, k + 1); let e2 = s23(i, j + 1, k + 1);
-  let f = s12(i, j, k); let h = s12(i + 1, j, k); let f2 = s12(i, j + 1, k); let h2 = s12(i + 1, j + 1, k);
-  let D2 = 2.0 * (ux * ux + vy * vy + wz * wz) + 0.25 * (a * a + b * b + a2 * a2 + b2 * b2) + 0.25 * (d * d + e * e + d2 * d2 + e2 * e2) + 0.25 * (f * f + h * h + f2 * f2 + h2 * h2);
-  // N_m²: 아래·위 셀 (벽에서는 한쪽)
-  let kl = max(k - 1, 0); let kh = min(k + 1, NZ - 1); let lo = ix(i, j, kl); let hi = ix(i, j, kh); let dzz = f32(kh - kl) * DZ;
-  var n2 = 0.0;
-  if (P[6 * NF + c] > NMSAT) {
-    let s0 = tabs(lo, kl); let s1 = tabs(hi, kh); let sc = tabs(c, k); let L = lat(sc.y); let qs = qsat(sc.x, sc.y);
-    let Af = (1.0 + L * qs / (RD * sc.y)) / (1.0 + EPS * L * L * qs / (CP * RD * sc.y * sc.y));
-    n2 = G * (Af * (lnr(thd(hi, kh), thd(lo, kl)) / dzz + L / (CP * sc.y) * (qsat(s1.x, s1.y) - qsat(s0.x, s0.y)) / dzz) - (qt(hi) - qt(lo)) / dzz);
-  } else {
-    let th = thd(hi, kh) * (1.0 + P[5 * NF + hi] / EPS) / (1.0 + qt(hi)); let tl = thd(lo, kl) * (1.0 + P[5 * NF + lo] / EPS) / (1.0 + qt(lo));
-    n2 = G * lnr(th, tl) / dzz;
+  let c = i32(g.x); if (c >= NF) { return; } let i = c % NX; let j = (c / NX) % NY; let k = c / NH;
+  if (k == 0 || k == NZ) { T[7 * NF + c] = 0.0; M[3 * NF + c] = 0.0; M[4 * NF + c] = 0.0; return; }
+  let lo = ix(i, j, k - 1);
+  let t11 = 0.5 * (pow(uxs(i, j, k - 1), 2.0) + pow(uxs(i, j, k), 2.0)); let t22 = 0.5 * (pow(vys(i, j, k - 1), 2.0) + pow(vys(i, j, k), 2.0)); let t33 = 0.5 * (pow(wzs(i, j, k - 1), 2.0) + pow(wzs(i, j, k), 2.0));
+  let t12 = 0.5 * (s12q(i, j, k - 1) + s12q(i, j, k));
+  let a = s13(i, j, k); let b = s13(i + 1, j, k); let d = s23(i, j, k); let e = s23(i, j + 1, k);
+  let D2 = 2.0 * (t11 + t22 + t33) + t12 + 0.5 * (a * a + b * b) + 0.5 * (d * d + e * e);
+  // N_m² (CM1 calcnm, 얼음 없음): 면 아래위 셀
+  var n2 = G * log(thv(c, k) / thv(lo, k - 1)) / DZ;
+  let pa = 0.5 * (pb(k - 1) + P[NF + lo] + pb(k) + P[NF + c]); let ta = 0.5 * (tT(lo, k - 1) + tT(c, k));
+  let qta = 0.5 * (qt(lo) + qt(c)); let qvc = 0.5 * (P[5 * NF + lo] + max(P[6 * NF + lo], 0.0) + P[5 * NF + c] + max(P[6 * NF + c], 0.0));
+  let qs = qsat(pa, ta); let ql = max(qvc - qs, 0.0);
+  if (ql > NMSAT) {
+    let qv = max(qvc - ql, 0.0); let cpml = CP + CPV * qv + CPL * ql; let lh = LV1 - LV2 * ta;
+    let drdt = 17.67 * (273.15 - 29.65) * qs / ((ta - 29.65) * (ta - 29.65));
+    let gm = G * (1.0 + qta) * (1.0 + lh * qs / (RD * ta)) / (cpml + lh * drdt);
+    n2 = G * ((log(tT(c, k) / tT(lo, k - 1)) / DZ + gm / ta) * (1.0 + ta * drdt / (EPS + qs)) - log((1.0 + qt(c)) / (1.0 + qt(lo))) / DZ);
   }
   let K = LL * sqrt(max(D2 - n2 / PR, 0.0));
   T[7 * NF + c] = K; M[3 * NF + c] = D2; M[4 * NF + c] = n2;
   atomicMax(&D[0], bitcast<u32>(K * KDIFF));
 }
-// 모서리 평균 (네 셀): ρ와 K
-fn r4(i0: i32, j0: i32, k0: i32, i1: i32, j1: i32, k1: i32) -> vec2f { // 두 축 방향으로 하나씩 물러난 네 셀 (i0 ≤ i1 …)
-  let a = ix(i0, j0, k0); let b = ix(i1, j1, k0); let c = ix(i0, j0, k1); let d = ix(i1, j1, k1);
-  return 0.25 * vec2f(rho(a, k0) + rho(b, k0) + rho(c, k1) + rho(d, k1), kof(a) + kof(b) + kof(c) + kof(d));
-}
 fn txy(i: i32, j: i32, k: i32) -> f32 { // (x면 i, y면 j) 모서리
   let a = ix(i - 1, j - 1, k); let b = ix(i, j - 1, k); let c = ix(i - 1, j, k); let d = ix(i, j, k);
   return 0.25 * (rho(a, k) + rho(b, k) + rho(c, k) + rho(d, k)) * 0.25 * (kof(a) + kof(b) + kof(c) + kof(d)) * s12(i, j, k);
 }
-fn txz(i: i32, j: i32, k: i32) -> f32 { // (x면 i, z면 k) 모서리. 벽에서 0
-  if (k == 0 || k == NZ) { return 0.0; } let m = r4(i - 1, j, k - 1, i, j, k); return m.x * m.y * s13(i, j, k);
+fn txz(i: i32, j: i32, k: i32) -> f32 { // (x면 i, z면 k) 모서리. K는 w 고도의 두 기둥 평균
+  if (k == 0 || k == NZ) { return 0.0; } let a = ix(i - 1, j, k - 1); let b = ix(i, j, k - 1); let c = ix(i - 1, j, k); let d = ix(i, j, k);
+  return 0.25 * (rho(a, k - 1) + rho(b, k - 1) + rho(c, k) + rho(d, k)) * 0.5 * (kw(c) + kw(d)) * s13(i, j, k);
 }
 fn tyz(i: i32, j: i32, k: i32) -> f32 {
-  if (k == 0 || k == NZ) { return 0.0; } let m = r4(i, j - 1, k - 1, i, j, k); return m.x * m.y * s23(i, j, k);
+  if (k == 0 || k == NZ) { return 0.0; } let a = ix(i, j - 1, k - 1); let b = ix(i, j, k - 1); let c = ix(i, j - 1, k); let d = ix(i, j, k);
+  return 0.25 * (rho(a, k - 1) + rho(b, k - 1) + rho(c, k) + rho(d, k)) * 0.5 * (kw(c) + kw(d)) * s23(i, j, k);
 }
 fn txx(i: i32, j: i32, k: i32) -> f32 { let c = ix(i, j, k); return 2.0 * rho(c, k) * kof(c) * (uP(i + 1, j, k) - uP(i, j, k)) / DX; }
 fn tyy(i: i32, j: i32, k: i32) -> f32 { let c = ix(i, j, k); return 2.0 * rho(c, k) * kof(c) * (vP(i, j + 1, k) - vP(i, j, k)) / DY; }
@@ -291,8 +296,8 @@ fn scal(f: i32, i: i32, j: i32, k: i32) -> f32 { // 장 f(0: 건조 θ, 5~7: q)�
     let h = select(DY, DX, m < 3);
     o += 0.5 * (rc + rho(cc[m], k)) * 0.5 * (kc + kof(cc[m])) / PR * (phi[m] - phi[0]) / (h * h);
   }
-  if (k > 0) { o += 0.5 * (rc + rho(cc[5], k - 1)) * 0.5 * (kc + kof(cc[5])) / PR * (phi[5] - phi[0]) / (DZ * DZ); }
-  if (k < NZ - 1) { o += 0.5 * (rc + rho(cc[6], k + 1)) * 0.5 * (kc + kof(cc[6])) / PR * (phi[6] - phi[0]) / (DZ * DZ); }
+  if (k > 0) { o += 0.5 * (rc + rho(cc[5], k - 1)) * kw(c) / PR * (phi[5] - phi[0]) / (DZ * DZ); }
+  if (k < NZ - 1) { o += 0.5 * (rc + rho(cc[6], k + 1)) * kw(c + NH) / PR * (phi[6] - phi[0]) / (DZ * DZ); }
   return o;
 }
 @compute @workgroup_size(256) fn turbT(@builtin(global_invocation_id) g: vec3u) {
@@ -427,7 +432,7 @@ export class Storm {
     const st = name => [0, 1, 2].map(STG => pipe(name, { STG }));
     this.p = { prim: pipe('prim'), slow: pipe('slow'), hor: st('hor'), col: st('col'), wlim: pipe('wlim', { STG: 2 }), wadv: st('wadv'), add: pipe('add'), save: pipe('save'), turbK: pipe('turbK'), turbT: pipe('turbT'), phys: pipe('phys'), damp: pipe('damp') };
     const nc = Math.ceil(N / 256), nq = Math.ceil(NH / 64);
-    this.wg = { prim: nc, slow: nc, hor: nc, col: nq, wlim: nc, wadv: nc, add: nc, save: Math.ceil(NF / 256), turbK: nc, turbT: nc, phys: nq, damp: nc };
+    this.wg = { prim: nc, slow: nc, hor: nc, col: nq, wlim: nc, wadv: nc, add: nc, save: Math.ceil(NF / 256), turbK: Math.ceil(NF / 256), turbT: nc, phys: nq, damp: nc };
   }
 
   /** 계산 단계를 한 compute pass에 넣는다. run(이름, 단계) */

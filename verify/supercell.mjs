@@ -58,7 +58,7 @@ export default async () => {
   for (const [i, axis] of ['x', 'y'].entries()) {
     const [a, b] = await Promise.all(s1[i]), nm = axis === 'x' ? 'y로 균일' : 'x로 균일 (바람도 y 방향)';
     rows.push(row(`S1 (가) 배정밀도 2차원 솔버와 일치 (${nm}, 난류 없음, 30분): w, θ_m′ 차이 / 최댓값`, '0', `${e(a.w)}, ${e(a.th)}`, '1 % 이하', a.w <= 0.01 && a.th <= 0.01));
-    rows.push(row(`S1 (나) 30분 상태에서 난류를 켜고 1분 (${nm}): w, θ_m′ 변화량의 차이 / 2차원 변화량 최댓값 (K > 0인 셀 ${b.nK}개)`, '0', `${e(b.w)}, ${e(b.th)}`, '1 % 이하', b.w <= 0.01 && b.th <= 0.01 && b.nK > 0));
+    rows.push(row(`S1 (나) 30분 상태에서 난류를 켜고 1분 (${nm}): w, θ_m′ 변화량의 차이 / 2차원 변화량 최댓값 (K > 0인 w면 ${b.nK}개)`, '0', `${e(b.w)}, ${e(b.th)}`, '1 % 이하', b.w <= 0.01 && b.th <= 0.01 && b.nK > 0));
   }
   for (const [i, shape] of ['직선', '곡선'].entries()) {
     const r = await s2[i]; rows.push(row(`S2 기본장 유지 (${shape} U_s = 40 m/s, 기포 없음, 1시간): 최대 |w|, |u − ū|, |v − v̄| [m/s], 최대 K_m [m²/s]`, '0', `${e(r.w)}, ${e(r.u)}, ${e(r.v)}, ${r.K}`, '10⁻⁴ 이하, K_m = 0', Math.max(r.w, r.u, r.v) <= 1e-4 && r.K === 0));
