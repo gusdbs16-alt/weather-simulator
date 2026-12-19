@@ -9,7 +9,7 @@ import { memo } from '../scripts/cache.mjs';
 import { row, pct, python } from './util.mjs';
 const exec = promisify(execFile);
 export const title = '태풍';
-export const note = '\n잠재 강도는 tcpyPI(`verify/typhoon_pi.py`)에 이 모델의 기본장 사운딩을 넣어 구했다. CM1 설정은 `verify/cm1.mjs`의 `typhoonPatch`(시간 간격 10 s), 진단은 `verify/cm1_read.py`다. 모든 평균은 9~12일째(t = 8~12일, 96시간)의 1시간 간격 값 97개의 평균이다. Δp는 같은 시각 바깥 경계 셀과의 최하층 기압 차다.\n';
+export const note = '\n잠재 강도는 tcpyPI(`verify/typhoon_pi.py`)에 이 모델의 기본장 사운딩을 넣어 구했다. P5의 CM1은 경계층 혼합 경향의 단위 오류를 고친 r22.0이다(`verify/cm1_pblfix.py`, 명세 10). 고치지 않은 r22.0과의 비교는 기준 없는 행으로 함께 적는다. CM1 설정은 `verify/cm1.mjs`의 `typhoonPatch`(시간 간격 10 s), 진단은 `verify/cm1_read.py`다. 모든 평균은 9~12일째(t = 8~12일, 96시간)의 1시간 간격 값 97개의 평균이다. Δp는 같은 시각 바깥 경계 셀과의 최하층 기압 차다.\n';
 const CASES = [['기본 (28 °C, C_K/C_D 1.0)', 28, 1], ['26 °C', 26, 1], ['30 °C', 30, 1], ['C_K/C_D 0.5', 28, 0.5], ['C_K/C_D 1.5', 28, 1.5]];
 const f1 = v => v.toFixed(1), km = v => (v / 1000).toFixed(0);
 /** 이 모델 한 경우 (따로 프로세스, 결과 저장) */
@@ -19,7 +19,8 @@ export default async () => {
   // 긴 계산을 모두 먼저 띄운다: 이 모델 7개(다섯 경우, Δt 10 s, C_K = 0)와 CM1 다섯 개
   const runs = CASES.map(([, sst, ck]) => mine([sst, ck, 12]));
   const half = mine([28, 1, 12, 10, 4]), noflux = mine([28, 1, 12, 0, 0, 1]);
-  const cm1 = CM1.have() ? CASES.map(([, sst, ck], i) => CM1.run(`typhoon-${i}`, 'hurricane_axisymmetric', CM1.typhoonPatch(sst, ck), CM1.tableText(P.DUNION), { threads: 4 })) : null;
+  const ref = (root, name) => CM1.have(root) ? CASES.map(([, sst, ck], i) => CM1.run(`${name}-${i}`, 'hurricane_axisymmetric', CM1.typhoonPatch(sst, ck), CM1.tableText(P.DUNION), { threads: 4, root })) : null;
+  const cm1 = ref(CM1.FIXED, 'typhoon-fixed'), orig = ref(CM1.ROOT, 'typhoon'); // 둘 다 먼저 띄운다
   // 빠른 시험
   const b = T.balanced(); rows.push(row('P1 균형 소용돌이 24시간 (물리 과정 없음): 최대 접선풍 변화, 최대 |w|', '0, 0', `${(b.dv * 100).toFixed(3)} %, ${b.wmax.toExponential(1)} m/s`, '2 % 이하, 0.05 m/s 이하', b.dv <= 0.02 && b.wmax <= 0.05));
   const w = T.budget(); rows.push(row('P2 물 수지 2일: |ΔW − (증발 − 강수)|/W₀', '0', w.err.toExponential(1), '10⁻¹⁰ 이하', w.err <= 1e-10));
@@ -33,12 +34,12 @@ export default async () => {
     rows.push(row(`P4 ${CASES[i][0]}: 9~12일 평균 V_max의 비 (기본에 대해)`, `잠재 강도의 비 ${e.toFixed(3)} (${f1(pi[i])}/${f1(pi[0])} m/s)`, `${a.toFixed(3)} (${f1(M[i].v)}/${f1(M[0].v)} m/s), ${pct(a, e)}`, '±15 %', Math.abs(a / e - 1) <= 0.15));
   }
   // P5: CM1
-  for (let i = 0; i < CASES.length; i++) {
-    if (!cm1) { rows.push(row(`P5 CM1 비교 (${CASES[i][0]})`, 'CM1 없음', '–', '–', false)); continue; }
-    const r = JSON.parse(await python(['verify/cm1_read.py', 'typhoon', await cm1[i]])).rows;
+  for (const [set, fixed] of [[cm1, true], [orig, false]]) for (let i = 0; i < CASES.length; i++) {
+    if (!set) { if (fixed) rows.push(row(`P5 CM1 비교 (${CASES[i][0]})`, 'CM1 없음', '–', '–', false)); continue; }
+    const r = JSON.parse(await python(['verify/cm1_read.py', 'typhoon', await set[i]])).rows;
     const c = { v: T.window(r, 8, 12), dp: T.window(r, 8, 12, 'dp'), rmw: T.window(r, 8, 12, 'rmw') / 1000 }, m = M[i];
     const ok = Math.abs(m.v / c.v - 1) <= 0.15 && Math.abs(m.dp / c.dp - 1) <= 0.15 && Math.abs(m.rmw - c.rmw) <= 12;
-    rows.push(row(`P5 CM1 비교 (${CASES[i][0]}): 9~12일 평균 V_max, Δp, RMW`, `${f1(c.v)} m/s, ${f1(c.dp)} hPa, ${f1(c.rmw)} km`, `${f1(m.v)} m/s (${pct(m.v, c.v)}), ${f1(m.dp)} hPa (${pct(m.dp, c.dp)}), ${f1(m.rmw)} km`, '±15 %, ±15 %, ±12 km', ok));
+    rows.push(row(`${fixed ? 'P5 CM1 비교' : '참고: 고치지 않은 CM1 r22.0'} (${CASES[i][0]}): 9~12일 평균 V_max, Δp, RMW`, `${f1(c.v)} m/s, ${f1(c.dp)} hPa, ${f1(c.rmw)} km`, `${f1(m.v)} m/s (${pct(m.v, c.v)}), ${f1(m.dp)} hPa (${pct(m.dp, c.dp)}), ${f1(m.rmw)} km`, fixed ? '±15 %, ±15 %, ±12 km' : '기준 없음', fixed ? ok : null));
   }
   const h = await half, hv = T.window(h.rows, 8, 12), hd = T.window(h.rows, 8, 12, 'dp');
   rows.push(row('P5b 시간 간격 10 s, 음파 소단계 4 (참고): 9~12일 평균 V_max, Δp', `20 s: ${f1(M[0].v)} m/s, ${f1(M[0].dp)} hPa`, `${f1(hv)} m/s (${pct(hv, M[0].v)}), ${f1(hd)} hPa (${pct(hd, M[0].dp)})`, '기준 없음', null));

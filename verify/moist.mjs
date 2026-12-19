@@ -32,10 +32,13 @@ export default async () => {
   rows.push(row('T2 난류 연산자 1시간 (r–z 닫힌 원통): 각운동량 총량의 상대 변화', '0', e(t2.amom), '10⁻¹² 이하', t2.amom <= 1e-12));
   rows.push(row('T2 운동에너지 단조 감소', '감소', t2.mono ? '감소' : '증가한 스텝 있음', '감소', t2.mono));
   rows.push(row('T2 강체 회전에서 셀마다 M의 상대 변화', '0', e(t2.solid), '10⁻¹⁴ 이하', t2.solid <= 1e-14));
+  const t2c = T.turbOperator(1, 'cm1');
+  rows.push(row("T2 난류 연산자 1시간, CM1 꼴: 각운동량 총량의 상대 변화, 운동에너지", '0, 단조 감소', `${e(t2c.amom)}, ${t2c.mono ? '감소' : '증가한 스텝 있음'}`, '10⁻¹² 이하, 감소', t2c.amom <= 1e-12 && t2c.mono));
   rows.push(row('T3 해면 플럭스 50개: u*, H, E', '독립 Python', `상대 차 최대 ${e(py.sfc)}`, '10⁻¹² 이하', py.sfc <= 1e-12));
   const s = T.surfaceSign();
   rows.push(row('T3 따뜻하고 건조한 바다 위 한 스텝: 최하층 Δθ, Δq_v, Δu', 'Δθ > 0, Δq_v > 0, Δu < 0', `${e(s.dth)} K, ${e(s.dq)}, ${e(s.du)} m/s`, '부호', s.dth > 0 && s.dq > 0 && s.du < 0));
   const tc = T.tinyCloud();
   rows.push(row('T4 포화 판정 문턱: 불포화 공기에 q_c = 10⁻²⁰⁰ kg/kg', 'N_m² 차이 0, K_v = 0', `${e(tc.dN2)} s⁻², ${e(tc.kvTiny)} m²/s`, '0, 0', tc.dN2 === 0 && tc.kvTiny === 0));
+  const sp = T.sideSponge(); rows.push(row('T5 옆 흡수층: 위 흡수층 아래에서 θ, u, v의 상대 변화와 w의 비 (20초)', '0, 1보다 작음', `${e(sp.side)}, ${sp.w.toFixed(3)}`, '10⁻¹⁴ 이하, 0.97 미만', sp.side <= 1e-14 && sp.w < 0.97));
   return rows;
 };

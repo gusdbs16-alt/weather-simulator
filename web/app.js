@@ -19,8 +19,9 @@ function siblings(sim) {
   return `<nav class="sub" aria-label="${g.title} 현상"><span class="of">${g.title}</span>${q.map(s => s.ready ? `<a href="#${s.id}" ${s === sim ? 'aria-current="page"' : ''}>${s.title}</a>` : `<span>${s.title} (준비 중)</span>`).join('')}</nav>`;
 }
 
-// 시간 표시: 구름 규모는 분:초, 지구 규모는 일
+// 시간 표시: 구름 규모는 분:초, 일변화는 시간, 지구 규모는 일. content.clock0은 적분 시작의 하루 중 시각 [시]
 const CLOCK = { min: { sec: 60, name: '분', clock: t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, rate: r => `${r}배`, real: r => `실제 ${r.toFixed(0)}배`, label: '적분 속도' },
+  hour: { sec: 3600, name: 'h', ticks: [1, 2, 3, 6, 12, 24], clock: (t, c0) => `${(t / 3600).toFixed(1)}시간${c0 == null ? '' : ` (${Math.floor(c0 + t / 3600 + 1e-6) % 24}시)`}`, rate: r => `${r / 60}분/초`, real: r => `실제 ${(r / 60).toFixed(0)}분/초`, label: '적분 속도' },
   day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간/초` : `${r / 86400}일/초`, real: r => `실제 ${(r / 3600).toFixed(0)}시간/초`, label: '적분 속도' },
   year: { sec: 31536000, name: '년', clock: t => `${(t / 31536000).toFixed(1)}년`, rate: r => r < 31536000 ? `${(r / 2628000).toFixed(0)}개월/초` : `${r / 31536000}년/초`, real: r => `실제 ${(r / 2628000).toFixed(0)}개월/초`, label: '적분 속도' } };
 
@@ -44,8 +45,8 @@ class Lab {
       <div class="bar"><label>채색 변수 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>${c.arrowLabel || '바람 벡터'}</label>${c.particles === null ? '' : `<label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>`}
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
-      <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}">${c.volume ? `<figure class="view"><figcaption>${c.volume.cap}</figcaption><canvas id="sw" class="turn" tabindex="0" role="img" aria-label="${c.title}의 3차원 그림 (드래그 또는 방향키로 회전)"></canvas></figure>` : ''}<figure class="view ${c.volume ? '' : 'wide'}">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${c.volume ? '수평 단면' : this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas><div class="tip" hidden></div></figure>
-        ${c.swirl ? '<figure class="view"><figcaption>공기 입자의 이동 경로 (투시도)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>정사도법 투영 (드래그 또는 방향키로 회전)</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="같은 결과의 정사도법 지도"></canvas></figure>' : ''}${c.hov ? `<figure class="view"><figcaption>${c.hov.cap}</figcaption><canvas id="sw" role="img" aria-label="시간–경도 단면"></canvas></figure>` : ''}</div>
+      <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}">${c.volume ? `<figure class="view"><figcaption>${c.volume.cap}</figcaption><canvas id="sw" class="turn" tabindex="0" role="img" aria-label="${c.title}의 3차원 그림 (드래그 또는 방향키로 회전)"></canvas></figure>` : ''}<figure class="view ${c.volume ? '' : 'wide'}">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${c.volume ? '수평 단면' : this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas>${c.figsub ? `<p class="figsub">${c.figsub}</p>` : ''}<div class="tip" hidden></div></figure>
+        ${c.swirl ? '<figure class="view"><figcaption>공기 입자의 이동 경로 (투시도)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>정사도법 투영 (드래그 또는 방향키로 회전)</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="같은 결과의 정사도법 지도"></canvas></figure>' : ''}${c.hov ? `<figure class="view"><figcaption>${c.hov.cap}</figcaption><canvas id="sw" role="img" aria-label="시간–경도 단면"></canvas>${c.hov.sub ? `<p class="figsub">${c.hov.sub}</p>` : ''}</figure>` : ''}</div>
       <div class="legend"><span id="lo"></span><canvas id="lg" width="220" height="12"></canvas><span id="hi"></span><span class="say" id="say"></span></div>
       <p class="msg" id="msg" role="status"></p>
     </section>
@@ -86,7 +87,7 @@ class Lab {
     if (d.type === 'grid') { this.sec.grid(d); this.sw?.grid(this.c.hov ? this.c.hov.grid(d) : d); return; }
     this.fr = d; this.busy = false; if (!d.still) { this.charts.forEach(c => c.push(d.t, d.diag)); this.log.push([d.t, d.diag]); if (d.spec) this.spec?.push(d.spec); } if (d.warn) this.say(d.warn);
     this.draw(); if (!this.lastC || performance.now() - this.lastC > 200 || d.t >= this.tm) { this.charts.forEach(c => c.draw()); this.spec?.draw(); this.lastC = performance.now(); }
-    $('#clk').textContent = this.T.clock(d.t);
+    $('#clk').textContent = this.T.clock(d.t, this.c.clock0);
     if (d.dead || d.t >= this.tm - 1e-6) { this.done = true; this.setPlay(false); $('#play').textContent = '다시 실행'; this.say(d.dead || `적분을 완료했습니다. ${d.note}, 최대 쿠랑 수 ${d.health.cfl.toFixed(2)}.`); return; }
     if (d.still) { if (this.playing) this.next(); return; }
     if (this.playing && d.adv) { const wait = Math.max(0, 1000 * d.adv / this.rate - (performance.now() - this.t0)); const real = d.adv / Math.max((performance.now() - this.t0 + wait) / 1000, 1e-3); this.real = this.real ? 0.9 * this.real + 0.1 * real : real; $('#real').textContent = this.T.real(this.real); setTimeout(() => this.next(), wait); } else if (this.playing) this.next(); // 다시 시작한 뒤의 첫 장면

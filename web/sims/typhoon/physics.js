@@ -68,7 +68,7 @@ export function config(p, opt = {}) {
   return {
     geom: 'cyl', xf: opt.xf || grid(), zf: uniform(TOP, NZ), dt: opt.dt || 20, ns: opt.ns || 4, ps: snd.ps,
     theta0: snd.th, qv0: snd.qv, water: ['v', 'l'], micro: 're87', vt: 7, f: F,
-    turb: { kind: 'aniso', lh: 1000, linf: 100, Pr: 1, dh: 'cm1' }, surface: { sst: p.sst + 273.15, cd: CD, ck },
+    turb: { kind: 'aniso', lh: 1000, linf: 100, Pr: 1, form: 'cm1' }, surface: { sst: p.sst + 273.15, cd: CD, ck },
     rterm: { tau: 12 * 3600, cap: 1 }, damp: { zd: 20e3, xd: 100e3, alpha: 1 / 300 },
     bc: { bottom: 'free', top: 'free', right: 'free' }, snd, ...opt.cfg,
   };
