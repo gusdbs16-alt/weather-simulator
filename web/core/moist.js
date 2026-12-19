@@ -105,7 +105,7 @@ export class MoistSolver extends Solver {
       if (this.nq) { this.Q[this.iv][cc] = this.Rb[cc] * this.qvb[cc]; if (this.ic >= 0) this.Q[this.ic][cc] = this.Rb[cc] * this.qlb[cc]; }
       if (c.u0) this.U[cc] = 0.5 * (this.R[cc] + this.R[cc - 1]) * c.u0(z);
     }
-    if (c.u0) for (let k = 0; k < this.nz; k++) { const a = this.id(0, k); this.U[a] = this.U[a + this.nx] = 0; }
+    if (c.u0) for (let k = 0; k < this.nz; k++) { const a = this.id(0, k); if (this.per) this.U[a + this.nx] = this.U[a]; else this.U[a] = this.U[a + this.nx] = 0; }
     if (this.cfg.swirl && c.f) for (let k = 0; k < this.nz; k++) for (let i = 0; i < this.nx; i++) { const cc = this.id(i, k), r = this.xc[i + H]; this.M[cc] = this.R[cc] * 0.5 * c.f * r * r; }
     this._sumQ(this.Qtb, true);
     this._prim();
@@ -215,9 +215,10 @@ export class MoistSolver extends Solver {
         const out = DT * (Math.max(fx[c + 1], 0) + Math.max(-fx[c], 0) + Math.max(fz[c + NX], 0) + Math.max(-fz[c], 0));
         const have = Q0[c] + DT * Math.min(tq[c], 0);
         xq[c] = out > have ? Math.max(have, 0) / out : 1;
-      } }
+      }
+      if (this.per) { xq[a - 1] = xq[a + nx - 1]; xq[a + nx] = xq[a]; } }
     for (let k = 0; k < nz; k++) { const a = this.id(0, k);
-      for (let i = 0; i <= nx; i++) { const c = a + i; if (i > 0 && i < nx) fx[c] *= fx[c] > 0 ? xq[c - 1] : xq[c]; } }
+      for (let i = 0; i <= nx; i++) { const c = a + i; if (this.per || (i > 0 && i < nx)) fx[c] *= fx[c] > 0 ? xq[c - 1] : xq[c]; } }
     for (let k = 1; k < nz; k++) { const a = this.id(0, k);
       for (let i = 0; i < nx; i++) { const c = a + i; fz[c] *= fz[c] > 0 ? xq[c - NX] : xq[c]; } }
   }
@@ -234,6 +235,7 @@ export class MoistSolver extends Solver {
 
   _turb() {
     const { nx, nz, NX, R, u, w, vol, Xu, Gw, dx, dz, xf, xc, az, cfg, Kh, Kv, S13, S12, Vz, N2, thd } = this;
+    const edge = i => !this.per && (i === 0 || i === nx); // 옆 벽의 면 (주기 경계에는 없음)
     const cyl = this.cyl, swirl = cfg.swirl, tb = cfg.turb || { kind: 'none' }, g = cfg.g;
     const rf = i => cyl ? xf[i] : 1, rc = j => cyl ? xc[j] : 1;
     const all = { dh: true, kv: true, kh: true, zz: true, rr: true }, cm = tb.kind !== 'aniso' ? {} : tb.form === 'cm1' ? all : typeof tb.form === 'object' ? tb.form : {}; // CM1 꼴로 할 항목
@@ -248,7 +250,7 @@ export class MoistSolver extends Solver {
     // 모서리의 τ13 변형 (u면·w면 교점), u면의 r∂(v/r)/∂r, w면의 ∂v/∂z
     for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) {
       const c = this.id(i, k), j = i + H;
-      S13[c] = i === 0 || i === nx || k === 0 || k === nz ? 0 : (u[c] - u[c - NX]) / Gw[c] + (w[c] - w[c - 1]) / Xu[j];
+      S13[c] = edge(i) || k === 0 || k === nz ? 0 : (u[c] - u[c - NX]) / Gw[c] + (w[c] - w[c - 1]) / Xu[j];
       if (swirl && k < nz) S12[c] = i === 0 || i === nx ? 0 : xf[i] * (V(c, i) / xc[j] - V(c - 1, i - 1) / xc[j - 1]) / Xu[j];
       if (swirl && i < nx) Vz[c] = k === 0 || k === nz ? 0 : (V(c, i) - V(c - NX, i)) / Gw[c];
     }
@@ -286,7 +288,7 @@ export class MoistSolver extends Solver {
     if (cfg.surface) this._surface(qv);
     const { tx, tt, H: Hs, E: Es } = this.sfc;
     // u: τrr (셀 중심), τrz (모서리), τθθ (u면)
-    for (let k = 0; k < nz; k++) for (let i = 1; i < nx; i++) {
+    for (let k = 0; k < nz; k++) for (let i = this.i0; i < nx; i++) {
       const c = this.id(i, k), j = i + H, h = dz[k + H];
       const trr = cc => 2 * rho(cc) * Kh[cc] * (u[cc + 1] - u[cc]) / dx[(cc % NX)];
       const trz = (cc, kk) => kk === 0 ? (cfg.surface ? 0.5 * (tx[i - 1] + tx[i]) : 0) : kk === nz ? 0 : avg4(rhoA, cc) * kvCorner(cc) * S13[cc];
@@ -302,7 +304,7 @@ export class MoistSolver extends Solver {
     // w: τrz (모서리), τzz (셀 중심)
     for (let k = 1; k < nz; k++) for (let i = 0; i < nx; i++) {
       const c = this.id(i, k), j = i + H;
-      const trz = (cc, ii) => ii === 0 || ii === nx ? 0 : avg4(rhoA, cc) * kvCorner(cc) * S13[cc];
+      const trz = (cc, ii) => edge(ii) ? 0 : avg4(rhoA, cc) * kvCorner(cc) * S13[cc];
       const tzz = cc => 2 * rho(cc) * Kv[cc] * (w[cc + NX] - w[cc]) / dz[Math.floor(cc / NX)];
       tW[c] = rf(i + 1) * Gw[c] * trz(c + 1, i + 1) - rf(i) * Gw[c] * trz(c, i) + (cm.zz ? 0 : az[j] * (tzz(c) - tzz(c - NX)));
     }
@@ -318,7 +320,7 @@ export class MoistSolver extends Solver {
     const scal = (phi, out, sflux) => {
       for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
         const c = this.id(i, k), j = i + H, h = dz[k + H];
-        const fxr = (cc, ii) => ii === 0 || ii === nx ? 0 : rf(ii) * h * 0.5 * (rho(cc) + rho(cc - 1)) * 0.5 * (Kh[cc] + Kh[cc - 1]) / Pr * (phi[cc] - phi[cc - 1]) / Xu[ii + H];
+        const fxr = (cc, ii) => edge(ii) ? 0 : rf(ii) * h * 0.5 * (rho(cc) + rho(cc - 1)) * 0.5 * (Kh[cc] + Kh[cc - 1]) / Pr * (phi[cc] - phi[cc - 1]) / Xu[ii + H];
         const fzr = (cc, kk) => kk === 0 ? (sflux ? -rho(cc) * sflux[i] : 0) : kk === nz ? 0 : 0.5 * (rho(cc) + rho(cc - NX)) * kvFace(cc) / Pr * (phi[cc] - phi[cc - NX]) / Gw[cc];
         out[c] = fxr(c + 1, i + 1) - fxr(c, i) + az[j] * (fzr(c + NX, k + 1) - fzr(c, k));
       }
@@ -453,8 +455,9 @@ export class MoistSolver extends Solver {
   }
 
   _damp(dt) {
-    const { nx, nz, NX, R, U, W, M, cfg } = this, f = cfg.f || 0;
-    for (let k = 0; k < nz; k++) for (let i = 1; i < nx; i++) {
+    const { nx, nz, R, U, W, M, cfg } = this, f = cfg.f || 0;
+    if (this.per) for (let k = 0; k < nz; k++) { const a = this.id(0, k); R[a - 1] = R[a + nx - 1]; }
+    for (let k = 0; k < nz; k++) for (let i = this.i0; i < nx; i++) {
       const c = this.id(i, k), a = dt * this._alpha(this.xf[i], this.zc[c]); if (!a) continue;
       const tgt = cfg.u0 ? 0.5 * (R[c] + R[c - 1]) * cfg.u0(this.zc[c]) : 0; U[c] = (U[c] + a * tgt) / (1 + a);
     }
@@ -464,7 +467,6 @@ export class MoistSolver extends Solver {
     if (cfg.swirl) for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
       const c = this.id(i, k), r = this.xc[i + H], a = dt * this._alpha(r, this.zc[c]); if (a) M[c] = (M[c] + a * R[c] * 0.5 * f * r * r) / (1 + a);
     }
-    void NX;
   }
 
   /** 음수 보정 (CM1 pdefq): 기둥마다 음수를 0으로 바꾸고 같은 기둥의 양수를 줄인다. 기둥 전체가 모자라면 영역 전체에서 줄인다 */
@@ -518,13 +520,14 @@ export class MoistSolver extends Solver {
       const T = this.Rb[c] * this.thb[c], R = T / (th * (1 + MC.er * qv));
       const r0 = this.R[c]; this.T[c] = T; this.R[c] = R;
       if (this.cfg.swirl) this.M[c] *= R / r0;
-      if (this.U[c] && this.cfg.u0) this.U[c] *= R / r0;
+      if (!this.per && this.U[c] && this.cfg.u0) this.U[c] *= R / r0;
       if (this.nq) {
         this.Q[this.iv][c] = R * qv;
         if (this.ic >= 0) this.Q[this.ic][c] = R * (o.qc ?? o.ql ?? this.qlb[c]);
         if (this.ir >= 0) this.Q[this.ir][c] = R * (o.qr ?? 0);
       }
     }
+    if (this.per && this.cfg.u0) { this._haloS(this.R); for (let k = 0; k < this.nz; k++) for (let i = 0; i < this.nx; i++) { const c = this.id(i, k); this.U[c] = 0.5 * (this.R[c] + this.R[c - 1]) * this.cfg.u0(this.zc[c]); } }
     this._prim(); this.W0tot = this.water();
   }
 
@@ -575,7 +578,7 @@ export class MoistSolver extends Solver {
   }
 
   field(name) {
-    const { nx, nz, NX, R } = this, o = new Float32Array(nx * nz), g = this.cfg.g;
+    const { nx, nz, R } = this, o = new Float32Array(nx * nz), g = this.cfg.g;
     const q = s => c => s >= 0 ? this.Q[s][c] / R[c] : 0;
     const qt = c => { let s = 0; for (const Q of this.Q) s += Q[c]; return s / R[c]; };
     const thd = c => this.T[c] / R[c] / (1 + MC.er * q(this.iv)(c));
@@ -591,7 +594,6 @@ export class MoistSolver extends Solver {
     if (!get[name]) return super.field(name);
     const f = get[name];
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) o[k * nx + i] = f(this.id(i, k), i, k);
-    void NX;
     return o;
   }
 }

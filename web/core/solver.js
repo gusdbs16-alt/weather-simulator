@@ -40,6 +40,7 @@ export class Solver {
    *   K, diffForm   점성 [m2/s], 'conservative' | 'straka'(ρK∇²φ)
    *   Kz            높이에 따른 점성 배율 함수 (선택)
    *   bc            {bottom, top, right}: 'free' | 'noslip'
+   *   periodic      true면 x 방향 주기 경계 (평평한 x–z, 등간격 x만)
    *   swirl, wallOmega  각운동량 사용 여부, 벽의 각속도 [1/s]
    *   force         연직 단위질량 힘 b(x, z) [m/s2] (선택)
    *   terrain       지표 높이 h(x) [m] (선택, 평평한 면 좌표 zf를 위로 갈수록 펴지게 변형)
@@ -49,6 +50,8 @@ export class Solver {
     const c0 = { geom: 'slab', g: CONST.g, theta0: () => 300, K: 0, diffForm: 'conservative', ns: 6, beta: 0.55, divDamp: 0.1, swirl: false, wallOmega: 0 };
     this.cfg = { ...c0, ...cfg, bc: { bottom: 'free', top: 'free', right: 'free', ...(cfg.bc || {}) } };
     const { xf, zf } = this.cfg;
+    this.per = !!this.cfg.periodic; this.i0 = this.per ? 0 : 1; // 푸는 첫 u면 (주기 경계에서는 면 0도 풀고 면 nx에 베낀다)
+    if (this.per && (this.cfg.geom !== 'slab' || this.cfg.terrain || this.cfg.K || this.cfg.swirl)) throw new Error('주기 경계는 평평한 x–z, K = 0, 회전 없음에서만 쓴다');
     const nx = this.nx = xf.length - 1, nz = this.nz = zf.length - 1;
     const NX = this.NX = nx + 2 * H + 1, NZ = this.NZ = nz + 2 * H + 1;
     this.N = NX * NZ;
@@ -181,6 +184,7 @@ export class Solver {
     const { nx, nz, NX } = this;
     for (let k = 0; k < nz; k++) {
       const a = this.id(0, k), b = a + nx;
+      if (this.per) { for (let m = 1; m <= H; m++) q[a - m] = q[b - m]; for (let m = 0; m <= H; m++) q[b + m] = q[a + m]; continue; }
       q[a - 1] = q[a]; q[a - 2] = q[a + 1]; q[a - 3] = q[a + 2];
       q[b] = q[b - 1]; q[b + 1] = q[b - 2]; q[b + 2] = q[b - 3]; q[b + 3] = q[b - 4];
     }
@@ -205,9 +209,10 @@ export class Solver {
         th[c] = T[c] / R[c] - thb[c];
         p[c] = this._pres(T[c], vol[c]) - pb[c];
       }
-      U[a] = 0; U[a + nx] = 0;
+      if (this.per) U[a + nx] = U[a]; else { U[a] = 0; U[a + nx] = 0; }
       for (let i = 0; i <= nx; i++) { const c = a + i; u[c] = U[c] / (0.5 * (R[c] + R[c - 1])); Uf[c] = U[c] / Xu[i + H]; }
-      for (let m = 1; m <= H; m++) { u[a - m] = -u[a + m]; u[a + nx + m] = -u[a + nx - m]; }
+      if (this.per) for (let m = 1; m <= H; m++) { u[a - m] = u[a + nx - m]; u[a + nx + m] = u[a + m]; }
+      else for (let m = 1; m <= H; m++) { u[a - m] = -u[a + m]; u[a + nx + m] = -u[a + nx - m]; }
     }
     for (let m = 0; m < H; m++) for (let j = 0; j < NX; j++) {
       u[(H - 1 - m) * NX + j] = nsB * u[(H + m) * NX + j]; u[(H + nz + m) * NX + j] = nsT * u[(H + nz - 1 - m) * NX + j];
@@ -222,7 +227,8 @@ export class Solver {
         else Om[c] = W[c] / Gw[c] - this.S[c];
         w[c] = W[c] / ma;
       }
-      for (let m = 0; m < H; m++) { w[a - 1 - m] = w[a + m]; w[a + nx + m] = w[a + nx - 1 - m]; }
+      if (this.per) for (let m = 0; m < H; m++) { w[a - 1 - m] = w[a + nx - 1 - m]; w[a + nx + m] = w[a + m]; }
+      else for (let m = 0; m < H; m++) { w[a - 1 - m] = w[a + m]; w[a + nx + m] = w[a + nx - 1 - m]; }
     }
     for (let m = 1; m <= H; m++) for (let j = 0; j < NX; j++) {
       w[(H - m) * NX + j] = -w[(H + m) * NX + j]; w[(H + nz + m) * NX + j] = -w[(H + nz - m) * NX + j];
@@ -278,10 +284,11 @@ export class Solver {
     for (let k = 0; k <= nz; k++) { const a = this.id(0, k);
       for (let i = 0; i <= nx; i++) { const c = a + i;
         if (k < nz && i < nx) { const F = 0.5 * (Uf[c] + Uf[c + 1]); fx[c] = F * f5(u, c, 1, F); }
-        if (i > 0 && i < nx) { const F = 0.5 * (Om[c] + Om[c - 1]); fz[c] = F * fWall(u, c - NX, NX, F, this._wd(k)); }
-      } }
+        if (i >= this.i0 && i < nx) { const F = 0.5 * (Om[c] + (i ? Om[c - 1] : Om[c + nx - 1])); fz[c] = F * fWall(u, c - NX, NX, F, this._wd(k)); }
+      }
+      if (this.per) fx[a - 1] = fx[a + nx - 1]; }
     for (let k = 0; k < nz; k++) { const a = this.id(0, k), kk = k + H;
-      for (let i = 1; i < nx; i++) { const c = a + i, j = i + H, mu = 0.5 * (R[c] + R[c - 1]);
+      for (let i = this.i0; i < nx; i++) { const c = a + i, j = i + H, mu = 0.5 * (R[c] + R[c - 1]);
         let F = -(fx[c] - fx[c - 1] + fz[c + NX] - fz[c]) + this._pgfx(p, c);
         if (K) {
           const r1 = straka ? mu : R[c], r0 = straka ? mu : R[c - 1];
@@ -372,7 +379,9 @@ export class Solver {
     }
     for (let s = 0; s < n; s++) {
       for (let k = 0; k < nz; k++) { const a = this.id(0, k);
-        for (let i = 1; i < nx; i++) { const c = a + i; ru[c] += d * (FU[c] + this._pgfx(dpd, c)); Uf2[c] = ru[c] / Xu[i + H]; Uavg[c] += Uf2[c]; } }
+        if (this.per) dpd[a - 1] = dpd[a + nx - 1];
+        for (let i = this.i0; i < nx; i++) { const c = a + i; ru[c] += d * (FU[c] + this._pgfx(dpd, c)); Uf2[c] = ru[c] / Xu[i + H]; Uavg[c] += Uf2[c]; }
+        if (this.per) { const b = a + nx; ru[b] = ru[a]; Uf2[b] = Uf2[a]; Uavg[b] = Uavg[a]; } }
       if (this.terrain) this._slope(Uf2, S2);
       for (let k = 0; k < nz; k++) { const a = this.id(0, k);
         for (let i = 0; i < nx; i++) { const c = a + i, q = c + NX;
