@@ -31,7 +31,7 @@ export function make(p, opt = {}) {
   const s = new Line({
     geom: 'slab', xf: uniform(W, n).map(x => x - W / 2), zf: uniform(TOP, Math.round(TOP / 500)), dt: opt.dt || 4 * dx / 500, ns: 6, periodic: true,
     theta0: th, qv0: interp(snd, 'qv'), u0: z => ground(z, p.dU) - c, water: ['v', 'c', 'r'], micro: 'kessler',
-    turb: { kind: 'smag', Pr: 1 / 3 }, damp: { zd: 15e3, alpha: 1 / 300 }, ...opt.cfg,
+    turb: { kind: 'smag', Pr: 1 / 3, form: 'cm1' }, damp: { zd: 15e3, alpha: 1 / 300 }, ...opt.cfg,
   });
   if (opt.bubble !== false) s.setMoist((x, z) => ({ th: th(z) + bubble(x, z) }));
   return s;
