@@ -43,6 +43,8 @@ export const typhoonPatch = (sst, ck, cd = 1e-3, days = 12) => ({
 
 /** CM1 실행 디렉터리를 만들고 돌린다 (비동기, 낮은 우선순위). 이미 끝난 실행이 있으면 그대로 쓴다 */
 export async function run(name, config, kv, sounding, { threads = 8, root = ROOT, files = {} } = {}) { // root: CM1 빌드 폴더, files: 실행 디렉터리에 더 둘 파일 {이름: Buffer} (지형 등)
+  // CM1 기본 namelist의 ramp_sgs = 1은 처음 ramp_time(1800 s) 동안 아격자 난류 계수를 0부터 선형으로 키운다. 이 모델에는 그런 과정이 없으므로 끈다 (검토 기록 20261219_cm1-ramp)
+  if (!('ramp_sgs' in kv)) kv = { ...kv, ramp_sgs: 0 };
   const dir = `tmp/cm1/runs/${name}`, nc = `${dir}/cm1out.nc`;
   const key = JSON.stringify({ config, kv, sounding, ...(root === ROOT ? {} : { root, exe: createHash('sha256').update(fs.readFileSync(`${root}/cm1.exe`)).digest('hex') }),
     ...(Object.keys(files).length && { files: Object.entries(files).map(([n, b]) => [n, b.toString('base64')]) }) });
