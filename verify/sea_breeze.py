@@ -1,14 +1,14 @@
 """해륙풍 참조 해 (명세 20 R1~R3). 이 모델의 유한체적·RK3와 달리 x는 cos/sin 급수, z는 Chebyshev 점으로 푼다.
 
 사용법: sea_breeze.py <linear|nonlinear|column> <입력.json> > 출력.json
-입력: {dT, lat, N, K0, A, xw, t: [s], x: [...], z: [...], linf?}
+입력: {dT, lat, N, K0, A, xw, L(옆 벽까지의 거리), t: [s], x: [...], z: [...], linf?}
 """
 import sys, json
 import numpy as np
 from scipy.linalg import expm
 from scipy.fft import dct, dst, idct, idst
 
-G, TH0, OM, L, H = 9.81, 290.0, 2 * np.pi / 86400, 800e3, 10e3
+G, TH0, OM, L, H = 9.81, 290.0, 2 * np.pi / 86400, 3000e3, 10e3
 
 
 def cheb(n):
@@ -115,7 +115,7 @@ def column(c, f=4):
 
 
 if __name__ == '__main__':
-    kind = sys.argv[1]; c = json.load(open(sys.argv[2]))
+    kind = sys.argv[1]; c = json.load(open(sys.argv[2])); L = c.get('L', L)
     if kind == 'column': print(json.dumps(column(c))); sys.exit()
     x, z = np.asarray(c['x'], float), np.asarray(c['z'], float); kw = c.get('res', {})
     md, r = (linear if kind == 'linear' else nonlinear)(c, **kw)

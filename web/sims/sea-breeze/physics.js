@@ -1,18 +1,18 @@
 // 해륙풍: f평면 정역학 Boussinesq 방정식의 x–z 단면. 명세 docs/specs/20-sea-breeze.md
 // 격자  Arakawa C (u는 x면, w는 z면, v와 b는 셀 중심). x < 0 바다, x > 0 육지
 // 시간  RK3 (이류, 기압, 전향력, 수평 확산) + 후진 오일러 (연직 혼합, 흡수층)
-export const G = 9.81, TH0 = 290, OMEGA = 2 * Math.PI / 86400, RHOCP = 1.2 * 1004, L = 800e3, HT = 10e3, XD = 450e3;
+export const G = 9.81, TH0 = 290, OMEGA = 2 * Math.PI / 86400, RHOCP = 1.2 * 1004, L = 3000e3, HT = 10e3, XS = 600e3;
 const H = 2;
 export const coriolis = lat => 2 * 7.292e-5 * Math.sin(lat * Math.PI / 180);
 
-/** 등간격 d로 [0, a], 그 밖은 [a, b]까지 최대 dm의 간격으로 일정 비율로 넓어지는 면 좌표 */
-function faces(a, b, d, dm) {
+/** 등간격 d로 [0, a], 그 밖은 [a, b]까지 최대 dm의 간격으로 일정 비율(q0 이하)로 넓어지는 면 좌표 */
+function faces(a, b, d, dm, q0 = 1.08) {
   const n0 = Math.round(a / d), sum = (q, n) => { let s = 0, e = d; for (let i = 0; i < n; i++) { e = Math.min(e * q, dm); s += e; } return s; };
-  let n = 1; while (sum(1.08, n) < b - a) n++;
-  let lo = 1, hi = 1.08; for (let i = 0; i < 80; i++) { const m = 0.5 * (lo + hi); sum(m, n) < b - a ? lo = m : hi = m; }
+  let n = 1; while (sum(q0, n) < b - a) n++;
+  let lo = 1, hi = q0; for (let i = 0; i < 80; i++) { const m = 0.5 * (lo + hi); sum(m, n) < b - a ? lo = m : hi = m; }
   const f = Array.from({ length: n0 + 1 }, (_, i) => i * d); let e = d; for (let i = 0; i < n; i++) { e = Math.min(e * lo, dm); f.push(f.at(-1) + e); } f[f.length - 1] = b; return f;
 }
-export const xfaces = (dx, l = L) => { const r = faces(150e3, l, dx, 10 * dx); return Float64Array.from([...r.slice(1).reverse().map(v => -v), ...r]); };
+export const xfaces = (dx, l = L) => { const r = faces(150e3, l, dx, 40 * dx, 1.06); return Float64Array.from([...r.slice(1).reverse().map(v => -v), ...r]); };
 export const zfaces = dz => Float64Array.from(faces(100, HT, dz, 25 * dz));
 
 export class SeaBreeze {
@@ -32,7 +32,7 @@ export class SeaBreeze {
     this.w = A(NX * (nz + 1)); this.K = A(NX * (nz + 1)); this.fz = A(NX * (nz + 1)); this.fx = A(n);
     const c = v => v <= 0 ? 0 : 0.5 * (1 - Math.cos(Math.PI * Math.min(v, 1))), a0 = 1 / 3000;
     this.az = Float64Array.from(this.zc, z => a0 * c((z - 6000) / (HT - 6000)));
-    const ax = x => this.o.side ? 2 * a0 * c((Math.abs(x) - this.o.L + XD) / XD) : 0; this.axu = Float64Array.from(xf, ax); this.axc = Float64Array.from(this.xc, ax);
+    const ax = x => this.o.side ? c((Math.abs(x) - XS) / (this.o.L - XS)) / 20000 : 0; this.axu = Float64Array.from(xf, ax); this.axc = Float64Array.from(this.xc, ax);
     this.len2 = Float64Array.from({ length: nz + 1 }, (_, k) => { const l = this.o.linf ? zf[k] / (1 + zf[k] / this.o.linf) : 0; return l * l; });
     for (const q of ['ca', 'cb', 'cg', 'r1', 'r2']) this[q] = A(nz);
   }

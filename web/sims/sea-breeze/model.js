@@ -21,7 +21,7 @@ export default {
   params: [
     { key: 'dT', label: '육지 지표 온도의 진폭 ΔT', unit: 'K', min: 2, max: 12, step: 1, def: 6 },
     { key: 'lat', label: '위도', unit: '°', min: 0, max: 60, step: 5, def: 35 },
-    { key: 'N', label: '대기 안정도 N', unit: '10⁻² s⁻¹', min: 0.6, max: 1.6, step: 0.2, def: 1 },
+    { key: 'N', label: '대기 안정도 N', unit: '10⁻² s⁻¹', min: 1, max: 1.6, step: 0.2, def: 1 },
   ],
   view: { x: [-X / 1e3, X / 1e3], z: [0, ZT / 1e3], unit: 1000, ratio: 0.36, shore: true, xlabel: '해안에서의 거리 (km, 왼쪽 바다, 오른쪽 육지)', zstep: 1, where: (x, z) => `해안에서 ${x < 0 ? '바다' : '육지'} 쪽 ${Math.abs(x).toFixed(1)} km, 고도 ${z.toFixed(2)} km` },
   tMax: 48 * 3600,

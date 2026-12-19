@@ -25,7 +25,7 @@ let turn = 0; const H = hist.filter(h => h[0] >= 24 - 1e-9), um = H.slice(1).red
 for (let i = 1; i < H.length; i++) { const a = Math.atan2(H[i][2] - vm, H[i][1] - um) - Math.atan2(H[i - 1][2] - vm, H[i - 1][1] - um); turn += Math.atan2(Math.sin(a), Math.cos(a)); }
 const out = { ok, cfl, gw: s.gw(), mean: [um, vm], urange: H.length ? [Math.min(...H.map(h => h[1])), Math.max(...H.map(h => h[1]))] : null, wind, wmax, turn: turn * 180 / Math.PI, hist, budget: Math.abs(s.total() - b0 - s.heat + s.lost) / (s.heatAbs || 1) };
 if (q.ref) {
-  const f = `tmp/sb_${process.pid}.json`, c = { dT: q.dT, lat: q.lat, N: q.N, K0: s.o.K0, A: s.o.A, xw: s.o.xw, linf: s.o.linf, t: q.at.map(h => h * 3600), x: I.map(i => xc[i]), z: K.map(k => zc[k]), zf: Array.from(s.zf), res: q.res || {} };
+  const f = `tmp/sb_${process.pid}.json`, c = { dT: q.dT, lat: q.lat, N: q.N, K0: s.o.K0, A: s.o.A, L: s.o.L, xw: s.o.xw, linf: s.o.linf, t: q.at.map(h => h * 3600), x: I.map(i => xc[i]), z: K.map(k => zc[k]), zf: Array.from(s.zf), res: q.res || {} };
   const ask = async (kind, d) => { fs.writeFileSync(f, JSON.stringify(d)); const r = JSON.parse(await python(['verify/sea_breeze.py', kind, f])); fs.rmSync(f); return r; };
   const l2 = (a, b) => { let e = 0, n = 0; for (let i = 0; i < a.length; i++) { e += (a[i] - b[i]) ** 2; n += b[i] ** 2; } return Math.sqrt(e / n); }, flat = r => Object.fromEntries(Object.entries(r).map(([n, v]) => [n, v.flat()]));
   const R = await ask(q.ref, c); out.err = {};
@@ -34,7 +34,7 @@ if (q.ref) {
     const r = flat(R[t]); out.err[t / 3600] = Object.fromEntries(['u', 'v', 'w', 'b'].map(n => [n, l2(m[n], r[n])]));
   }
   const last = String(q.at.at(-1) * 3600);
-  if (q.ref === 'nonlinear') out.nonlin = l2(flat((await ask('linear', { ...c, t: [+last], res: { nz: 64, nk: 1300 } }))[last]).u, flat(R[last]).u); // 이류를 뺀 해와의 차이
+  if (q.ref === 'nonlinear') out.nonlin = l2(flat((await ask('linear', { ...c, t: [+last], res: { nz: 64, nk: Math.round(1300 * s.o.L / 800e3) } }))[last]).u, flat(R[last]).u); // 이류를 뺀 해와의 차이
   if (q.res2) { const a = flat(R[last]), b = flat((await ask(q.ref, { ...c, res: q.res2 }))[last]); out.refgrid = Object.fromEntries(['u', 'v', 'w', 'b'].map(n => [n, l2(b[n], a[n])])); }
 }
 if (q.keep) { const I1 = I.filter(i => Math.abs(xc[i]) <= 100e3); out.x = I1.map(i => xc[i]); out.end = take(K, I1); }
