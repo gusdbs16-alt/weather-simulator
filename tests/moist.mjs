@@ -238,3 +238,33 @@ export function implCases() {
   }
   return { sat, kes, sfc, C: { ...CONST, ...MC, lv1: MC.lv1, lv2: MC.lv2, L0: latent(273.15) } };
 }
+
+/** M8: 좌우 주기 경계. 시험마다 끝 시각 [s]을 줄 수 있다 */
+export const periodic = {
+  cfg(o = {}) { const c = CC.config({ q0: 14 }), n = o.n || 160; return { ...c, xf: uniform(500 * n, n), periodic: true, damp: o.damp, u0: o.u0, snd: undefined }; },
+  make(o) { const c = this.cfg(o), s = new MoistSolver(c), L = s.xf[s.nx], x0 = o.x0 ?? L / 2; if (o.bubble !== false) s.setMoist((x, z) => { let d = x - x0; d -= L * Math.round(d / L); return { th: c.theta0(z) + CC.bubble(d, z) }; }); return s; },
+  shear: z => 15 * Math.min(z / 2500, 1) - 7.5,
+  /** (가) 정지 대기의 기포: 주기 영역과 대칭면을 쓴 벽 경계 반쪽 영역의 w 차이 */
+  mirror(tend = 1200) {
+    const damp = { zd: 15e3, alpha: 1 / 300 }, a = this.make({ n: 320, damp }), b = new MoistSolver({ ...CC.config({ q0: 14 }), damp }), th = b.cfg.theta0; b.setMoist((x, z) => ({ th: th(z) + CC.bubble(x, z) }));
+    while (a.t < tend - 1e-9) { a.step(); b.step(); }
+    let d = 0, w = 0; for (let k = 0; k <= b.nz; k++) for (let i = 0; i < b.nx; i++) { const v = b.w[b.id(i, k)]; w = Math.max(w, Math.abs(v)); d = Math.max(d, Math.abs(v - a.w[a.id(160 + i, k)]), Math.abs(v - a.w[a.id(159 - i, k)])); }
+    return { d, w };
+  },
+  /** (나) 시어와 기포: 질량, 물, x 운동량의 오차 */
+  conserve(tend = 3600) {
+    const s = this.make({ u0: this.shear }), mom = () => { let m = 0, a = 0; for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const v = s.U[s.id(i, k)]; m += v; a += Math.abs(v); } return [m, a]; };
+    const m0 = s.totals().mass, w0 = s.water(), [p0, a0] = mom(); while (s.t < tend - 1e-9) s.step();
+    return { mass: Math.abs(s.totals().mass / m0 - 1), water: Math.abs((s.water() + s.rainTotal) / w0 - 1), mom: Math.abs(mom()[0] - p0) / a0, wmax: Math.max(...s.field('w')), ok: s.health().ok };
+  },
+  /** (다) 기포를 n칸 옮긴 계산과의 w 차이 */
+  shift(tend = 1200, n = 37) {
+    const a = this.make({ u0: this.shear }), b = this.make({ u0: this.shear, x0: 40e3 + 500 * n }); while (a.t < tend - 1e-9) { a.step(); b.step(); }
+    let d = 0; for (let k = 0; k <= a.nz; k++) for (let i = 0; i < a.nx; i++) d = Math.max(d, Math.abs(a.w[a.id(i, k)] - b.w[b.id((i + n) % a.nx, k)])); return d;
+  },
+  /** (라) 기포가 없으면 시어가 있는 기본장이 유지됨 */
+  still(tend = 3600) {
+    const s = this.make({ u0: this.shear, bubble: false, damp: { zd: 15e3, alpha: 1 / 300 } }); while (s.t < tend - 1e-9) s.step();
+    let w = 0, u = 0; for (let k = 0; k < s.nz; k++) for (let i = 0; i < s.nx; i++) { const c = s.id(i, k); w = Math.max(w, Math.abs(s.w[c])); u = Math.max(u, Math.abs(s.u[c] - this.shear(s.zc[c]))); } return { w, u };
+  },
+};

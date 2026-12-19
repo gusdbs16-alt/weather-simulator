@@ -27,6 +27,11 @@ export default async () => {
     rows.push(row('M7 BF02 습윤 기포 1000초: 최대 w, θ_ρ′ = 0.5 K 최고 고도, θ_ρ′ > 0의 질량 가중 고도', `CM1 ${ref.wmax.toFixed(2)} m/s, ${ref.top.toFixed(0)} m, ${ref.zm.toFixed(0)} m`,
       `${me.wmax.toFixed(2)} m/s (${pct(me.wmax, ref.wmax)}), ${me.top.toFixed(0)} m (${(me.top - ref.top).toFixed(0)} m), ${me.zm.toFixed(0)} m (${pct(me.zm, ref.zm)})`, '±10 %, ±200 m, ±3 %', ok));
   }
+  const P = T.periodic, pm = P.mirror(), pc = P.conserve(), ps = P.shift(), pr = P.still();
+  rows.push(row('M8 (가) 주기 경계: 정지 대기의 기포 20분, 벽 경계 반쪽 계산과 w의 최대 차', `최대 w ${pm.w.toFixed(1)} m/s`, `${e(pm.d)} m/s`, '10⁻⁶ m/s 이하', pm.d <= 1e-6));
+  rows.push(row('M8 (나) 시어와 기포 1시간: 건조 공기 질량, 물 + 강수, x 운동량의 오차', '0, 0, 0', `${e(pc.mass)}, ${e(pc.water)}, ${e(pc.mom)}`, '각각 10⁻¹² 이하', pc.ok && Math.max(pc.mass, pc.water, pc.mom) <= 1e-12));
+  rows.push(row('M8 (다) 기포를 37칸 옮긴 계산 20분: 되돌린 w의 최대 차', '0', `${e(ps)} m/s`, '10⁻⁶ m/s 이하', ps <= 1e-6));
+  rows.push(row('M8 (라) 시어가 있는 기본장 1시간: 최대 |w|, u의 변화', '0, 0', `${e(pr.w)}, ${e(pr.u)} m/s`, '각각 10⁻⁶ m/s 이하', Math.max(pr.w, pr.u) <= 1e-6));
   for (const r of T.coefficients()) rows.push(row(`T1 난류 계수: ${r.name}`, '해석값', e(r.err), '상대 10⁻¹² 이하', r.err <= 1e-12));
   const t2 = T.turbOperator();
   rows.push(row('T2 난류 연산자 1시간 (r–z 닫힌 원통): 각운동량 총량의 상대 변화', '0', e(t2.amom), '10⁻¹² 이하', t2.amom <= 1e-12));
