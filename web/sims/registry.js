@@ -20,7 +20,7 @@ export const SIMS = [
   { id: 'supercell', scale: 'meso', title: '슈퍼셀', en: 'Supercell', lo: 1e4, hi: 5e4, about: '연직 시어 환경에서 회전하는 상승류를 지닌 뇌우', ready: false },
   { id: 'squall-line', scale: 'meso', title: '스콜선과 시어', en: 'Squall Line', lo: 2e4, hi: 2e5, about: '선형으로 조직화된 대류계와 하층 시어', ready: false },
   { id: 'mountain-wave', scale: 'meso', title: '산악파와 강풍', en: 'Mountain Waves', lo: 2e4, hi: 2e5, about: '산악에 의한 중력파와 풍하측 강풍', ready: false },
-  { id: 'sea-breeze', scale: 'meso', title: '해륙풍', en: 'Sea Breeze', lo: 2e4, hi: 2e5, about: '해륙 온도 차에 의한 국지 순환', ready: false },
+  { id: 'sea-breeze', scale: 'meso', title: '해륙풍', en: 'Sea Breeze', lo: 2e4, hi: 2e5, about: '해륙 온도 차에 의한 국지 순환', ready: true },
   { id: 'gust-front', scale: 'meso', title: '돌풍전선', en: 'Gust Front', lo: 2e3, hi: 2e4, about: '뇌우의 하강류에서 유출된 한기의 선단', ready: true },
   { id: 'convective-cell', scale: 'meso', title: '대류셀 생애주기', en: 'Convective Cell', lo: 2e3, hi: 2e4, about: '단일 대류셀의 발달, 성숙, 소멸 과정', ready: true },
   { id: 'tornado', scale: 'meso', parent: true, title: '토네이도 형성', en: 'Tornadogenesis', lo: 200, hi: 2e3, about: '상승류 하부로 수렴하는 회전류의 강화 과정', ready: true },
