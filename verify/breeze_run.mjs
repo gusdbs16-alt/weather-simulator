@@ -34,7 +34,7 @@ if (q.ref) {
     const r = flat(R[t]); out.err[t / 3600] = Object.fromEntries(['u', 'v', 'w', 'b'].map(n => [n, l2(m[n], r[n])]));
   }
   const last = String(q.at.at(-1) * 3600);
-  if (q.ref === 'nonlinear') out.nonlin = l2(flat((await ask('linear', { ...c, t: [+last] }))[last]).u, flat(R[last]).u); // 이류를 뺀 해와의 차이
+  if (q.ref === 'nonlinear') out.nonlin = l2(flat((await ask('linear', { ...c, t: [+last], res: { nz: 64, nk: 1300 } }))[last]).u, flat(R[last]).u); // 이류를 뺀 해와의 차이
   if (q.res2) { const a = flat(R[last]), b = flat((await ask(q.ref, { ...c, res: q.res2 }))[last]); out.refgrid = Object.fromEntries(['u', 'v', 'w', 'b'].map(n => [n, l2(b[n], a[n])])); }
 }
 if (q.keep) { const I1 = I.filter(i => Math.abs(xc[i]) <= 100e3); out.x = I1.map(i => xc[i]); out.end = take(K, I1); }
