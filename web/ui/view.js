@@ -1,5 +1,6 @@
 // 연직 단면이나 지도 그리기: 색 필드, 등치선, 바람 화살표, 입자, 지점 값 읽기
-// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면)}
+// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지)}
+// 격자 g에 ground(xc마다 지면 고도)가 있으면 그 아래를 지면으로 칠한다
 import { lut, css } from './colors.js';
 import { trace, extremes, pin } from './contour.js';
 export const axisPx = () => parseFloat(css('--text-axis')); // 그림의 축 글자 크기 (px)
@@ -21,7 +22,7 @@ export class SectionView {
     const { nx, nz, xc, zc } = this.g; // 화소마다 격자 보간 위치를 미리 계산
     const map = (n, at, c, m, per) => { const I = new Int32Array(n), F = new Float32Array(n), J = new Int32Array(n); for (let q = 0; q < n; q++) { const v = at(q); let i = 0; while (i < m - 2 && c[i + 1] < v) i++; I[q] = i; J[q] = i + 1; F[q] = Math.min(Math.max((v - c[i]) / (c[i + 1] - c[i]), 0), 1);
       if (per && v >= c[m - 1]) { I[q] = m - 1; J[q] = 0; F[q] = (v - c[m - 1]) / (per - c[m - 1]); } } return [I, F, J]; };
-    this.mx = map(pw, q => Math.abs(x0 + (q + 0.5) / pw * (x1 - x0)) * unit, xc, nx, wrap);
+    this.mx = map(pw, q => { const v = x0 + (q + 0.5) / pw * (x1 - x0); return (mirror ? Math.abs(v) : v) * unit; }, xc, nx, wrap);
     this.mz = map(ph, q => (z[1] - (q + 0.5) / ph * (z[1] - z[0])) * unit, zc, nz);
     this.sgn = Int8Array.from({ length: pw }, (_, q) => x0 + (q + 0.5) / pw * (x1 - x0) < 0 ? -1 : 1);
   }
@@ -29,7 +30,7 @@ export class SectionView {
   ticks(a, b, len, gap, fix, name) { let s = fix || nice(b - a, Math.max(Math.min(len / gap, 6), 1)); while (fix && s / (b - a) * len < 0.7 * gap && s < b - a) s *= 2; const o = []; for (let k = Math.ceil(a / s - 1e-9); k * s <= b + 1e-9; k++) o.push([k * s, `${name(k * s)}`]); return o.length > 1 || gap < 20 ? o : this.ticks(a, b, len, gap / 1.5, fix, name); } // 눈금은 둘 이상
   margins() {
     const { ctx, x0, x1, pw, ph, FS, view: v } = this, z = v.z, w = s => ctx.measureText(s).width; ctx.font = `${FS}px ${css('--font-num')}`;
-    this.tx = this.ticks(x0, x1, pw, 3 * FS, v.xstep, q => +Math.abs(q).toFixed(2)); this.tz = this.ticks(z[0], z[1], ph, 1.35 * FS, v.zstep, q => +q.toFixed(2));
+    this.tx = this.ticks(x0, x1, pw, 3 * FS, v.xstep, q => v.mirror ? +Math.abs(q).toFixed(2) : `${+q.toFixed(2)}`.replace('-', '−')); this.tz = this.ticks(z[0], z[1], ph, 1.35 * FS, v.zstep, q => +q.toFixed(2));
     this.ML = Math.ceil(FS + 16 + Math.max(...this.tz.map(q => w(q[1])))); const [q, s] = this.tx.at(-1); this.MR = Math.max(10, Math.ceil(w(s) / 2 + 2 - (x1 - q) / (x1 - x0) * pw));
   }
   px(x) { return this.ML + (x / this.view.unit - this.x0) / (this.x1 - this.x0) * this.pw; }
@@ -54,6 +55,7 @@ export class SectionView {
     if (o.particles) this.dots(fr.P);
     if (o.arrows) { const [a, b] = this.view.vec || ['u', 'w']; this.arrows(fr.f[a], fr.f[b], o.vscale); }
     if (this.view.marks && o.contour) this.marks(fr.f[o.contour.key], o.contour.step);
+    this.land();
     for (const q of o.pins || []) pin(ctx, this.px(q.x * this.view.unit), this.pz(q.z * this.view.unit), q.label);
     ctx.restore(); if (!this.view.bare) this.axes();
   }
@@ -61,6 +63,14 @@ export class SectionView {
     if (!f) return; const { ctx, pw, ph, ML, MT } = this, s = 4, nx = Math.ceil((pw - 1) / s), nz = Math.ceil((ph - 1) / s);
     const V = new Float32Array((nx + 1) * (nz + 1)); for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) V[k * (nx + 1) + i] = this.at(f, Math.min(i * s, pw - 1), Math.min(k * s, ph - 1)) / step;
     ctx.beginPath(); ctx.strokeStyle = css('--chart-line'); ctx.lineWidth = this.view.marks ? 1.1 : 0.8; trace(ctx, V, nx, nz, s, ML, MT); ctx.stroke();
+  }
+  /** 지형(g.ground)과 지면의 바다·육지 띠(view.shore) */
+  land() {
+    const { ctx, ML, MT, pw, ph, g, view: v } = this;
+    if (g.ground) { ctx.beginPath(); ctx.moveTo(ML, MT + ph); let i = 0;
+      for (let q = 0; q <= pw; q++) { const x = (this.x0 + q / pw * (this.x1 - this.x0)) * v.unit; while (i < g.nx - 2 && g.xc[i + 1] < x) i++; const a = (x - g.xc[i]) / (g.xc[i + 1] - g.xc[i]); ctx.lineTo(ML + q, this.pz((1 - a) * g.ground[i] + a * g.ground[i + 1])); }
+      ctx.lineTo(ML + pw, MT + ph); ctx.closePath(); ctx.fillStyle = css('--chart-land'); ctx.fill(); ctx.strokeStyle = css('--color-ink-2'); ctx.lineWidth = 1.2; ctx.stroke(); }
+    if (v.shore) { const c = this.px(0), h = 7; ctx.fillStyle = css('--chart-sea'); ctx.fillRect(ML, MT + ph - h, c - ML, h); ctx.fillStyle = css('--chart-land'); ctx.fillRect(c, MT + ph - h, ML + pw - c, h); }
   }
   marks(f, step) { // 일기도처럼 고기압은 파랑 '고', 저기압은 빨강 '저'
     if (!f) return; const { ctx, g, pw, ph, ML, MT } = this; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.strokeStyle = css('--color-paper');
@@ -96,7 +106,7 @@ export class SectionView {
     if (!this.fr) return; const b = this.cv.getBoundingClientRect(), x = Math.floor(e.clientX - b.left - this.ML), y = Math.floor(e.clientY - b.top - this.MT);
     if (x < 0 || y < 0 || x >= this.pw || y >= this.ph) { this.tip.hidden = true; return; }
     const { field } = this.o, f = this.fr.f, X = this.x0 + x / this.pw * (this.x1 - this.x0), Z = this.view.z[1] - y / this.ph * (this.view.z[1] - this.view.z[0]);
-    this.tip.hidden = false; const [a, c] = this.view.vec || ['u', 'w']; this.tip.innerHTML = `${this.view.where ? this.view.where(X, Z) : `${Math.abs(X).toFixed(1)} km, 고도 ${Z.toFixed(2)} km`}<br>${field.label} <b>${fmt(this.at(f[field.key], x, y, this.view.mirror && field.odd) * (field.scale || 1))} ${field.unit}</b><br>${a} ${fmt(this.at(f[a], x, y, this.view.mirror))}, ${c} ${fmt(this.at(f[c], x, y))} m/s`;
+    this.tip.hidden = false; const [a, c] = this.view.vec || ['u', 'w']; this.tip.innerHTML = `${this.view.where ? this.view.where(X, Z) : `${(this.view.mirror ? Math.abs(X) : X).toFixed(1)} km, 고도 ${Z.toFixed(2)} km`}<br>${field.label} <b>${fmt(this.at(f[field.key], x, y, this.view.mirror && field.odd) * (field.scale || 1))} ${field.unit}</b><br>${a} ${fmt(this.at(f[a], x, y, this.view.mirror))}, ${c} ${fmt(this.at(f[c], x, y))} m/s`;
     this.tip.style.left = Math.min(x + this.ML + 14, this.W - 190) + 'px'; this.tip.style.top = Math.max(y - 20, 0) + 'px';
   }
 }
