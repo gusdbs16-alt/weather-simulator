@@ -93,7 +93,6 @@ figcaption, .cap { margin: 0 0 var(--space-2xs); font-size: var(--text-axis); li
 .ctl { padding-block: var(--space-2xs) var(--space-sm); } .ctl > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-xs); font-size: var(--text-sm); }
 .ctl output { font-family: var(--font-num); font-weight: 600; color: var(--color-ink); white-space: nowrap; } .ctl small { display: block; font-size: var(--text-xs); color: var(--color-muted); }
 .side .row { display: flex; gap: var(--space-xs); margin-top: var(--space-sm); } .side .row .btn { flex: 1; }
-.hint { margin-top: var(--space-sm); font-size: var(--text-sm); color: var(--color-muted); }
 .lab > .side { padding: var(--space-md); background: var(--color-paper-2); border-radius: var(--radius); }
 
 .charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--space-xl); margin-top: var(--space-xl); }

@@ -51,8 +51,7 @@ class Lab {
       <p class="msg" id="msg" role="status"></p>
     </section>
     <aside class="side"><h2>실험 변수</h2><div id="ctl"></div>
-      <div class="row"><button type="button" class="btn" id="apply">변경값 적용</button><button type="button" class="btn" id="def">기본값</button></div>
-      <p class="hint">다시 실행하면 이전 실험의 시계열이 회색으로 함께 표시됩니다.</p></aside></div>
+      <div class="row"><button type="button" class="btn" id="apply">변경값 적용</button><button type="button" class="btn" id="def">기본값</button></div></aside></div>
     <div class="charts" id="charts"></div><p class="csv"><button type="button" class="btn" id="csv">시계열을 CSV로 저장</button></p>
     <section class="part"><h2>수치 실험</h2><ol class="steps">${c.lessons.map((l, i) => `<li><h3>${l.title}</h3><p>${l.text}</p>${l.set ? `<button type="button" class="btn" data-l="${i}">${l.btn || '이 설정으로 실행'}</button>` : ''}</li>`).join('')}</ol></section>
     <section class="part"><h2>역학적 해석</h2><div class="two">${c.why.map(w => `<section><h3>${w.title}</h3>${w.html}</section>`).join('')}</div></section>
