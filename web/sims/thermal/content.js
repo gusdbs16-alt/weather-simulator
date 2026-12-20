@@ -5,13 +5,13 @@ export default {
   rates: [5, 10, 20], rate0: 2, vscale: p => 1.2 * Math.sqrt(9.81 * p.dT / 300 * 2 * p.a),
   contour: { key: 'th', step: p => p.dT / 10, label: '온위 섭동 등치선 (초기 최댓값의 10 % 간격)' },
   fields: [
-    { key: 'th', label: '온위 섭동 θ′', unit: 'K', group: '기본 변수', max: p => 0.5 * p.dT, say: '양(빨간색)은 같은 고도의 주변보다 온위가 높은 공기, 음(파란색)은 낮은 공기입니다.' },
-    { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '기본 변수', max: p => Math.sqrt(9.81 * p.dT / 300 * 2 * p.a), say: '양(빨간색)은 상승, 음(파란색)은 하강 운동입니다. 열기포 바깥에는 상승한 공기를 보상하는 하강류가 나타납니다.' },
-    { key: 'u', label: '수평 바람 u', unit: 'm/s', odd: true, group: '기본 변수', max: p => 0.5 * Math.sqrt(9.81 * p.dT / 300 * 2 * p.a), say: '양(빨간색)은 오른쪽, 음(파란색)은 왼쪽으로 향하는 바람입니다. 열기포의 하부에서는 양쪽 모두 중심축으로 향합니다.' },
+    { key: 'th', label: '온위 섭동 θ′', unit: 'K', group: '기본 변수', max: p => 0.5 * p.dT, say: '같은 고도의 주변 공기에 대한 온위의 차입니다.' },
+    { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '기본 변수', max: p => Math.sqrt(9.81 * p.dT / 300 * 2 * p.a), say: '열기포 바깥에는 상승한 공기를 보상하는 하강류가 나타납니다.' },
+    { key: 'u', label: '수평 바람 u', unit: 'm/s', odd: true, group: '기본 변수', max: p => 0.5 * Math.sqrt(9.81 * p.dT / 300 * 2 * p.a), say: '열기포의 하부에서는 양쪽 모두 중심축으로 향합니다.' },
     { key: 'p', label: '기압 섭동 p′', unit: 'Pa', group: '기본 변수', max: p => 1 + 3 * p.dT * p.a / 500, say: '열기포 상단에서 높고, 하단과 소용돌이 고리의 중심에서 낮습니다.' },
-    { key: 'buoy', label: '부력', unit: 'm/s²', group: '힘', max: p => 9.81 * p.dT / 300, say: '주변보다 밀도가 작은 공기에는 상향(빨간색) 부력이 작용합니다.' },
+    { key: 'buoy', label: '부력', unit: 'm/s²', group: '힘', max: p => 9.81 * p.dT / 300, say: '주변보다 밀도가 작은 공기에는 상향 부력이 작용합니다.' },
     { key: 'net', label: '부력과 기압경도력의 합', unit: 'm/s²', group: '힘', max: p => 9.81 * p.dT / 400, say: '점성을 제외한 연직 방향의 알짜 힘(단위 질량당)입니다.' },
-    { key: 'vort', label: '수평축 와도 η', unit: '1/s', odd: true, group: '와도', max: p => 2 * Math.sqrt(9.81 * p.dT / 300 * 2 * p.a) / p.a, say: '연직 단면에 수직인 와도 성분으로, 양(빨간색)은 시계 방향, 음(파란색)은 반시계 방향 회전입니다. 양쪽의 두 영역은 하나의 소용돌이 고리를 자른 모습입니다.' },
+    { key: 'vort', label: '수평축 와도 η', unit: '1/s', odd: true, group: '와도', max: p => 2 * Math.sqrt(9.81 * p.dT / 300 * 2 * p.a) / p.a, say: '연직 단면에 수직인 와도 성분으로, 양은 시계 방향, 음은 반시계 방향 회전입니다. 양쪽의 두 영역은 하나의 소용돌이 고리를 자른 모습입니다.' },
     { key: 'baro', label: '경압 와도 생성률', unit: '1/s²', odd: true, group: '와도', max: p => 2.5 * 9.81 * p.dT / 300 / p.a, say: '부력의 수평 경도가 큰 열기포의 옆면에서 크게 나타납니다.' },
   ],
   charts: [

@@ -8,10 +8,10 @@ export default {
   volume: { max: 0.3, side: `${side}, 끌어서 회전`, cap: '와도 크기 |ω|의 3차원 분포 (0.3 s⁻¹ 이상은 같은 색)' },
   figcap: `높이 z = ${(Math.PI / 4 * L0).toFixed(1)} m의 수평 단면`,
   fields: [
-    { key: 'om', label: '와도 크기 |ω|', unit: '1/s', kind: 'seq', group: '와도', max: 0.1, say: '색이 진할수록 회전이 강한 곳입니다. 소용돌이가 늘어나면서 와도가 큰 영역이 얇은 판 모양으로 모입니다.' },
-    { key: 'oz', label: '연직 와도 ζ', unit: '1/s', group: '와도', max: 0.07, say: '양(빨간색)은 위에서 볼 때 반시계 방향, 음(파란색)은 시계 방향 회전입니다.' },
-    { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '바람', max: 0.5, say: '양(빨간색)은 상승, 음(파란색)은 하강 운동입니다. 처음에는 연직 운동이 없으며, 소용돌이의 회전 세기가 높이에 따라 달라 생기는 연직 기압경도(섭동 기압)에 의해 생겨납니다.' },
-    { key: 'u', label: '동서 바람 u', unit: 'm/s', group: '바람', max: 0.8, say: '양(빨간색)은 x가 증가하는 방향, 음(파란색)은 감소하는 방향의 바람입니다.' },
+    { key: 'om', label: '와도 크기 |ω|', unit: '1/s', kind: 'seq', group: '와도', max: 0.1, say: '소용돌이가 늘어나면서 와도가 큰 영역이 얇은 판 모양으로 모입니다.' },
+    { key: 'oz', label: '연직 와도 ζ', unit: '1/s', group: '와도', max: 0.07, say: '양은 위에서 볼 때 반시계 방향, 음은 시계 방향 회전입니다.' },
+    { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '바람', max: 0.5, say: '처음에는 연직 운동이 없으며, 소용돌이의 회전 세기가 높이에 따라 달라 생기는 연직 기압경도(섭동 기압)에 의해 생겨납니다.' },
+    { key: 'u', label: '동서 바람 u', unit: 'm/s', group: '바람', max: 0.8, say: '' },
   ],
   charts: [
     { title: '상자 평균 운동에너지', unit: 'm²/s²', lines: [{ key: 'E', label: 'E = ⟨|u|²⟩/2' }] },

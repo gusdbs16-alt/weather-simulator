@@ -8,9 +8,9 @@ export default {
   contour: { key: 'theta', step: 4, label: '온위 등치선 (4 K 간격)' },
   fields: [
     { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '기본 변수', max: p => Math.min(Math.max(0.3 * p.U0 * p.h / 500, 0.5), 8), say: '' },
-    { key: 'up', label: '수평 바람 섭동 u − U(z)', unit: 'm/s', group: '기본 변수', max: p => Math.min(Math.max(0.6 * p.U0 * Math.max(p.h / 500, 0.2), 1), 20), say: '산이 없을 때의 바람 U(z)에서 벗어난 값입니다. 양(빨간색)은 바람이 강해진 영역, 음(파란색)은 약해지거나 방향이 바뀐 영역입니다.' },
-    { key: 'u', label: '수평 바람 u', unit: 'm/s', group: '기본 변수', max: p => 2 * p.U0 + 10 * p.S, say: '전체 수평 바람입니다. 양(빨간색)은 오른쪽으로, 음(파란색)은 왼쪽으로 향합니다. 쇄파 영역에서는 바람이 0에 가까워지거나 방향이 바뀝니다.' },
-    { key: 'th', label: '온위 섭동 θ′', unit: 'K', group: '기본 변수', max: p => Math.min(Math.max(4 * p.h / 500, 0.8), 15), say: '같은 고도의 처음 대기에 대한 온위의 차입니다. 위에서 내려온 공기는 온위가 높아 양(빨간색), 아래에서 올라온 공기는 음(파란색)입니다.' },
+    { key: 'up', label: '수평 바람 섭동 u − U(z)', unit: 'm/s', group: '기본 변수', max: p => Math.min(Math.max(0.6 * p.U0 * Math.max(p.h / 500, 0.2), 1), 20), say: '산이 없을 때의 바람 U(z)에서 벗어난 값입니다.' },
+    { key: 'u', label: '수평 바람 u', unit: 'm/s', group: '기본 변수', max: p => 2 * p.U0 + 10 * p.S, say: '전체 수평 바람입니다. 쇄파 영역에서는 바람이 0에 가까워지거나 방향이 바뀝니다.' },
+    { key: 'th', label: '온위 섭동 θ′', unit: 'K', group: '기본 변수', max: p => Math.min(Math.max(4 * p.h / 500, 0.8), 15), say: '같은 고도의 처음 대기에 대한 온위의 차입니다. 위에서 내려온 공기는 온위가 높아 양, 아래에서 올라온 공기는 음입니다.' },
   ],
   charts: [
     { title: '풍하측 지상 125 m의 최대 수평 풍속', unit: 'm/s', lines: [{ key: 'umax', label: 'u의 최댓값 (x = 0~40 km)' }] },
