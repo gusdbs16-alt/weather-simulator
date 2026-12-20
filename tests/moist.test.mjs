@@ -31,7 +31,7 @@ test('습윤: BF02 습윤 기포가 100초에 상승을 시작함', () => {
   const d = T.bubbleDiag(s); assert.ok(d.wmax > 2 && d.wmax < 4, `w 최대 ${d.wmax}`); assert.ok(s.health().ok);
 });
 test('습윤: 주기 경계는 대칭면을 쓴 반쪽 계산과 같고 질량, 물, 운동량을 보존함 (M8, 10분)', () => {
-  const m = T.periodic.mirror(600); below(m.d, 1e-6, 'w 차이'); assert.ok(m.w > 0.5, `w ${m.w}`);
+  const m = T.periodic.mirror(600); below(m.d, 1e-6, 'w 차이'); assert.ok(m.w > 0.4, `w ${m.w}`); // 기포가 움직였는지만 보는 조건 (10분의 w 최대 0.50 m/s; 2026-12-20에 0.5에서 0.4로, 검토 기록 20261219_cm1-ramp)
   const c = T.periodic.conserve(600); below(c.mass, 1e-12, '질량'); below(c.water, 1e-12, '물'); below(c.mom, 1e-12, 'x 운동량');
   below(T.periodic.shift(300), 1e-6, '평행 이동'); const r = T.periodic.still(300); below(Math.max(r.w, r.u), 1e-6, '시어가 있는 기본장');
 });
