@@ -1,5 +1,7 @@
 // 스콜선 검증 표. 기준은 docs/specs/21-squall-line.md
 import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { memo } from '../scripts/cache.mjs';
 import { row, pct, python, pyVersion } from './util.mjs';
@@ -19,7 +21,7 @@ const patch = { nx: 1200, ny: 1, nz: 40, dx: '500.0', dy: '500.0', dz: '500.0', 
   output_format: 2, output_filetype: 1, output_dbz: 0, output_tke: 0, output_sws: 0, output_svs: 0, output_sps: 0, output_srs: 0, output_sgs: 0, output_sus: 0, output_shs: 0 };
 const cm1 = (dU, q0) => pool(4, async () => {
   const text = CM1.soundingText(sounding(q0 / 1000), 1e5, { top: 20500, u: z => ground(z, dU) - dU }), nc = await CM1.run(`squall-${dU}-q${q0}`, 'supercell', patch, text, { threads: 4 });
-  return summary(await memo('sq-cm1', { files: ['verify/squall_cm1.py', 'web/sims/squall-line/physics.js'], args: { dU, q0 }, env: pyVersion() }, async () => JSON.parse(await python(['verify/squall_cm1.py', nc]))), dU);
+  return summary(await memo('sq-cm1', { files: ['verify/squall_cm1.py', 'web/sims/squall-line/physics.js'], args: { dU, q0, run: createHash('sha256').update(fs.readFileSync(nc.replace(/cm1out\.nc$/, 'key.json'))).digest('hex') }, env: pyVersion() }, async () => JSON.parse(await python(['verify/squall_cm1.py', nc]))), dU);
 });
 const q5 = q0 => MEM.map(d => Number((q0 + d).toFixed(2))), mean = (a, k) => a.reduce((s, r) => s + r[k], 0) / a.length;
 const show = (a, k, n) => `${mean(a, k).toFixed(n)} (${Math.min(...a.map(r => r[k])).toFixed(n)}~${Math.max(...a.map(r => r[k])).toFixed(n)})`, e = v => v.toExponential(1);
