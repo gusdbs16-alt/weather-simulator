@@ -1,5 +1,5 @@
 // 에너지 스펙트럼 E(k)의 로그–로그 그림. 지금 장면(파랑), 처음(회색), 참고 기울기 k^(−5/3)(점선)
-import { axisPx } from './view.js';
+import { chartPx } from './view.js';
 export class Spectrum {
   constructor(root, spec) {
     this.s = spec; root.className = 'chart'; root.innerHTML = `<p class="cap">${spec.title} (${spec.unit})</p><svg role="img" aria-label="${spec.title}"></svg><div class="keys"></div>`;
@@ -8,7 +8,7 @@ export class Spectrum {
   reset() { this.first = null; this.now = null; this.draw(); }
   push(e) { if (!this.first) this.first = e; this.now = e; }
   draw() {
-    const FS = axisPx(), CH = 0.6 * FS, T = Math.ceil(0.6 * FS), B = Math.ceil(2.4 * FS + 6), HH = T + B + Math.max(172, 4.6 * FS), { s } = this; this.svg.style.height = `${HH}px`;
+    const FS = chartPx(), CH = 0.6 * FS, T = Math.ceil(0.6 * FS), B = Math.ceil(2.4 * FS + 6), HH = T + B + Math.max(172, 4.6 * FS), { s } = this; this.svg.style.height = `${HH}px`;
     const W = this.W = this.svg.clientWidth || 400, [k0, k1] = s.k, [p0, p1] = s.decades, L = Math.ceil(4 * CH) + 14, R = CH + 4;
     const X = k => L + Math.log10(k / k0) / Math.log10(k1 / k0) * (W - L - R), Y = v => T + (p1 - Math.log10(v)) / (p1 - p0) * (HH - T - B); let h = '';
     const every = (HH - T - B) / (p1 - p0) < 1.3 * FS ? 2 : 1; for (let p = p0; p <= p1; p++) h += `<line x1="${L}" x2="${W - R}" y1="${Y(10 ** p)}" y2="${Y(10 ** p)}" stroke="var(--color-rule)"/><text x="${L - 8}" y="${Y(10 ** p) + 0.35 * FS}" text-anchor="end">${(p1 - p) % every ? '' : `10<tspan dy="${-0.4 * FS}" font-size="${0.7 * FS}">${p}</tspan>`}</text>`;
