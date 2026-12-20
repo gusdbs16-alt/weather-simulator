@@ -2,12 +2,12 @@
 import { CM1 } from '../cm1.js';
 const m = s => `<div class="eq"><math display="block">${s}</math></div>`;
 export default {
-  title: '산악파와 강풍', figcap: '연직 단면 (회색은 산, 바람은 왼쪽에서 오른쪽)', figsub: '높이 방향을 크게 늘인 그림입니다. 산의 실제 경사는 화면에 보이는 것보다 훨씬 완만합니다.',
+  title: '산악파와 강풍',
   lead: '안정한 대기의 바람이 산을 넘으면 공기가 상하로 진동하며 내부 중력파인 산악파가 발생합니다. 바람과 산의 높이를 바꾸어 연직으로 전파하는 파, 풍하측에 갇힌 파, 쇄파와 풍하측 사면 강풍을 비교합니다.',
   rates: [60, 120, 240], rate0: 1, vscale: p => 1.5 * p.U0,
   contour: { key: 'theta', step: 4, label: '온위 등치선 (4 K 간격)' },
   fields: [
-    { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '기본 변수', max: p => Math.min(Math.max(0.3 * p.U0 * p.h / 500, 0.5), 8), say: '양(빨간색)은 상승, 음(파란색)은 하강 운동입니다. 위로 전파하는 파에서는 같은 위상의 선이 고도가 높아질수록 풍상측(왼쪽)으로 기웁니다.' },
+    { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '기본 변수', max: p => Math.min(Math.max(0.3 * p.U0 * p.h / 500, 0.5), 8), say: '' },
     { key: 'up', label: '수평 바람 섭동 u − U(z)', unit: 'm/s', group: '기본 변수', max: p => Math.min(Math.max(0.6 * p.U0 * Math.max(p.h / 500, 0.2), 1), 20), say: '산이 없을 때의 바람 U(z)에서 벗어난 값입니다. 양(빨간색)은 바람이 강해진 영역, 음(파란색)은 약해지거나 방향이 바뀐 영역입니다.' },
     { key: 'u', label: '수평 바람 u', unit: 'm/s', group: '기본 변수', max: p => 2 * p.U0 + 10 * p.S, say: '전체 수평 바람입니다. 양(빨간색)은 오른쪽으로, 음(파란색)은 왼쪽으로 향합니다. 쇄파 영역에서는 바람이 0에 가까워지거나 방향이 바뀝니다.' },
     { key: 'th', label: '온위 섭동 θ′', unit: 'K', group: '기본 변수', max: p => Math.min(Math.max(4 * p.h / 500, 0.8), 15), say: '같은 고도의 처음 대기에 대한 온위의 차입니다. 위에서 내려온 공기는 온위가 높아 양(빨간색), 아래에서 올라온 공기는 음(파란색)입니다.' },
