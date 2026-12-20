@@ -10,7 +10,8 @@ R_d = 287, c_p = 1004 J/kg/K를 쓴다. 같은 θ(z), q_v(z) 사운딩에서도 
 import sys
 
 p = sys.argv[1]; s = open(p).read()
-a = "        g      = 9.81\n        rd     = 287.04\n        cp     = 1005.7\n        cpv    = 1870.0\n"
-b = "        g      = 9.81\n        rd     = 287.0\n        cp     = 1004.0\n        cpv    = 1870.0\n"
+h = "        !  cm1 defaults:\n        g      = 9.81\n"  # testcase 5의 블록에도 287.0, 1004.0이 있으므로 기본값 블록의 머리말로 찾는다
+a = h + "        rd     = 287.04\n        cp     = 1005.7\n"
+b = h + "        rd     = 287.0\n        cp     = 1004.0\n"
 assert s.count(a) == 1 and s.count(b) == 0, "CM1 r22.0의 원본 constants.F가 아니거나 이미 고쳤다"
 open(p, "w").write(s.replace(a, b))
