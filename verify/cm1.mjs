@@ -1,14 +1,16 @@
 // CM1 r22.0 비교 실행: 이 모델과 같은 사운딩·격자·물리 옵션으로 namelist와 input_sounding을 만들고 서버에서 돌린다.
-// CM1은 서버의 tmp/cm1/cm1r22.0에 빌드해 두었다 (저장소에 넣지 않음). 결과는 tmp/cm1/runs/<이름>/cm1out.nc
+// CM1은 서버의 tmp/cm1/에 빌드해 두었다 (저장소에 넣지 않음). 결과는 tmp/cm1/runs/<이름>/cm1out.nc
+// 비교에 쓰는 CM1은 R_d와 c_p를 이 모델의 값(287, 1004 J/kg/K)으로 바꿔 빌드한 것이다 (verify/cm1_constfix.py, 검토 기록 20261220_cm1-const). 원본은 287.04, 1005.7이다
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-export const ROOT = 'tmp/cm1/cm1r22.0/run';
-/** 경계층 혼합의 단위를 고친 CM1 (verify/cm1_pblfix.py, 태풍만 씀) */
-export const FIXED = 'tmp/cm1/cm1r22.0-rhofix/run';
+/** 상수를 맞춘 CM1 (verify/cm1_constfix.py) */
+export const ROOT = 'tmp/cm1/cm1r22.0-const/run';
+/** 상수를 맞추고 경계층 혼합의 단위도 고친 CM1 (verify/cm1_constfix.py + verify/cm1_pblfix.py, 태풍만 씀) */
+export const FIXED = 'tmp/cm1/cm1r22.0-const-rhofix/run';
 export const have = (root = ROOT) => fs.existsSync(`${root}/cm1.exe`);
 
 /** namelist의 "키 = 값," 줄을 바꾼다. 없는 키는 오류 */
@@ -46,7 +48,7 @@ export async function run(name, config, kv, sounding, { threads = 8, root = ROOT
   // CM1 기본 namelist의 ramp_sgs = 1은 처음 ramp_time(1800 s) 동안 아격자 난류 계수를 0부터 선형으로 키운다. 이 모델에는 그런 과정이 없으므로 끈다 (검토 기록 20261219_cm1-ramp)
   if (!('ramp_sgs' in kv)) kv = { ...kv, ramp_sgs: 0 };
   const dir = `tmp/cm1/runs/${name}`, nc = `${dir}/cm1out.nc`;
-  const key = JSON.stringify({ config, kv, sounding, ...(root === ROOT ? {} : { root, exe: createHash('sha256').update(fs.readFileSync(`${root}/cm1.exe`)).digest('hex') }),
+  const key = JSON.stringify({ config, kv, sounding, root, exe: createHash('sha256').update(fs.readFileSync(`${root}/cm1.exe`)).digest('hex'), // 실행 파일이 바뀌면 다시 계산한다
     ...(Object.keys(files).length && { files: Object.entries(files).map(([n, b]) => [n, b.toString('base64')]) }) });
   if (fs.existsSync(nc) && fs.existsSync(`${dir}/key.json`) && fs.readFileSync(`${dir}/key.json`, 'utf8') === key && fs.existsSync(`${dir}/done`)) return nc;
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });

@@ -8,7 +8,7 @@ import * as CM1 from './cm1.mjs';
 import { hill, theta0, M0, ZS as ZSH } from '../web/sims/mountain-wave/physics.js';
 const exec = promisify(execFile), KM = 1e-3;
 export const title = '산악파와 풍하측 강풍';
-export const note = '\n선형 참조 해는 `verify/mountain_wave.py`(NumPy)가 선형화한 완전 압축성 정상 방정식을 파수마다 풀어 합성한 값이다. CM1 r22.0의 설정은 `verify/cm1.mjs`의 `mountainPatch`, 진단은 `verify/mountain_cm1.py`다. 비교 영역은 x = −30~60 km, 고도 0.25~10 km이다.\n';
+export const note = '\n선형 참조 해는 `verify/mountain_wave.py`(NumPy)가 선형화한 완전 압축성 정상 방정식을 파수마다 풀어 합성한 값이다. CM1 r22.0의 설정은 `verify/cm1.mjs`의 `mountainPatch`, 진단은 `verify/mountain_cm1.py`다. CM1은 R_d와 c_p를 이 모델의 값(287, 1004 J/kg/K)으로 바꿔 빌드한 r22.0이다(`verify/cm1_constfix.py`). 비교 영역은 x = −30~60 km, 고도 0.25~10 km이다.\n';
 const X = Array.from({ length: 181 }, (_, i) => -30e3 + 500 * i), Z = Array.from({ length: 40 }, (_, k) => 250 * (k + 1)), FZ = [2000, 5000, 8000];
 const run = q => memo('mw-run', { files: ['verify/mountain_run.mjs'], args: q }, async () => JSON.parse((await exec(process.execPath, ['verify/mountain_run.mjs', JSON.stringify(q)], { maxBuffer: 1 << 27 })).stdout));
 /** 선형 참조 해. 표본 격자의 w, u와 −40~80 km에서 적분한 운동량 플럭스 */
