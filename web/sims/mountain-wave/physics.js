@@ -4,6 +4,8 @@ import { Solver, CONST } from '../../core/solver.js';
 const H = 3;
 export const N = 0.01, TH0 = 288, A = 5000, ZS = 1e4, ZTOP = 24e3, ZD = 12e3, XL = -150e3, XR = 180e3, XD = 50e3, ALPHA = 1 / 300;
 export const theta0 = z => TH0 * Math.exp(N * N * z / CONST.g);
+/** 시간 간격 [s]: h_m > 1,200 m는 강한 사면풍의 이류 안정성 때문에 2 s (명세 19 '설정') */
+export const DT = h => h > 1200 ? 2 : 3;
 export const hill = (hm, a = A) => x => { const r = Math.abs(x), t = r <= 90e3 ? 1 : r >= 130e3 ? 0 : Math.cos(Math.PI / 2 * (r - 90e3) / 40e3) ** 2; return hm * a * a / (x * x + a * a) * t; };
 
 /** [a, b]를 등간격 d로 채우고 그 바깥 길이 L을 d에서 최대 dm까지 일정 비율로 넓힌 간격 목록 */
@@ -24,7 +26,7 @@ export class Flow extends Solver {
   /** p: {U0 [m/s], h [m], S [1/s]}, o: {f: 격자 세분 배수, ext: 옆 경계를 더 멀리 두는 거리 [m], zf} */
   constructor(p, o = {}) {
     const f = o.f || 1, ext = o.ext || 0;
-    super({ xf: xfaces(500 / f, ext), zf: o.zf || zfaces(250 / f), dt: o.dt || 3 / f, ns: 4, K: 0, theta0, terrain: hill(p.h), ubar: z => p.U0 + p.S * Math.min(Math.max(z, 0), ZS) });
+    super({ xf: xfaces(500 / f, ext), zf: o.zf || zfaces(250 / f), dt: o.dt || DT(p.h) / f, ns: 4, K: 0, theta0, terrain: hill(p.h), ubar: z => p.U0 + p.S * Math.min(Math.max(z, 0), ZS) });
     const { nx, nz, NX, U, Rb, zc, xf, zf, cfg } = this;
     this.ub = Float64Array.from(zc, (z, c) => cfg.ubar(0.5 * (z + (c % NX ? zc[c - 1] : z)))); // u점의 기본장 바람
     for (let k = 0; k < nz; k++) for (let i = 0; i <= nx; i++) { const c = this.id(i, k); U[c] = 0.5 * (Rb[c] + Rb[c - 1]) * this.ub[c]; }
@@ -86,5 +88,20 @@ export class Flow extends Solver {
   surface() { let m = -Infinity, x = 0; for (let i = 0; i < this.nx; i++) { const X = this.xc[i + H]; if (X < 0 || X > 40e3) continue; const c = this.id(i, 0), d = c + this.NX, g = this.cfg.terrain(X) + 125, b = Math.max((g - this.zc[c]) / (this.zc[d] - this.zc[c]), 0), v = (1 - b) * this.q('u')(c) + b * this.q('u')(d); if (v > m) { m = v; x = X; } } return { umax: m, x }; }
   /** 고도 z0~z1, −30~60 km의 최소 ∂θ/∂z [K/m] */
   overturn(z0 = 1e3, z1 = 6e3) { let m = Infinity; const t = this.q('theta'); for (let k = 0; k < this.nz - 1; k++) for (let i = 0; i < this.nx; i++) { const X = this.xc[i + H], c = this.id(i, k), d = c + this.NX, z = 0.5 * (this.zc[c] + this.zc[d]); if (X < -30e3 || X > 60e3 || z < z0 || z > z1) continue; m = Math.min(m, (t(d) - t(c)) / (this.zc[d] - this.zc[c])); } return m; }
+}
+/** 물뜀 진단 (명세 19 '물뜀 진단'). th: 온위 [K], 규칙 격자 JX × JZ (z 우선이 아닌 행 = 높이), ground: JX의 지면 높이 [m]
+ *  → {zmin, xmin, xJ (없으면 null), jump} [m] */
+export const JX = Array.from({ length: 141 }, (_, i) => 500 * i), JZ = Array.from({ length: 49 }, (_, k) => 125 * k);
+export function jump(th, ground, xs = JX, zs = JZ) {
+  const tj = theta0(3000), nx = xs.length, zj = xs.map((_, i) => {
+    let prev = null;
+    for (let k = 0; k < zs.length; k++) { if (zs[k] < ground[i] + 125) continue; const v = th[k * nx + i];
+      if (v >= tj) return prev === null ? zs[k] : prev.z + (tj - prev.v) / (v - prev.v) * (zs[k] - prev.z); prev = { z: zs[k], v }; }
+    return NaN;
+  });
+  let im = -1; zj.forEach((z, i) => { if (!Number.isNaN(z) && (im < 0 || z < zj[im])) im = i; });
+  const zmin = zj[im], half = 0.5 * (zmin + 3000); let xJ = null;
+  for (let i = im + 1; i < nx; i++) if (zj[i] >= half) { xJ = xs[i]; break; }
+  return { zmin, xmin: xs[im], xJ, jump: zmin <= 1500 && xJ !== null, zj };
 }
 export const M0 = p => -Math.PI / 4 * 1e5 / (CONST.Rd * TH0) * N * p.U0 * p.h * p.h;

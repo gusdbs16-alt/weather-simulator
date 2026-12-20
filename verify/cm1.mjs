@@ -86,8 +86,8 @@ export const bf02Patch = (dx = 100, tmax = 1000) => ({
 });
 
 /** 산악파 (명세 19 W6~W8): 660 × 96, Δx = 500 m, Δζ = 250 m. 아격자 난류와 명시 확산 없음, 지형은 perts.dat (itern = 4)에서 읽는다 */
-export const mountainPatch = (hours = 6) => ({
-  nx: 660, ny: 1, nz: 96, dx: '500.0', dy: '500.0', dz: '250.0', dtl: '4.000', timax: (hours * 3600).toFixed(1), tapfrq: '600.0', rstfrq: `-${(hours * 3600).toFixed(1)}`, statfrq: '600.0',
+export const mountainPatch = (hours = 6, dt = 4) => ({
+  nx: 660, ny: 1, nz: 96, dx: '500.0', dy: '500.0', dz: '250.0', dtl: dt.toFixed(3), timax: (hours * 3600).toFixed(1), tapfrq: '600.0', rstfrq: `-${(hours * 3600).toFixed(1)}`, statfrq: '600.0',
   cm1setup: 0, imoist: 0, hadvordrs: 5, vadvordrs: 5, hadvordrv: 5, vadvordrv: 5, advwenos: 0, advwenov: 0, idiff: 0, icor: 0, lspgrad: 0,
   wbc: 2, ebc: 2, sbc: 1, nbc: 1, bbc: 1, tbc: 1, irdamp: 1, hrdamp: 1, zd: '12000.0', xhd: '50000.0', rdalpha: '3.3333333333e-3', isnd: 7, iwnd: 0, itern: 4, iinit: 0, iorigin: 2, umove: '0.0', vmove: '0.0',
   stretch_x: 0, stretch_z: 0, ztop: '24000.0', output_format: 2, output_filetype: 1, output_dbz: 0, output_tke: 0, output_km: 0, output_kh: 0, output_sws: 0, output_svs: 0, output_sps: 0, output_srs: 0, output_sgs: 0, output_sus: 0, output_shs: 0,

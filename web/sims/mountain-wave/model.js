@@ -28,7 +28,7 @@ export default {
   id: 'mountain-wave',
   params: [
     { key: 'U0', label: '지상 풍속 U₀', unit: 'm/s', min: 5, max: 25, step: 2.5, def: 10 },
-    { key: 'h', label: '산 높이 h_m', unit: 'm', min: 100, max: 1200, step: 100, def: 500, sub: p => `무차원 산 높이 Nh_m/U₀ = ${(N * p.h / p.U0).toFixed(2)}` },
+    { key: 'h', label: '산 높이 h_m', unit: 'm', min: 100, max: 2000, step: 100, def: 500, sub: p => `무차원 산 높이 Nh_m/U₀ = ${(N * p.h / p.U0).toFixed(2)}` },
     { key: 'S', label: '풍속의 연직 시어', unit: 'm/s/km', min: 0, max: 4, step: 0.5, def: 0 },
   ],
   view: { x: [X0 / 1e3, X1 / 1e3], z: [0, ZT / 1e3], unit: 1000, ratio: 0.42, xlabel: '산 정상에서의 수평 거리 (km)' },
