@@ -59,7 +59,7 @@ label.chk { display: inline-flex; gap: var(--space-xs); align-items: center; min
 .figs { display: grid; gap: var(--space-2xl) var(--space-xl); min-width: 0; }
 .fig { position: relative; min-width: 0; } .fig canvas { display: block; width: 100%; }
 .fig .txt { display: grid; gap: var(--space-2xs); } .fig h3 { font-size: var(--text-xl); letter-spacing: var(--tracking-display); } .fig h3 a { text-decoration: none; } .fig h3 a::after { content: ""; position: absolute; inset: 0; } .fig:hover h3 a { color: var(--color-accent); text-decoration: underline; text-decoration-thickness: 2px; }
-.fig .st { font-size: var(--text-sm); color: var(--color-muted); } .fig .txt > p:not(.st) { max-width: 46ch; }
+.fig .txt > p { max-width: 46ch; }
 .fig.side { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: var(--space-xl); align-items: center; }
 .fig.wide { display: grid; gap: var(--space-md); }
 .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--space-md); } .trio > div { display: grid; grid-template-rows: subgrid; grid-row: span 3; } /* 제목이 두 줄이어도 그림의 윗변을 맞춘다 */ .trio .cap { align-self: end; }
