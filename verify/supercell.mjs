@@ -1,4 +1,5 @@
 // 슈퍼셀 검증 표. 기준은 docs/specs/11-supercell.md
+import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -29,7 +30,7 @@ const tanh = (Us, um) => z => Us * Math.tanh(z / 3000) - um;
 const curved = (Us, cx, cy) => { const f = Us / 30, t = CM1.soundingText(P.sounding(0.014), 1e5, { top: 20500 }).trim().split('\n'); return t.map((l, i) => { if (!i) return l; const c = l.trim().split(/\s+/), z = +c[0], a = Math.PI / 2 * Math.min(z / 2000, 1); c[3] = (f * (7 * (1 - Math.cos(a)) + 24 * Math.min(Math.max(z - 2000, 0) / 4000, 1)) - cx).toFixed(4); c[4] = (f * 7 * Math.sin(a) - cy).toFixed(4); return c.join(' '); }).join('\n') + '\n'; };
 const cm1 = async (name, text) => {
   const nc = await CM1.run(name, 'supercell', sc(192, per), text, { threads: 16 });
-  return memo('sc-cm1', { files: ['verify/supercell_cm1.py'], args: { name, snd: createHash('sha256').update(text).digest('hex') }, env: pyVersion() }, async () => JSON.parse(await python(['verify/supercell_cm1.py', nc])));
+  return memo('sc-cm1', { files: ['verify/supercell_cm1.py'], args: { name, run: createHash('sha256').update(fs.readFileSync(nc.replace(/cm1out\.nc$/, 'key.json'))).digest('hex') }, env: pyVersion() }, async () => JSON.parse(await python(['verify/supercell_cm1.py', nc])));
 };
 // CM1 진단의 이름을 이 모델과 맞춘다: 직선 호도그래프는 반평면에서 찾은 폭풍
 const cmRows = (rows, straight) => rows.map(r => ({ ...r, ...(straight ? { cyc: r.cycH, anti: r.antiH, scyc: r.scycH, santi: r.santiH } : {}), corr: r.corrS }));
