@@ -9,7 +9,7 @@ import { memo } from '../scripts/cache.mjs';
 import { row, pct, python } from './util.mjs';
 const exec = promisify(execFile);
 export const title = '태풍';
-export const note = '\n잠재 강도는 tcpyPI(`verify/typhoon_pi.py`)에 이 모델의 기본장 사운딩을 넣어 구했다. P5의 CM1은 경계층 혼합 경향의 단위 오류를 고친 r22.0이다(`verify/cm1_pblfix.py`, 명세 10). 고치지 않은 r22.0과의 비교는 기준 없는 행으로 함께 적는다. CM1 설정은 `verify/cm1.mjs`의 `typhoonPatch`(시간 간격 10 s), 진단은 `verify/cm1_read.py`다. 모든 평균은 9~12일째(t = 8~12일, 96시간)의 1시간 간격 값 97개의 평균이다. Δp는 같은 시각 바깥 경계 셀과의 최하층 기압 차다.\n';
+export const note = '\n잠재 강도는 tcpyPI(`verify/typhoon_pi.py`)에 이 모델의 기본장 사운딩을 넣어 구했다. P5의 CM1은 경계층 혼합 경향의 단위 오류를 고친 r22.0이다(`verify/cm1_pblfix.py`, 명세 10). 고치지 않은 r22.0과의 비교는 기준 없는 행으로 함께 적는다. 두 CM1 모두 R_d와 c_p를 이 모델의 값(287, 1004 J/kg/K)으로 바꿔 빌드했다(`verify/cm1_constfix.py`). CM1 설정은 `verify/cm1.mjs`의 `typhoonPatch`(시간 간격 10 s), 진단은 `verify/cm1_read.py`다. 모든 평균은 9~12일째(t = 8~12일, 96시간)의 1시간 간격 값 97개의 평균이다. Δp는 같은 시각 바깥 경계 셀과의 최하층 기압 차다.\n';
 const CASES = [['기본 (28 °C, C_K/C_D 1.0)', 28, 1], ['26 °C', 26, 1], ['30 °C', 30, 1], ['C_K/C_D 0.5', 28, 0.5], ['C_K/C_D 1.5', 28, 1.5]];
 const f1 = v => v.toFixed(1), km = v => (v / 1000).toFixed(0);
 /** 이 모델 한 경우 (따로 프로세스, 결과 저장) */

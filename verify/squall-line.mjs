@@ -10,7 +10,7 @@ import { summary } from '../tests/squall-line.mjs';
 import { ground } from '../web/sims/squall-line/physics.js';
 import { sounding } from '../web/sims/convective-cell/physics.js';
 export const title = '스콜선과 하층 시어';
-export const note = '\nS3, S4의 값은 두 모델 모두 q_v0에 0, ±0.01, ±0.02 g/kg을 더한 5회 계산의 평균이고 괄호 안은 5회의 범위다. CM1 r22.0의 설정은 `verify/squall-line.mjs`의 `patch`, 진단은 `verify/squall_cm1.py`다. 전선 속도는 지면 기준이다.\n';
+export const note = '\nS3, S4의 값은 두 모델 모두 q_v0에 0, ±0.01, ±0.02 g/kg을 더한 5회 계산의 평균이고 괄호 안은 5회의 범위다. CM1 r22.0의 설정은 `verify/squall-line.mjs`의 `patch`, 진단은 `verify/squall_cm1.py`다. CM1은 R_d와 c_p를 이 모델의 값(287, 1004 J/kg/K)으로 바꿔 빌드한 r22.0이다(`verify/cm1_constfix.py`). 전선 속도는 지면 기준이다.\n';
 const MEM = [0, -0.02, -0.01, 0.01, 0.02], N = Number(process.env.VERIFY_JOBS) || 4;
 /** CPU N개 안에서 차례로 띄운다 */
 let used = 0; const wait = []; const pool = async (n, f) => { while (used + n > Math.max(N, n)) await new Promise(ok => wait.push(ok)); used += n; try { return await f(); } finally { used -= n; wait.splice(0).forEach(ok => ok()); } };

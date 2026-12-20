@@ -5,7 +5,7 @@ import * as P from '../web/sims/convective-cell/physics.js';
 import * as CM1 from './cm1.mjs';
 import { row, pct, python } from './util.mjs';
 export const title = '대류셀';
-export const note = '\nCM1 r22.0은 전체 폭 160 km를 계산하고, 이 모델은 x = 0을 대칭면으로 둔 반쪽을 계산해 누적 강수를 2배한다. CM1 설정은 `verify/cm1.mjs`의 `cellPatch`, 진단은 `verify/cm1_read.py`다.\n';
+export const note = '\nCM1 r22.0은 전체 폭 160 km를 계산하고, 이 모델은 x = 0을 대칭면으로 둔 반쪽을 계산해 누적 강수를 2배한다. CM1 설정은 `verify/cm1.mjs`의 `cellPatch`, 진단은 `verify/cm1_read.py`다. CM1은 R_d와 c_p를 이 모델의 값(287, 1004 J/kg/K)으로 바꿔 빌드한 r22.0이다(`verify/cm1_constfix.py`).\n';
 const e = v => v.toExponential(1), min = t => (t / 60).toFixed(0);
 /** CM1 행에서 명세 13의 요약 (첫 정점, 60분 강수, 최고 구름 꼭대기) */
 function cm1Summary(rows) {
