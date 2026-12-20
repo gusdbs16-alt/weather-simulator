@@ -35,7 +35,7 @@ export function config(p, opt = {}) {
   return {
     geom: 'slab', xf: uniform(L, Math.round(L / dx)), zf: uniform(TOP, Math.round(TOP / dx)), dt: opt.dt || 3 * dx / 500, ns: 6,
     theta0: interp(snd, 'th'), qv0: interp(snd, 'qv'), water: ['v', 'c', 'r'], micro: 'kessler',
-    turb: { kind: 'smag', Pr: 1 / 3 }, damp: { zd: 15e3, xd: 10e3, alpha: 1 / 300 }, snd, ...opt.cfg,
+    turb: { kind: 'smag', Pr: 1 / 3, form: 'cm1' }, damp: { zd: 15e3, xd: 10e3, alpha: 1 / 300 }, snd, ...opt.cfg,
   };
 }
 
