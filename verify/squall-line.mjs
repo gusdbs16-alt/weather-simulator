@@ -10,7 +10,7 @@ import { summary } from '../tests/squall-line.mjs';
 import { ground } from '../web/sims/squall-line/physics.js';
 import { sounding } from '../web/sims/convective-cell/physics.js';
 export const title = '스콜선과 하층 시어';
-export const note = '\nS3, S4의 값은 두 모델 모두 q_v0에 0, ±0.01, ±0.02 g/kg을 더한 5회 계산의 평균이고 괄호 안은 5회의 범위다. CM1 r22.0의 설정은 `verify/squall-line.mjs`의 `patch`, 진단은 `verify/squall_cm1.py`다. CM1은 R_d와 c_p를 이 모델의 값(287, 1004 J/kg/K)으로 바꿔 빌드한 r22.0이다(`verify/cm1_constfix.py`). 전선 속도는 지면 기준이다.\n';
+export const note = '\nS3, S4의 값은 두 모델 모두 q_v0에 0, ±0.01, ±0.02 g/kg을 더한 5회 계산의 평균이고 괄호 안은 그 범위다. ΔU = 20 m/s, q_v0 = 13 g/kg만 q_v0 = 12.98~13.02 g/kg을 0.002 g/kg 간격으로 나눈 21회 계산의 평균과 범위다 (명세 21). CM1 r22.0의 설정은 `verify/squall-line.mjs`의 `patch`, 진단은 `verify/squall_cm1.py`다. CM1은 R_d와 c_p를 이 모델의 값(287, 1004 J/kg/K)으로 바꿔 빌드한 r22.0이다(`verify/cm1_constfix.py`). 전선 속도는 지면 기준이다.\n';
 const MEM = [0, -0.02, -0.01, 0.01, 0.02], N = Number(process.env.VERIFY_JOBS) || 4;
 /** CPU N개 안에서 차례로 띄운다 */
 let used = 0; const wait = []; const pool = async (n, f) => { while (used + n > Math.max(N, n)) await new Promise(ok => wait.push(ok)); used += n; try { return await f(); } finally { used -= n; wait.splice(0).forEach(ok => ok()); } };
@@ -24,6 +24,8 @@ const cm1 = (dU, q0) => pool(4, async () => {
   return summary(await memo('sq-cm1', { files: ['verify/squall_cm1.py', 'web/sims/squall-line/physics.js'], args: { dU, q0, run: createHash('sha256').update(fs.readFileSync(nc.replace(/cm1out\.nc$/, 'key.json'))).digest('hex') }, env: pyVersion() }, async () => JSON.parse(await python(['verify/squall_cm1.py', nc]))), dU);
 });
 const q5 = q0 => MEM.map(d => Number((q0 + d).toFixed(2))), mean = (a, k) => a.reduce((s, r) => s + r[k], 0) / a.length;
+/** 판정에 쓰는 q_v0 목록: 보통 5회, ΔU = 20 m/s·q_v0 = 13 g/kg만 12.98~13.02 g/kg을 0.002 간격으로 나눈 21회 (명세 21 '5회와 21회') */
+const members = (dU, q0) => dU === 20 && q0 === 13 ? Array.from({ length: 21 }, (_, k) => Number((q0 + 0.002 * (k - 10)).toFixed(3))) : q5(q0);
 const show = (a, k, n) => `${mean(a, k).toFixed(n)} (${Math.min(...a.map(r => r[k])).toFixed(n)}~${Math.max(...a.map(r => r[k])).toFixed(n)})`, e = v => v.toExponential(1);
 const line = v => [show(v, 'w', 1), show(v, 'rain', 0), show(v, 'speed', 1), show(v, 'C', 1), show(v, 'tilt', 1)].join(', ');
 /** S3의 허용 폭으로 두 5회 평균을 비교한다 */
@@ -35,9 +37,9 @@ const cmp = (a, r, tolC, tilt) => {
 export default async () => {
   const rows = [], have = CM1.have(), cases = [[0, 14], [5, 14], [10, 14], [15, 14], [20, 14], [25, 14], [20, 13], [20, 16]], key = (a, b) => `${a}/${b}`;
   // CM1을 먼저 줄 세우고 이 모델의 계산을 뒤에 둔다
-  const ref = {}, me = {}; for (const [d, q] of cases) ref[key(d, q)] = have ? Promise.all(q5(q).map(v => cm1(d, v))) : null;
+  const ref = {}, me = {}; for (const [d, q] of cases) ref[key(d, q)] = have ? Promise.all(members(d, q).map(v => cm1(d, v))) : null;
   const still = memo('sq-run', { files: ['verify/squall_run.mjs'], args: { still: true, dU: 25, q0: 16 } }, () => pool(1, async () => JSON.parse((await promisify(execFile)(process.execPath, ['verify/squall_run.mjs', '{"still":true,"dU":25,"q0":16}'])).stdout)));
-  for (const [d, q] of cases) me[key(d, q)] = Promise.all(q5(q).map(v => run({ dU: d, q0: v })));
+  for (const [d, q] of cases) me[key(d, q)] = Promise.all(members(d, q).map(v => run({ dU: d, q0: v })));
   const five = o => Promise.all(q5(14).map(q0 => run({ q0, ...o }))), fixed = five({ dU: 10, move: 0 }), wide = [0, 10].map(dU => five({ dU, L: 1200e3 }));
   const s1 = await still; rows.push(row('S1 기본장 유지 (기포 없음, ΔU = 25 m/s, q_v0 = 16 g/kg, 1시간): 최대 |w|, |u − ū|, |θ − θ̄|, |q_v − q̄_v|, 확산 수', '0', `${e(s1.w)}, ${e(s1.u)} m/s, ${e(s1.th)} K, ${e(s1.qv)} kg/kg, ${e(s1.K)}`, '10⁻⁶, 10⁻⁶ m/s, 10⁻⁶ K, 10⁻⁹ kg/kg 이하, 0', s1.w <= 1e-6 && s1.u <= 1e-6 && s1.th <= 1e-6 && s1.qv <= 1e-9 && s1.K === 0));
   const A = {}; for (const k in me) A[k] = await me[k];
