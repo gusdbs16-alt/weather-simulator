@@ -33,16 +33,20 @@ const cm1 = async (name, text) => {
   return memo('sc-cm1', { files: ['verify/supercell_cm1.py'], args: { name, run: createHash('sha256').update(fs.readFileSync(nc.replace(/cm1out\.nc$/, 'key.json'))).digest('hex') }, env: pyVersion() }, async () => JSON.parse(await python(['verify/supercell_cm1.py', nc])));
 };
 // CM1 진단의 이름을 이 모델과 맞춘다: 직선 호도그래프는 반평면에서 찾은 폭풍
-const cmRows = (rows, straight) => rows.map(r => ({ ...r, ...(straight ? { cyc: r.cycH, anti: r.antiH, scyc: r.scycH, santi: r.santiH } : {}), corr: r.corrS }));
+const cmRows = (rows, straight) => rows.map(r => ({ ...r, ...(straight ? { cyc: r.cycH, anti: r.antiH, scyc: r.scycH, santi: r.santiH, cycs: r.cycsH, antis: r.antisH } : {}), corr: r.corrS }));
 
 const PER = [[30, 60], [60, 90], [90, 120]], f1 = v => v.toFixed(1), f0 = v => v.toFixed(0), e = v => v.toExponential(1);
 const three = (s, key, g = v => v) => PER.map(([a, b]) => avg(s, key, a, b, g));
 const rel = (a, r) => a.map((v, i) => v / r[i] - 1), within = (x, tol) => x.every(v => Math.abs(v) <= tol), list = (a, g = f1) => a.map(g).join(', ');
 const dist = (p, q) => { const d = [0, 1].map(i => { const x = Math.abs(p[i] - q[i]) / 1000 % L; return Math.min(x, L - x); }); return Math.hypot(...d); };
 const rainAt = s => s.at(-1).rain / 1e9; // 2시간 누적 강수 [Mt]
-/** 95~120분의 6개 시각에서 두 모델 모두 폭풍이 있는 시각의 위치 차이 평균 [km]과 그 시각 수 */
-const where = (a, r, pos, val) => {
-  const d = []; for (let t = 5700; t <= 7200; t += 300) { const x = a.find(o => o.t === t), y = r.find(o => o.t === t); if (x && y && Math.abs(x[val]) >= 50 && Math.abs(y[val]) >= 50) d.push(dist(x[pos], y[pos])); }
+/**
+ * 95~120분의 6개 시각에서 구한 위치 차이의 평균 [km]과 시각 수 (두 모델 모두 세포가 있는 시각만). pos: 'cycs' 또는 'antis' (세포 목록, 강한 순서).
+ * 한 시각의 위치 차이는 각 모델의 가장 강한 세포에서 상대 모델의 가장 가까운 세포까지의 거리 둘 가운데 큰 값이다 (명세 11 '두 폭풍의 위치')
+ */
+const where = (a, r, pos) => {
+  const d = [], near = (p, list) => Math.min(...list.map(q => dist(p, q)));
+  for (let t = 5700; t <= 7200; t += 300) { const x = a.find(o => o.t === t)?.[pos], y = r.find(o => o.t === t)?.[pos]; if (x?.length && y?.length) d.push(Math.max(near(x[0], y), near(y[0], x))); }
   return { d: d.length ? d.reduce((s, v) => s + v) / d.length : NaN, n: d.length };
 };
 
@@ -85,9 +89,9 @@ export default async () => {
       rows.push(row(`${nm}: ${sym} [m²/s²]`, list(y, f0), `${list(x, f0)} (차이 ${list(d.map(v => v * 100))} %)`, Us >= 20 ? '±30 %' : '비교만', Us >= 20 ? within(d, 0.3) : null));
     }
     if (Us < 20) return;
-    for (const [pos, val, sym] of curved ? [['cyc', 'scyc', '반시계'], ['anti', 'santi', '시계']] : [['cyc', 'scyc', '반시계']]) {
-      const q = where(a, r, pos, val), last = o => o.at(-1)[pos].map(v => f0(v / 1000)).join(', ');
-      rows.push(row(`${nm}: ${sym} 방향 폭풍의 위치 차이 (95~120분, 두 모델 모두 |UH_s| ≥ 50 m²/s²인 시각의 평균) [km]; 2시간의 위치`, `CM1 (${last(r)})`, `${f1(q.d)} (${q.n}개 시각); (${last(a)})`, '10 km 이내, 4개 시각 이상', q.n >= 4 && q.d <= 10));
+    for (const [pos, sym] of curved ? [['cyc', '반시계'], ['anti', '시계']] : [['cyc', '반시계']]) {
+      const q = where(a, r, `${pos}s`), last = o => o.at(-1)[pos].map(v => f0(v / 1000)).join(', ');
+      rows.push(row(`${nm}: ${sym} 방향 폭풍의 위치 차이 (95~120분, 가장 강한 세포와 상대 모델의 가장 가까운 세포 사이 거리, 두 모델 모두 세포가 있는 시각의 평균) [km]; 2시간의 위치`, `CM1 (${last(r)})`, `${f1(q.d)} (${q.n}개 시각); (${last(a)})`, '10 km 이내, 4개 시각 이상', q.n >= 4 && q.d <= 10));
     }
   };
   for (const [k, Us] of [['s10', 10], ['s20', 20], ['s30', 30], ['s40', 40]]) await cmp(k, Us, false);

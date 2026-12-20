@@ -67,6 +67,19 @@ export function initial(g, th = (x, y, z) => bubble(Math.hypot(x, y), z)) {
 }
 
 /**
+ * 폭풍 UH의 세포 (명세 11 '두 폭풍의 위치'): sign·UH_s ≥ 50 m²/s²인 격자점을 강한 순서로 보며, 앞서 고른 곳에서 8 km 이상 떨어진 것만 최대 4개 고른다.
+ * s: UH_s(i + nx j), x, y: 셀 중심 좌표 [m]. half: 직선 호도그래프면 sign = +1은 y < 0, sign = −1은 y > 0에서만 찾는다. 돌려주는 값은 [x, y, UH_s]의 목록
+ */
+export function cells(s, x, y, sign, half) {
+  const nx = x.length, ny = y.length, Lx = nx * (x[1] - x[0]), Ly = ny * (y[1] - y[0]), c = [], got = [];
+  const wrap = (d, L) => { d = Math.abs(d) % L; return Math.min(d, L - d); };
+  for (let j = 0; j < ny; j++) { if (half && sign * y[j] >= 0) continue; for (let i = 0; i < nx; i++) { const b = s[i + nx * j]; if (sign * b >= 50) c.push([x[i], y[j], b]); } }
+  c.sort((p, q) => sign * (q[2] - p[2]));
+  for (const r of c) { if (got.every(h => Math.hypot(wrap(h[0] - r[0], Lx), wrap(h[1] - r[1], Ly)) >= 8000)) got.push(r); if (got.length === 4) break; }
+  return got;
+}
+
+/**
  * 명세 11의 진단 (5분마다). P: 원시 변수 [θ_m′, p′, u, v, w, q_v, q_c, q_r] (gpu.js read('P', …)), rain: 기둥의 누적 강수 [kg/m²].
  * straight: 직선 호도그래프면 반시계 방향 폭풍을 y < 0, 시계 방향 폭풍을 y > 0에서 찾는다
  */
@@ -99,5 +112,5 @@ export function diagnose(g, P, rain, straight = true) {
   let corr = null;
   if (sw.length > 20) { const n = sw.length, mw = sw.reduce((a, b) => a + b) / n, mz = sz.reduce((a, b) => a + b) / n; let a = 0, b = 0, c = 0; for (let m = 0; m < n; m++) { a += (sw[m] - mw) * (sz[m] - mz); b += (sw[m] - mw) ** 2; c += (sz[m] - mz) ** 2; } corr = a / Math.sqrt(b * c); }
   let rt = 0; for (const r of rain) rt += r;
-  return { wmax, wmin, zmax, zmin, uhmax, uhmin, cyc: cyc.slice(0, 2), anti: anti.slice(0, 2), scyc: cyc[2], santi: anti[2], corr, n: sw.length, rain: rt * dx * dy };
+  return { wmax, wmin, zmax, zmin, uhmax, uhmin, cyc: cyc.slice(0, 2), anti: anti.slice(0, 2), scyc: cyc[2], santi: anti[2], cycs: cells(s, x, y, 1, straight), antis: cells(s, x, y, -1, straight), corr, n: sw.length, rain: rt * dx * dy };
 }

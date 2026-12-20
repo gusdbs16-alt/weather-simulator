@@ -24,6 +24,23 @@ def at(a):
     return [float(x[i]), float(y[j])]
 
 
+def cells(a, sign, half=False):
+    """세포 (physics.js의 cells와 같음): sign·UH_s ≥ 50인 곳을 강한 순서로, 앞서 고른 곳에서 8 km 이상 떨어진 것만 최대 4개. half면 sign = +1은 y < 0, −1은 y > 0"""
+    L = len(x) * dx
+    per = lambda q: min(abs(q) % L, L - abs(q) % L)
+    v = sign * a
+    if half:
+        v = np.where((sign * y < 0)[:, None], v, -np.inf)
+    got = []
+    for idx in np.argsort(-v, axis=None, kind='stable'):
+        j, i = np.unravel_index(idx, v.shape)
+        if v[j, i] < 50 or len(got) == 4:
+            break
+        if all(np.hypot(per(h[0] - x[i]), per(h[1] - y[j])) >= 8000 for h in got):
+            got.append([float(x[i]), float(y[j]), float(a[j, i])])
+    return got
+
+
 rows = []
 for n in range(len(t)):
     w = cen('winterp', n)
@@ -43,6 +60,7 @@ for n in range(len(t)):
     ss, sn = np.where(south[:, None], s, -np.inf), np.where(north[:, None], s, np.inf)
     r['cycH'], r['antiH'] = at(ss), at(-sn)
     r['scycH'], r['santiH'] = float(ss.max()), float(sn.min())
+    r['cycs'], r['antis'], r['cycsH'], r['antisH'] = cells(s, 1), cells(s, -1), cells(s, 1, True), cells(s, -1, True)
     # 회전하는 상승류의 정도: 3~6 km의 w > 5 m/s에서 |w ζ| 가중 부호, 그리고 w와 |ζ| 중심의 겹침
     r['corr'] = float(np.corrcoef(a, b)[0, 1]) if m.sum() > 20 else None
     h = y[None, :, None] < 0
