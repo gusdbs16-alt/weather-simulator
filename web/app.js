@@ -42,7 +42,7 @@ class Lab {
       <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">초기화</button>
         <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" ${i === c.rate0 ? 'selected' : ''}>${this.T.rate(r)}</option>`).join('')}</select></label>
         <span class="clock"><b id="clk">0:00</b> <span id="real"></span></span></div>
-      <div class="bar"><label>채색 변수 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <div class="bar"><label>컬러바 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>${c.arrowLabel || '바람 벡터'}</label>${c.particles === null ? '' : `<label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>`}
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
       <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}">${c.volume ? `<figure class="view"><figcaption>${c.volume.cap}</figcaption><canvas id="sw" class="turn" tabindex="0" role="img" aria-label="${c.title}의 3차원 그림 (드래그 또는 방향키로 회전)"></canvas></figure>` : ''}<figure class="view ${c.volume ? '' : 'wide'}">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${c.volume ? '수평 단면' : this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas>${c.figsub ? `<p class="figsub">${c.figsub}</p>` : ''}<div class="tip" hidden></div></figure>
@@ -51,8 +51,7 @@ class Lab {
       <p class="msg" id="msg" role="status"></p>
     </section>
     <aside class="side"><h2>실험 변수</h2><div id="ctl"></div>
-      <div class="row"><button type="button" class="btn" id="apply">변경값 적용</button><button type="button" class="btn" id="def">기본값</button></div>
-      <p class="hint">다시 실행하면 이전 실험의 시계열이 회색으로 함께 표시됩니다.</p></aside></div>
+      <div class="row"><button type="button" class="btn" id="apply">변경값 적용</button><button type="button" class="btn" id="def">기본값</button></div></aside></div>
     <div class="charts" id="charts"></div><p class="csv"><button type="button" class="btn" id="csv">시계열을 CSV로 저장</button></p>
     <section class="part"><h2>수치 실험</h2><ol class="steps">${c.lessons.map((l, i) => `<li><h3>${l.title}</h3><p>${l.text}</p>${l.set ? `<button type="button" class="btn" data-l="${i}">${l.btn || '이 설정으로 실행'}</button>` : ''}</li>`).join('')}</ol></section>
     <section class="part"><h2>역학적 해석</h2><div class="two">${c.why.map(w => `<section><h3>${w.title}</h3>${w.html}</section>`).join('')}</div></section>

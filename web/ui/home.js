@@ -6,11 +6,10 @@ import { GlobeView } from './globe.js';
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 /** 저장된 장 → Float32Array. 16비트 또는 8비트 정수에 max를 곱한다 */
 const open = f => { const b = bytes(f.d), q = f.b === 16 ? new Int16Array(b.buffer) : new Int8Array(b.buffer), o = new Float32Array(q.length), s = f.m / (f.b === 16 ? 32767 : 127); for (let i = 0; i < q.length; i++) o[i] = q[i] * s; return o; };
-const state = rep => { if (!rep) return '검증 기록이 없습니다'; const bad = rep.rows.filter(r => r.pass === false).length; return `검증 ${rep.rows.filter(r => r.pass).length}개 통과${bad ? `, <span class="no">${bad}개 미달</span>` : ''}`; };
 const ruler = ([, label, w]) => `<div class="bar-km" aria-hidden="true"><i style="width:${w * 100}%"></i>${label}</div>`;
 
-function article({ s, c, rep }) {
-  const g = c.figure, txt = `<div class="txt"><h3><a href="#${s.id}">${heading(s)}</a></h3><p>${g.text}</p><p class="st">${g.cap}. ${state(rep)}</p></div>`, cv = (i, l) => `<canvas data-f="${s.id}:${i}" role="img" aria-label="${c.title}: ${l}"></canvas>`;
+function article({ s, c }) {
+  const g = c.figure, txt = `<div class="txt"><h3><a href="#${s.id}">${heading(s)}</a></h3><p>${g.text}</p></div>`, cv = (i, l) => `<canvas data-f="${s.id}:${i}" role="img" aria-label="${c.title}: ${l}"></canvas>`;
   if (g.shape === 'trio') return `<article class="fig wide">${txt}<div class="trio">${g.fields.map((f, i) => `<div><p class="cap">${f[2]}</p><div>${cv(i, f[2])}</div>${i ? '' : ruler(g.bar)}</div>`).join('')}</div></article>`;
   if (g.shape === 'wide') return `<article class="fig wide">${txt}<div><div>${cv(0, g.cap)}</div>${ruler(g.bar)}</div></article>`;
   return `<article class="fig side"><div><div>${cv(0, g.cap)}</div>${ruler(g.bar)}</div>${txt}</article>`;
