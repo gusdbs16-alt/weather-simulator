@@ -21,8 +21,8 @@ export default {
   charts: [
     { title: '연직 속도의 최댓값과 최솟값', unit: 'm/s', lines: [{ key: 'wmax', label: '최대 상승 속도' }, { key: 'wmin', label: '최대 하강 속도', dash: 1 }] },
     { title: '구름 꼭대기 (q_c ≥ 0.1 g/kg)', unit: 'km', lines: [{ key: 'top', label: '구름 꼭대기' }] },
-    { title: '지면 최대 강수율', unit: 'mm/h', lines: [{ key: 'rate', label: '지면 최대 강수율' }] },
-    { title: '누적 강수 (전체 폭, 단면 폭 1 m당)', unit: 't/m', lines: [{ key: 'rain', label: '누적 강수' }] },
+    { title: '지면 최대 강수율', unit: 'mm/h', floor: 1, lines: [{ key: 'rate', label: '지면 최대 강수율' }] },
+    { title: '누적 강수 (전체 폭, 단면 폭 1 m당)', unit: 't/m', floor: 1, lines: [{ key: 'rain', label: '누적 강수' }] },
     { title: '최하층 온위 섭동의 최솟값', unit: 'K', lines: [{ key: 'thmin', label: '최하층 θ′ 최솟값' }] },
   ],
   lessons: [
@@ -34,7 +34,7 @@ export default {
   ],
   why: [
     { title: '조건부 불안정과 자유 대류 고도', html: '<p>상승하는 공기덩이는 포화되지 않았으면 건조단열감률로, 포화되었으면 잠열 방출에 의해 그보다 작은 습윤단열감률로 냉각됩니다. 주변 대기의 기온감률이 두 값 사이에 있으면 불포화 공기는 안정하고 포화 공기는 불안정하며, 이를 조건부 불안정이라고 합니다. 들어 올려진 공기덩이가 상승 응결 고도에서 포화된 뒤 주변보다 가벼워지는(가온도가 주변보다 높아지는) 고도, 곧 자유 대류 고도에 도달하면 스스로 상승합니다.</p>' },
-    { title: '부력과 수적 부하', html: `${m('<mrow><mi>B</mi><mo>=</mo><mi>g</mi><mfrac><msubsup><mi>θ</mi><mi>ρ</mi><mo>′</mo></msubsup><msub><mover><mi>θ</mi><mo>¯</mo></mover><mi>ρ</mi></msub></mfrac><mo>≈</mo><mi>g</mi><mrow><mo>(</mo><mfrac><msup><mi>θ</mi><mo>′</mo></msup><mover><mi>θ</mi><mo>¯</mo></mover></mfrac><mo>+</mo><mn>0.61</mn><msubsup><mi>q</mi><mi>v</mi><mo>′</mo></msubsup><mo>−</mo><msub><mi>q</mi><mi>c</mi></msub><mo>−</mo><msub><mi>q</mi><mi>r</mi></msub><mo>)</mo></mrow></mrow>')}<p>θ_ρ는 밀도 온위이고, 윗줄은 처음 대기의 값, ′는 그에 대한 섭동입니다. 혼합비 q는 kg/kg 단위입니다. 응결 잠열은 θ′을 증가시켜 부력을 키우지만, 구름물과 빗물의 무게(q_c, q_r)는 부력을 감소시킵니다. 1 g/kg의 물은 약 0.3 K의 온위 섭동에 해당하는 부력을 상쇄합니다. 부력에 의한 기압 섭동도 연직 가속도를 일부 상쇄하므로, 상승 속도는 부력만으로 계산한 값보다 작습니다.</p>` },
+    { title: '부력과 수적 부하', html: `${m('<mrow><mi>B</mi><mo>=</mo><mi>g</mi><mfrac><msub><mrow><mi>θ</mi><mo lspace="0" rspace="0">′</mo></mrow><mi>ρ</mi></msub><msub><mover accent="true"><mi>θ</mi><mo>‾</mo></mover><mi>ρ</mi></msub></mfrac><mo>≈</mo><mi>g</mi><mrow><mo>(</mo><mfrac><mrow><mi>θ</mi><mo lspace="0" rspace="0">′</mo></mrow><mover accent="true"><mi>θ</mi><mo>‾</mo></mover></mfrac><mo>+</mo><mn>0.61</mn><msub><mrow><mi>q</mi><mo lspace="0" rspace="0">′</mo></mrow><mi>v</mi></msub><mo>−</mo><msub><mi>q</mi><mi>c</mi></msub><mo>−</mo><msub><mi>q</mi><mi>r</mi></msub><mo>)</mo></mrow></mrow>')}<p>θ_ρ는 밀도 온위이고, 윗줄은 처음 대기의 값, ′는 그에 대한 섭동입니다. 혼합비 q는 kg/kg 단위입니다. 응결 잠열은 θ′을 증가시켜 부력을 키우지만, 구름물과 빗물의 무게(q_c, q_r)는 부력을 감소시킵니다. 1 g/kg의 물은 약 0.3 K의 온위 섭동에 해당하는 부력을 상쇄합니다. 부력에 의한 기압 섭동도 연직 가속도를 일부 상쇄하므로, 상승 속도는 부력만으로 계산한 값보다 작습니다.</p>` },
     { title: '강수의 증발과 하강류', html: '<p>빗물이 구름 아래의 불포화 공기로 떨어지면 증발하면서 공기를 냉각시킵니다. 냉각된 공기는 음의 부력을 얻어 하강하며, 빗물의 무게도 하강을 돕습니다. 하강류가 지면에 도달하면 냉기가 수평으로 퍼져 냉기 외출류를 이루며, 그 선단을 돌풍전선이라고 합니다.</p>' },
     { title: '단일 셀의 소멸', html: '<p>연직 시어가 없으면 강수가 상승류가 있던 자리로 떨어집니다. 강수에 의해 형성된 하강류와 냉기가 상승류 아래로 들어오는 따뜻하고 습윤한 공기를 차단하므로, 셀은 한 시간 안팎에 약해집니다. Byers and Braham (1949)이 관측을 바탕으로 제시한 발달기·성숙기·소멸기의 생애주기에 해당합니다. 연직 시어가 있으면 상승류와 하강류가 분리되어 셀이 오래 유지되거나 새 셀이 조직적으로 형성됩니다.</p>' },
   ],

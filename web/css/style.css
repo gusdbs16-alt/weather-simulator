@@ -131,3 +131,6 @@ th { text-align: left; font-weight: 600; color: var(--color-muted); white-space:
   th:first-child, td:first-child { position: sticky; left: 0; background: var(--color-paper); min-width: 8.5rem; max-width: 10rem; } td { min-width: 6rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+/* 본문 속 수식 (ui/inline.js): 아래첨자가 줄 간격을 벌리지 않게, 윗줄은 글자 위에 */
+sub { font-size: 0.72em; line-height: 0; vertical-align: -0.28em; }
+.ob { position: relative; display: inline-block; line-height: 1; } .ob::before { content: ''; position: absolute; left: 0.08em; right: 0.04em; top: 0.17em; border-top: 0.07em solid currentColor; } .ob.up::before { top: -0.05em; }

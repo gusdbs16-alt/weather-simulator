@@ -7,6 +7,7 @@ import { Chart } from './ui/chart.js';
 import { lut } from './ui/colors.js';
 import { VolumeView } from './ui/volume.js';
 import { Spectrum } from './ui/spectrum.js';
+import { inline, plain } from './ui/inline.js';
 
 const num = (v, p) => typeof v === 'function' ? v(p) : v, show = (q, v) => q.fmt ? q.fmt(v) : `${v}${q.unit ? ' ' + q.unit : ''}`;
 const $ = (q, r = document) => r.querySelector(q), main = $('#main');
@@ -45,7 +46,7 @@ class Lab {
       <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">초기화</button>
         <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" title="${this.T.rate(r)}" ${i === c.rate0 ? 'selected' : ''}>${SPEED(i - c.rate0)}</option>`).join('')}</select></label>
         <span class="clock"><b id="clk"></b> <span id="real"></span></span></div>
-      <div class="bar"><label>컬러바 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <div class="bar"><label>컬러바 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${plain(f.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>${c.arrowLabel || '바람 벡터'}</label>${c.particles === null ? '' : `<label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>`}
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
       <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}">${c.volume ? `<figure class="view"><figcaption>${c.volume.cap}</figcaption><canvas id="sw" class="turn" tabindex="0" role="img" aria-label="${c.title}의 3차원 그림 (드래그 또는 방향키로 회전)"></canvas></figure>` : ''}<figure class="view ${c.volume ? '' : 'wide'}">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${c.volume ? '수평 단면' : this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas>${c.figsub ? `<p class="figsub">${c.figsub}</p>` : ''}<div class="tip" hidden></div></figure>
@@ -60,7 +61,7 @@ class Lab {
     <section class="part"><h2>역학적 해석</h2><div class="two">${c.why.map(w => `<section><h3>${w.title}</h3>${w.html}</section>`).join('')}</div></section>
     <section class="part"><h2>한계와 참고문헌</h2><div class="two"><section><h3>모델의 한계</h3><ul>${c.limits.map(x => `<li>${x}</li>`).join('')}</ul></section>
       <section><h3>참고문헌</h3><ul>${c.refs.map(x => `<li>${x}</li>`).join('')}</ul></section></div>${proof(rep, c.trust)}</section>`;
-    $('#play').onclick = () => this.toggle(); $('#reset').onclick = () => this.restart(false); $('#apply').onclick = () => this.restart(true);
+    inline(main); $('#play').onclick = () => this.toggle(); $('#reset').onclick = () => this.restart(false); $('#apply').onclick = () => this.restart(true);
     $('#def').onclick = () => { for (const q of this.m.params) this.p[q.key] = q.def; this.controls(); };
     $('#rate').onchange = e => { this.rate = +e.target.value; this.real = 0; $('#real').textContent = ''; };
     $('#field').onchange = e => { this.setField(e.target.value); }; $('#csv').onclick = () => this.csv();
@@ -74,6 +75,7 @@ class Lab {
   controls() {
     $('#ctl').innerHTML = this.m.params.map(q => q.type === 'bool' ? `<p class="ctl"><label class="chk"><input type="checkbox" data-k="${q.key}" ${this.p[q.key] ? 'checked' : ''}>${q.label}</label></p>`
       : `<div class="ctl"><div><label for="c-${q.key}">${q.label}</label><output>${show(q, this.p[q.key])}</output></div><input type="range" id="c-${q.key}" data-k="${q.key}" min="${q.min}" max="${q.max}" step="${q.step}" value="${this.p[q.key]}">${q.sub ? `<small>${q.sub(this.p)}</small>` : ''}</div>`).join('');
+    inline($('#ctl'));
     $('#ctl').oninput = e => { const q = this.m.params.find(x => x.key === e.target.dataset.k); this.p[q.key] = q.type === 'bool' ? e.target.checked : +e.target.value; if (q.type !== 'bool') e.target.parentElement.querySelector('output').textContent = show(q, this.p[q.key]); if (q.sub) e.target.parentElement.querySelector('small').textContent = q.sub(this.p); };
   }
   need() { const v = this.c.hov; return [...new Set([this.field.key, ...(v ? [v.key, v.contour.key] : []), ...(this.c.contour ? [this.c.contour.key] : [])])]; }
@@ -100,9 +102,9 @@ class Lab {
     const on = id => $('#' + id)?.checked;
     const o = { field: f, max, contour: on('contour') ? { ...this.c.contour, step: num(this.c.contour.step, this.active) } : null, particles: on('particles'), arrows: on('arrows'), vscale: this.c.vscale(this.active), pins: this.c.pins?.(this.active) }; this.sec.draw(this.fr, o); const v = this.c.hov; this.sw?.draw(this.fr, v ? { field: { key: v.key }, max: v.max, contour: v.contour } : o);
     const k = f.key + max; if (this.lgk !== k) { this.lgk = k; const x = $('#lg').getContext('2d'), L = lut(f.kind), n = L.length / 3; for (let i = 0; i < 220; i++) { const j = 3 * Math.floor(i / 220 * n); x.fillStyle = `rgb(${L[j]},${L[j + 1]},${L[j + 2]})`; x.fillRect(i, 0, 1, 12); }
-      const sc = f.scale || 1; $('#lo').textContent = f.kind === 'seq' ? '0' : fmt(-max * sc); $('#hi').textContent = `${fmt(max * sc)} ${f.unit}`; $('#say').textContent = f.say; }
+      const sc = f.scale || 1; $('#lo').textContent = f.kind === 'seq' ? '0' : fmt(-max * sc); $('#hi').textContent = `${fmt(max * sc)} ${f.unit}`; $('#say').textContent = f.say; inline($('#say')); }
   }
-  say(t) { $('#msg').textContent = t; }
+  say(t) { $('#msg').textContent = t; inline($('#msg')); }
   csv() {
     if (!this.log.length) return this.say('저장할 결과가 없습니다. 실험을 먼저 실행해야 합니다.'); const ks = Object.keys(this.log[0][1]);
     const t = ['# ' + JSON.stringify(this.active), ['time_s', ...ks].join(','), ...this.log.map(([t, d]) => [t.toFixed(2), ...ks.map(k => Number.isFinite(d[k]) ? +d[k].toPrecision(6) : '')].join(','))].join('\n');
@@ -126,7 +128,7 @@ function proof(rep, trust) {
 
 function table(rep) {
   const mark = r => r.pass === null ? '<span class="ref">비교</span>' : r.pass ? '<span class="ok">✓ 통과</span>' : '<span class="no">✗ 미달</span>';
-  return `<div class="tw"><table><thead><tr><th>검증 항목</th><th>기준값</th><th>모의값</th><th>허용 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${r.name}</td><td>${r.ref}</td><td>${r.got}</td><td>${r.tol}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${rep.date} 수행. 허용 범위는 계산 이전에 설정했으며, 이 표는 검증 프로그램이 자동으로 생성합니다.</p>`;
+  return `<div class="tw"><table><thead><tr><th>검증 항목</th><th>기준값</th><th>모의값</th><th>허용 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${r.name}</td><td>${r.ref}</td><td>${r.got}</td><td>${r.tol}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${rep.date} 수행. 허용 범위는 계산 이전에 설정했습니다.</p>`;
 }
 
 const load = (f, n = 1) => fetch(f, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => n ? new Promise(ok => setTimeout(ok, 300)).then(() => load(f, n - 1)) : null), report = id => load(`data/${id}.json`);

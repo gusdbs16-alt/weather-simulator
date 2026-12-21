@@ -2,6 +2,7 @@
 import { SCALES, SIMS, heading } from '../sims/registry.js';
 import { SectionView } from './view.js';
 import { GlobeView } from './globe.js';
+import { inline } from './inline.js';
 
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 /** 저장된 장 → Float32Array. 16비트 또는 8비트 정수에 max를 곱한다 */
@@ -22,6 +23,7 @@ export function home(main, got) {
   <div class="wrap">${SCALES.map(g => { const q = SIMS.filter(s => s.scale === g.id), on = got.filter(x => x.s.scale === g.id), off = q.filter(s => !s.ready); return `<section class="scale" id="scale-${g.id}" aria-labelledby="h-${g.id}"><header><h2 id="h-${g.id}">${g.title}</h2><p class="rg">${g.range}</p><p class="about">${g.about}</p>${off.length ? `<p class="soon">준비 중인 실험: ${off.map(s => s.title).join(', ')}</p>` : ''}</header><div class="figs">${on.length ? on.map(article).join('') : '<p class="soon">등록된 실험이 없습니다.</p>'}</div></section>`; }).join('')}
   <p class="source">Ref: <a href="https://doi.org/10.1175/1520-0477-56.5.527">Orlanski (1975)</a></p></div>`;
 
+  inline(main);
   const draws = [], stop = [];
   for (const { s, c, m, snap } of got) { if (!snap?.f) continue; const g = c.figure, fields = Object.fromEntries(Object.entries(snap.f).map(([k, v]) => [k, open(v)])), list = g.fields || [[g.field, g.max, '']];
     list.forEach(([key, max], i) => { const cv = main.querySelector(`[data-f="${s.id}:${i}"]`), kind = c.fields.find(f => f.key === key).kind, odd = c.fields.find(f => f.key === key).odd, V = g.shape === 'globe' ? new GlobeView(cv, m.view) : new SectionView(cv, { ...m.view, ...g.view, bare: true, marks: g.marks });
