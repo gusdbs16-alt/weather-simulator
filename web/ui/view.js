@@ -1,5 +1,5 @@
 // 연직 단면이나 지도 그리기: 색 필드, 등치선, 바람 화살표, 입자, 지점 값 읽기
-// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지), dom?([x0, x1]: 계산 영역, 밖은 비우고 경계에 선을 긋는다), geo?({land, coast}: 실제 육지 다각형과 해안선, [x, z, x, z, …] (view 단위))}
+// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지), xt?/zt?([[값, 글자], …]: 정해진 눈금, 위경도 등), dom?([x0, x1]: 계산 영역, 밖은 비우고 경계에 선을 긋는다), geo?({land, coast}: 실제 육지 다각형과 해안선, [x, z, x, z, …] (view 단위))}
 // 격자 g에 ground(xc마다 지면 고도)가 있으면 그 아래를 지면으로 칠한다
 import { lut, css } from './colors.js';
 import { trace, extremes, pin } from './contour.js';
@@ -32,7 +32,7 @@ export class SectionView {
   ticks(a, b, len, gap, fix, name) { let s = fix || nice(b - a, Math.max(Math.min(len / gap, 6), 1)); while (fix && s / (b - a) * len < 0.7 * gap && s < b - a) s *= 2; const o = []; for (let k = Math.ceil(a / s - 1e-9); k * s <= b + 1e-9; k++) o.push([k * s, `${name(k * s)}`]); return o.length > 1 || gap < 20 ? o : this.ticks(a, b, len, gap / 1.5, fix, name); } // 눈금은 둘 이상
   margins() {
     const { ctx, x0, x1, pw, ph, FS, view: v } = this, z = v.z, w = s => ctx.measureText(s).width; ctx.font = `${FS}px ${css('--font-num')}`;
-    this.tx = this.ticks(x0, x1, pw, 3 * FS, v.xstep, q => v.mirror ? +Math.abs(q).toFixed(2) : `${+q.toFixed(2)}`.replace('-', '−')); this.tz = this.ticks(z[0], z[1], ph, 1.35 * FS, v.zstep, q => +q.toFixed(2));
+    this.tx = this.ticks(x0, x1, pw, 3 * FS, v.xstep, q => v.mirror ? +Math.abs(q).toFixed(2) : `${+q.toFixed(2)}`.replace('-', '−')); this.tz = this.ticks(z[0], z[1], ph, 1.35 * FS, v.zstep, q => +q.toFixed(2)); const inn = (a, b) => q => q[0] >= a - 1e-9 && q[0] <= b + 1e-9; if (v.xt) this.tx = v.xt.filter(inn(x0, x1)); if (v.zt) this.tz = v.zt.filter(inn(z[0], z[1]));
     this.ML = Math.ceil(FS + 16 + Math.max(...this.tz.map(q => w(q[1])))); const [q, s] = this.tx.at(-1); this.MR = Math.max(10, Math.ceil(w(s) / 2 + 2 - (x1 - q) / (x1 - x0) * pw));
   }
   px(x) { return this.ML + (x / this.view.unit - this.x0) / (this.x1 - this.x0) * this.pw; }

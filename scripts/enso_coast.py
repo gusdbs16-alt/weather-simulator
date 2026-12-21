@@ -13,7 +13,7 @@ from shapely.ops import unary_union
 D = sys.argv[1]
 KM = 6371 * math.pi / 180          # 1°의 길이 (km)
 LON0 = 280 - 15000 / KM            # 서쪽 해안의 경도 (°E)
-B = box(LON0 - 16, -33, 281, 33)   # 화면(서쪽 해안의 서쪽 1,500 km, 남북 ±3,500 km)보다 조금 넓게 자른다
+B = box(97, -43, 293, 43)          # 화면(100°E~70°W, 40°S~40°N)보다 조금 넓게 자른다
 
 
 def geoms(f):
@@ -26,13 +26,13 @@ def geoms(f):
 
 
 def flat(cs):
-    return [v for lo, la in cs for v in (round((lo - LON0) * KM / 1000, 3), round(la * KM / 1000, 3))]
+    return [v for lo, la in cs for v in (round((lo - LON0) * KM / 1000, 2), round(la * KM / 1000, 2))]
 
 
-land = unary_union(list(geoms(f'{D}/ne_50m_land.geojson'))).simplify(0.04)
-line = unary_union(list(geoms(f'{D}/ne_50m_coastline.geojson'))).simplify(0.04)
-P = [flat(p.exterior.coords) for p in getattr(land, 'geoms', [land]) if p.area > 0.02]
-L = [flat(l.coords) for l in getattr(line, 'geoms', [line]) if l.length > 0.3]
+land = unary_union(list(geoms(f'{D}/ne_50m_land.geojson'))).simplify(0.1)
+line = unary_union(list(geoms(f'{D}/ne_50m_coastline.geojson'))).simplify(0.1)
+P = [flat(p.exterior.coords) for p in getattr(land, 'geoms', [land]) if p.area > 0.05]
+L = [flat(l.coords) for l in getattr(line, 'geoms', [line]) if l.length > 0.6]
 print(f'// 실제 육지와 해안선 (Natural Earth 1:50m, 공개 자료). scripts/enso_coast.py가 만든 파일이므로 직접 고치지 않는다\n'
       f'// 좌표는 [x, y, x, y, …] (천 km): x는 서쪽 해안({LON0:.2f}°E)에서 동쪽으로, y는 적도에서 북쪽으로 잰 거리. 동쪽 해안은 80°W\n'
       f'export const LON0 = {LON0:.4f};\n'
