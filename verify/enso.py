@@ -9,10 +9,11 @@ x에 대해 특성선 위에서 정확히 적분한다. 격자나 시간 간격�
 사용: python verify/enso.py <명령> [인자 …]   → JSON 출력
   modes <stat|gill> <μ …>      성장률이 가장 큰 모드의 [성장률 1/년, 주기 년]
   calib <stat|gill>            성장률 +0.30/년이 되는 μ
-  gill                         G1 시험 가열에 대한 400칸 중심의 q₀, q₂
+  gill                         G1 시험 가열에 대한 화면 격자의 u′, v′, 수렴과 G2 사영 계수
   check                        E4, E4b, E2b의 기준값
 """
 import sys, json
+from math import lgamma
 import numpy as np
 
 DAY, YR = 86400.0, 365 * 86400.0
@@ -48,10 +49,18 @@ def green(xe, xo, w, kind):
 
 
 def gill_test():
-    """G1 시험 가열: 대양 칸 중심에서 T = cos²(π(x − 0.7L)/(0.6L)) (|x − 0.7L| < 0.3L), 대기 400칸 중심의 q₀, q₂"""
-    L = P['L']; x = (np.arange(NX) + 0.5) * DXA; F = np.where(abs(x - 0.7 * L) < 0.3 * L, np.cos(np.pi * (x - 0.7 * L) / (0.6 * L)) ** 2, 0)
-    xe = (I0 + np.arange(NX + 1)) * DXA / LS; xo = (np.arange(NA) + 0.5) * DXA / LS
-    return (green(xe, xo, None, 0) @ F).tolist(), (green(xe, xo, None, 2) @ F).tolist()
+    """G1: 시험 가열 (cos², 1 K 일정)에 대한 화면 격자(400칸 × 179줄)의 u′, v′, ε_a p′ + F_aD₀. G2: 사영 계수의 닫힌 꼴"""
+    L = P['L']; x = (np.arange(NX) + 0.5) * DXA; xe = (I0 + np.arange(NX + 1)) * DXA / LS; xo = (np.arange(NA) + 0.5) * DXA / LS
+    G0, G2 = green(xe, xo, None, 0), green(xe, xo, None, 2); Y = (-4.45e6 + 5e4 * np.arange(179))[:, None] / LS; e = np.exp(-Y * Y / 4); out = []
+    for T in (np.where(abs(x - 0.7 * L) < 0.3 * L, np.cos(np.pi * (x - 0.7 * L) / (0.6 * L)) ** 2, 0), np.ones(NX)):
+        q0, q2 = (G0 @ T)[None], (G2 @ T)[None]; F = np.zeros(NA); F[I0:I0 + NX] = T; F = F[None]
+        u = 0.5 * q0 * e + 0.5 * q2 * (Y * Y - 3) * e; v = (F + 4 * EPSA * q2) * Y * e; p = 0.5 * q0 * e + 0.5 * q2 * (Y * Y + 1) * e
+        out.append([a.ravel().tolist() for a in (u, v, EPSA * p + F * e)])
+    lam = P['c'] / CA; rho = (1 - lam) / (1 + lam); ga, gb = np.zeros(61), np.zeros(61)
+    for k in range(31):
+        a = np.pi ** 0.25 * np.sqrt(2 / (1 + lam)) * np.exp(0.5 * lgamma(2 * k + 1) - k * np.log(2) - lgamma(k + 1)) * rho ** k
+        ga[2 * k] = a; gb[2 * k] = a * (2 * lam / (1 + lam) + 8 * lam * k / (1 - lam ** 2) - 3)
+    return dict(f=out, ga=ga.tolist(), gb=gb.tolist())
 
 
 class Model:
@@ -132,7 +141,7 @@ class Model:
 
     def modes(s, mu, starts=None):
         """성장률이 큰 순서의 (성장률 1/년, 주기 년; 0은 진동 없음)"""
-        out = []; grid = [(a, w) for a in (-.3, .3, 1.2) for w in (0, .8, 1.5, 2.2, 3.5)] if s.atm == 'stat' else [(a, w) for a in (0, .5) for w in (.6, 1.2, 2)]
+        out = []; grid = [(a, w) for a in (-.3, .3, 1.2) for w in (0, .8, 1.5, 2.2, 3.5)] if s.atm == 'stat' else [(a, w) for a in (0, .5) for w in (0, .6, 1.2, 2)]
         for g in (starts or grid):
             z = s.solve(mu, (g[0] + 1j * g[1]) / YR)
             if z is not None and z.real * YR > -0.8:
@@ -154,7 +163,7 @@ class Model:
         return b, s.rate(z)
 
 
-def steady(nx=3000, n=150, tau=0.03, **kw):
+def steady(nx=3480, n=174, tau=0.03, **kw):
     """일정한 바람에 대한 정상 상태의 적도 수온약층 [m], n칸 평균"""
     return (tau * Model(nx=nx, **kw).heq(0j).real).reshape(n, -1).mean(1)
 
@@ -165,10 +174,10 @@ def balance():
     return np.polyfit(M.x[j], h[j], 1)[0] * p['c'] ** 2 / p['H'] * p['rho'] * p['H'] / M.A[j].mean()
 
 
-def longwave(years=4):
-    """장파 근사의 위상속도 c/(2n+1)을 근사하지 않은 분산관계의 장파 해와 비교한 상대 오차의 최댓값 (n = 1~9)"""
+def longwave(years=3.5, nmax=59):
+    """장파 근사의 위상속도 c/(2n+1)을 근사하지 않은 분산관계의 장파 해와 비교한 상대 오차의 최댓값 (n = 1~nmax)"""
     c, b, w = P['c'], P['beta'], 2 * np.pi / (years * YR); e = []
-    for n in range(1, 10):                                     # k² + (β/ω)k + (2n+1)β/c − ω²/c² = 0, 서진하는 파는 k < 0
+    for n in range(1, nmax + 1):                               # k² + (β/ω)k + (2n+1)β/c − ω²/c² = 0, 서진하는 파는 k < 0
         B, C = b / w, (2 * n + 1) * b / c - (w / c) ** 2; k = -2 * C / (B + np.sqrt(B * B - 4 * C)); e.append(abs(w / k / (-c / (2 * n + 1)) - 1))
     return max(e)
 
@@ -181,5 +190,5 @@ if __name__ == '__main__':
         M = Model(atm=atm, **kw); print(json.dumps({m: M.modes(float(m))[0] for m in mus}))
     elif cmd == 'calib':
         M = Model(atm=arg[0]); mu0 = float(arg[1]) if len(arg) > 1 else None; mu, mode = M.calib(mu=mu0); print(json.dumps(dict(mu=mu, mode=mode, near=M.modes(mu) if mu else None)))
-    elif cmd == 'gill': q0, q2 = gill_test(); print(json.dumps(dict(q0=q0, q2=q2, eps=EPSA, Ls=LS)))
+    elif cmd == 'gill': print(json.dumps(gill_test()))
     else: print(json.dumps(dict(steady=steady().tolist(), balance=balance(), longwave=longwave())))

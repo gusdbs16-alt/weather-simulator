@@ -8,12 +8,12 @@ export const DXA = 2 * Math.PI * AE / NA;            // 칸 너비 [m]
 export const DEG = AE * Math.PI / 180;               // 경도·위도 1°의 길이 [m]
 export const P = {
   H: 150, c: 2.5, beta: BETA, rho: 1025, r: 1 / (2.5 * YEAR), L: NX * DXA, eps: 1 / (60 * DAY), gE: 0.15, hs: 40, x0: 0.5, Lx: 0.15, Ly: 9e5, yav: 2e5, kick: 60 * DAY,
-  ca: 30, alpha: 1 / (2 * DAY), kappa: 0.01,         // Gill 대기: 중력파 속도 [m/s], 감쇠율 [s⁻¹], 선형 항력 [N m⁻² (m/s)⁻¹]
-  muS: 0.022, muG: 0.02,                             // 기준 결합 세기 [N/m²/K] (명세 '기준 결합 세기', 독립 고유값으로 정함)
+  ca: 30, alpha: 1 / (2 * DAY), kappa: 0.0187,       // Gill 대기: 중력파 속도 [m/s], 감쇠율 [s⁻¹], 선형 항력 2ρ_aC_D|ū| [N m⁻² (m/s)⁻¹]
+  muS: 0.0187, muG: 0.0185,                          // 기준 결합 세기 [N/m²/K] (명세 '기준 결합 세기': 독립 고유값에서 성장률 0.30/년)
 };
 export const RE = Math.sqrt(P.c / P.beta);           // 해양 변형반경 [m]
 export const LS = Math.sqrt(P.ca / (2 * BETA)), TS = 1 / Math.sqrt(2 * BETA * P.ca), EPSA = P.alpha * TS; // Gill의 L* [m], T* [s], ε_a
-const YMAX = 4.5e6, DY = 5e4, YS = 5e5;              // 화면의 남북 범위와 간격, 표시용 해수면 온도의 남북 폭 [m]
+const YMAX = 4.45e6, DY = 5e4, YS = 5e5;              // 화면의 남북 범위와 간격, 표시용 해수면 온도의 남북 폭 [m]
 
 /** 정규직교 에르미트 함수 ψ_0 … ψ_{M−1} (y는 변형반경으로 나눈 값) */
 export function hermite(M, y) { const f = [Math.PI ** -0.25 * Math.exp(-y * y / 2)]; f.push(Math.SQRT2 * y * f[0]); for (let n = 1; n < M - 1; n++) f.push(Math.sqrt(2 / (n + 1)) * y * f[n] - Math.sqrt(n / (n + 1)) * f[n - 1]); return f; }
@@ -28,7 +28,7 @@ export class Enso {
     const ts = new Float64Array(M), ga = new Float64Array(M), gb = new Float64Array(M), av = new Float64Array(M), I = new Float64Array(M), h = 0.002, inb = Math.round(P.yav / RE / h); let nb = 0;
     for (let i = -10000; i <= 10000; i++) { const y = i * h, s = hermite(M, y), g = Math.exp(-((y * RE / P.Ly) ** 2)), Y = y * RE / LS, d = Math.exp(-Y * Y / 4), b = Math.abs(i) <= inb; nb += b;
       for (let m = 0; m < M; m++) { ts[m] += s[m] * g * h; ga[m] += s[m] * d * h; gb[m] += s[m] * (Y * Y - 3) * d * h; I[m] += s[m] * h; if (b) av[m] += s[m]; } }
-    const k = 1 / (P.rho * P.H * P.c); this.kts = ts.map(v => k * v); this.kga = ga.map(v => 0.5 * k * v); this.kgb = gb.map(v => 0.5 * k * v); // 응력의 ψ_m 성분 → q 식의 강제
+    this.ga = ga; this.gb = gb; const k = 1 / (P.rho * P.H * P.c); this.kts = ts.map(v => k * v); this.kga = ga.map(v => 0.5 * k * v); this.kgb = gb.map(v => 0.5 * k * v); // 응력의 ψ_m 성분 → q 식의 강제
     this.hm = [0.5 * av[0] / nb, ...this.n.map(n => 0.5 * (av[n + 1] + Math.sqrt((n + 1) / n) * av[n - 1]) / nb)];
     this.east = [Math.SQRT1_2]; for (let j = 1; j < N; j++) { const m = this.n[j - 1]; this.east.push(this.east[j - 1] * Math.sqrt((m + 2) / (m + 3))); } // R_n = east·q₀
     this.west = this.n.map(n => I[n - 1] / Math.sqrt(n * (n + 1)) / I[0]);                                                                                      // q₀ = Σ west·R_n
@@ -55,6 +55,8 @@ export class Enso {
       for (let j = 0; j < na; j++) { const c = at(j), f = F[c] / k; out[c] = (q + f) * Eh - f; if (ints) ci[c] = (q + f) * (1 - E) / k - f * d; q = (q + f) * E - f; }
     }
   }
+  /** solveGill 뒤 칸 c, 화면의 줄 j에서 무차원 u′ (w = 'u'), v′ ('v'), ε_a p′ + F_aD₀ ('c', 하층 수렴) */
+  gillAt(w, c, j) { const { q0, q2, Fa } = this, Y = this.yc[j] / LS, e = Math.exp(-Y * Y / 4); return w === 'v' ? (Fa[c] + 4 * EPSA * q2[c]) * Y * e : w === 'c' ? EPSA * (0.5 * q0[c] * e + 0.5 * q2[c] * (Y * Y + 1) * e) + Fa[c] * e : 0.5 * q0[c] * e + 0.5 * q2[c] * (Y * Y - 3) * e; }
   /** 응력의 ψ_m 성분(×k)과 모드별 강제를 tr, Fm에 채운다 */
   forcing(t, T) {
     const { nx, M, N, tr, Fm, A, kts, n } = this, kb = this.kick(t);
@@ -98,13 +100,11 @@ export class Enso {
     if (name === 'sst') return put((i, j) => T[i] * Math.exp(-((yc[j] / YS) ** 2)));
     const atm = ['tau', 'ua', 'va', 'conv'].includes(name);
     if (atm && !this.gill) { if (name === 'conv') return o; const amp = this.q.mu * this.TE(T) + kb, f = name === 'tau' ? 1 : 1 / P.kappa; return put((i, j) => name === 'va' ? 0 : f * amp * this.A[i] * Math.exp(-((yc[j] / P.Ly) ** 2))); }
-    if (atm) { // Gill 정상해 (명세 '대기'): u′, v′, p′을 칸 중심과 화면의 y에서 계산
-      this.solveGill(T); const { q0, q2, Fa } = this, mu = this.q.mu, ka = P.kappa;
-      const wind = (c, j) => { const Y = yc[j] / LS, e = Math.exp(-Y * Y / 4); return name === 'va' ? (Fa[c] + 4 * EPSA * q2[c]) * Y * e : name === 'conv' ? EPSA * (0.5 * q0[c] * e + 0.5 * q2[c] * (Y * Y + 1) * e) + Fa[c] * e : 0.5 * q0[c] * e + 0.5 * q2[c] * (Y * Y - 3) * e; };
-      const g = j => kb * Math.exp(-((yc[j] / P.Ly) ** 2));
-      if (name === 'tau') return put((i, j) => mu * wind(i0 + i, j) + g(j) * this.A[i]);
-      const f = name === 'conv' ? mu / ka / LS * 1e6 : mu / ka; for (let j = 0; j < ny; j++) for (let c = 0; c < na; c++) o[j * na + c] = f * wind(c, j);
-      if (name === 'ua' && kb) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) o[j * na + i0 + i] += g(j) * this.A[i] / ka;
+    if (atm) { // Gill 정상해 (명세 '대기'). 초기 바람 τ_b는 바람응력에만 넣는다
+      this.solveGill(T); const mu = this.q.mu, g = j => kb * Math.exp(-((yc[j] / P.Ly) ** 2));
+      if (name === 'tau') return put((i, j) => mu * this.gillAt('u', i0 + i, j) + g(j) * this.A[i]);
+      const f = name === 'conv' ? mu / P.kappa / LS * 1e6 : mu / P.kappa, w = name === 'ua' ? 'u' : name === 'va' ? 'v' : 'c';
+      for (let j = 0; j < ny; j++) for (let c = 0; c < na; c++) o[j * na + c] = f * this.gillAt(w, c, j);
       return o;
     }
     const amp = name === 'h' ? 0.5 * P.H : 0.5 * P.c, sg = name === 'h' ? 1 : -1; let V = null;

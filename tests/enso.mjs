@@ -1,5 +1,5 @@
 // 엘니뇨·라니냐 검증 사례. 명세 docs/specs/09-enso.md. tests/enso.test.mjs와 verify/enso.mjs가 함께 쓴다
-import { Enso, P, DAY, YEAR, LS, EPSA } from '../web/sims/enso/physics.js';
+import { Enso, P, DAY, YEAR } from '../web/sims/enso/physics.js';
 const free = o => new Enso({ r: 0, ...o }), to = (s, t) => { while (s.t < t - 1) s.step(); };
 /** 폭 1,000 km의 파속을 x = at·L에 놓는다 (켈빈파 m = 0, 로스비파 m = 1, 2, …) */
 const pulse = (s, m, at) => s.s[m].set(s.X.map(x => Math.exp(-(((x - at) * P.L / 1e6) ** 2))));
@@ -24,9 +24,17 @@ export function linear(mu, atm = 'stat', from = 15, years = 40) { const tiny = 1
 /** 유한 진폭 진동 (60년 가운데 마지막 20년) */
 export function cycle(o = {}) { const atm = o.atm || 'stat', q = series({ atm, mu: atm === 'gill' ? P.muG : P.muS, tb: 0.03, ...o }, 60, 40), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
 export function mirror(atm = 'stat') { const mu = atm === 'gill' ? P.muG : P.muS, a = series({ atm, mu, tb: 0.03 }, 20), b = series({ atm, mu, tb: -0.03 }, 20); return Math.max(...a.y.map((v, i) => Math.abs(v + b.y[i]))) / Math.max(...a.y.map(Math.abs)); }
-/** G1, G2: 시험 가열 T = cos²(π(x − 0.7L)/(0.6L)) (|x − 0.7L| < 0.3L)에 대한 Gill 정상해의 칸 중심 q₀, q₂와 질량 수지의 상대 차 */
+/** G1: 시험 가열 (cos², 1 K 일정)에 대한 Gill 정상해의 화면 값 u′, v′, ε_a p′ + F_aD₀ (배정밀도, [가열][값][줄 × 칸]) */
 export function gill() {
-  const s = new Enso({ atm: 'gill' }), L = P.L, T = s.xc.map(x => Math.abs(x - 0.7 * L) < 0.3 * L ? Math.cos(Math.PI * (x - 0.7 * L) / (0.6 * L)) ** 2 : 0); s.solveGill(T, true);
-  const d = s.dx / LS, sum = a => a.reduce((x, y) => x + y, 0), lhs = EPSA * (sum(s.c0) + 3 * sum(s.c2)), rhs = -2 * sum(T) * d;
-  return { q0: [...s.q0], q2: [...s.q2], mass: Math.abs(lhs / rhs - 1) };
+  const s = new Enso({ atm: 'gill' }), L = P.L, out = [];
+  for (const T of [s.xc.map(x => Math.abs(x - 0.7 * L) < 0.3 * L ? Math.cos(Math.PI * (x - 0.7 * L) / (0.6 * L)) ** 2 : 0), s.xc.map(() => 1)]) {
+    s.solveGill(T); out.push(['u', 'v', 'c'].map(w => { const a = []; for (let j = 0; j < s.yc.length; j++) for (let c = 0; c < s.na; c++) a.push(s.gillAt(w, c, j)); return a; }));
+  }
+  return { f: out, ga: [...s.ga], gb: [...s.gb] };
+}
+/** G6(b): 기본 실험 4년의 h(x, y)를 N = 30과 45로 계산해 |y| ≤ 3,000 km에서 비교한 상대 L2 차이 */
+export function truncation() {
+  const run = N => { const s = new Enso({ atm: 'gill', mu: P.muG, tb: 0.03, N }); to(s, 4 * YEAR); return { h: s.field('h'), s }; }, a = run(30), b = run(45), { na, yc } = a.s; let d = 0, n = 0;
+  for (let j = 0; j < yc.length; j++) if (Math.abs(yc[j]) <= 3e6) for (let c = 0; c < na; c++) { const p = j * na + c, x = a.h[p], y = b.h[p]; if (x === x) { d += (x - y) ** 2; n += y * y; } }
+  return Math.sqrt(d / n);
 }
