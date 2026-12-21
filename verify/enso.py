@@ -9,7 +9,7 @@ x에 대해 특성선 위에서 정확히 적분한다. 격자나 시간 간격�
 사용: python verify/enso.py <명령> [인자 …]   → JSON 출력
   modes <stat|gill> <μ …>      성장률이 가장 큰 모드의 [성장률 1/년, 주기 년]
   calib <stat|gill>            성장률 +0.30/년이 되는 μ
-  gill                         G1 시험 가열에 대한 346칸 중심의 q₀, q₂
+  gill                         G1 시험 가열에 대한 400칸 중심의 q₀, q₂
   check                        E4, E4b, E2b의 기준값
 """
 import sys, json
@@ -18,7 +18,7 @@ import numpy as np
 DAY, YR = 86400.0, 365 * 86400.0
 A_E, OM = 6.371e6, 7.292e-5
 BETA = 2 * OM / A_E
-NA, I0, NX = 346, 119, 150                                   # 대기 칸 수, 대양 서쪽 칸, 대양 칸 수 (웹 격자)
+NA, I0, NX = 400, 137, 174                                   # 대기 칸 수, 대양 서쪽 칸, 대양 칸 수 (웹 격자)
 DXA = 2 * np.pi * A_E / NA
 P = dict(H=150.0, c=2.5, beta=BETA, rho=1025.0, r=1 / (2.5 * YR), L=NX * DXA, eps=1 / (60 * DAY), gE=0.15,
          x0=0.5, Lx=0.15, Ly=9e5, yav=2e5, N=30)
@@ -48,7 +48,7 @@ def green(xe, xo, w, kind):
 
 
 def gill_test():
-    """G1 시험 가열: 대양 칸 중심에서 T = cos²(π(x − 0.7L)/(0.6L)) (|x − 0.7L| < 0.3L), 대기 346칸 중심의 q₀, q₂"""
+    """G1 시험 가열: 대양 칸 중심에서 T = cos²(π(x − 0.7L)/(0.6L)) (|x − 0.7L| < 0.3L), 대기 400칸 중심의 q₀, q₂"""
     L = P['L']; x = (np.arange(NX) + 0.5) * DXA; F = np.where(abs(x - 0.7 * L) < 0.3 * L, np.cos(np.pi * (x - 0.7 * L) / (0.6 * L)) ** 2, 0)
     xe = (I0 + np.arange(NX + 1)) * DXA / LS; xo = (np.arange(NA) + 0.5) * DXA / LS
     return (green(xe, xo, None, 0) @ F).tolist(), (green(xe, xo, None, 2) @ F).tolist()

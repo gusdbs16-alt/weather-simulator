@@ -1,5 +1,5 @@
 // 엘니뇨·라니냐 검증 사례. 명세 docs/specs/09-enso.md. tests/enso.test.mjs와 verify/enso.mjs가 함께 쓴다
-import { Enso, P, DAY, YEAR } from '../web/sims/enso/physics.js';
+import { Enso, P, DAY, YEAR, LS, EPSA } from '../web/sims/enso/physics.js';
 const free = o => new Enso({ r: 0, ...o }), to = (s, t) => { while (s.t < t - 1) s.step(); };
 /** 폭 1,000 km의 파속을 x = at·L에 놓는다 (켈빈파 m = 0, 로스비파 m = 1, 2, …) */
 const pulse = (s, m, at) => s.s[m].set(s.X.map(x => Math.exp(-(((x - at) * P.L / 1e6) ** 2))));
@@ -20,7 +20,13 @@ export function rhythm(t, y) {
 }
 export function series(o, years, from = 0) { const s = new Enso(o), t = [], y = [], every = Math.round(5 * DAY / s.q.dt); let hm = 0; for (let i = 1; s.t < years * YEAR - 1; i++) { s.step(); if (s.t >= from * YEAR && i % every === 0) { t.push(s.t / YEAR); y.push(s.TE()); hm = Math.max(hm, ...s.heq().map(Math.abs)); } } return { t, y, hm, s }; }
 /** 작은 진폭의 성장률과 주기. 빠르게 사라지는 다른 모드가 없어진 뒤 잰다. 끝까지 |h| ≤ 0.01h*가 되도록 시작 크기를 정한다 */
-export function linear(mu, from = 15, years = 40) { const tiny = 1e-14, q = series({ mu, tb: tiny }, years, from), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
+export function linear(mu, atm = 'stat', from = 15, years = 40) { const tiny = 1e-14, q = series({ atm, mu, tb: tiny }, years, from), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
 /** 유한 진폭 진동 (60년 가운데 마지막 20년) */
-export function cycle(o = {}) { const q = series({ mu: 0.022, tb: 0.03, ...o }, 60, 40), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
-export function mirror() { const a = series({ mu: 0.022, tb: 0.03 }, 20), b = series({ mu: 0.022, tb: -0.03 }, 20); return Math.max(...a.y.map((v, i) => Math.abs(v + b.y[i]))) / Math.max(...a.y.map(Math.abs)); }
+export function cycle(o = {}) { const atm = o.atm || 'stat', q = series({ atm, mu: atm === 'gill' ? P.muG : P.muS, tb: 0.03, ...o }, 60, 40), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
+export function mirror(atm = 'stat') { const mu = atm === 'gill' ? P.muG : P.muS, a = series({ atm, mu, tb: 0.03 }, 20), b = series({ atm, mu, tb: -0.03 }, 20); return Math.max(...a.y.map((v, i) => Math.abs(v + b.y[i]))) / Math.max(...a.y.map(Math.abs)); }
+/** G1, G2: 시험 가열 T = cos²(π(x − 0.7L)/(0.6L)) (|x − 0.7L| < 0.3L)에 대한 Gill 정상해의 칸 중심 q₀, q₂와 질량 수지의 상대 차 */
+export function gill() {
+  const s = new Enso({ atm: 'gill' }), L = P.L, T = s.xc.map(x => Math.abs(x - 0.7 * L) < 0.3 * L ? Math.cos(Math.PI * (x - 0.7 * L) / (0.6 * L)) ** 2 : 0); s.solveGill(T, true);
+  const d = s.dx / LS, sum = a => a.reduce((x, y) => x + y, 0), lhs = EPSA * (sum(s.c0) + 3 * sum(s.c2)), rhs = -2 * sum(T) * d;
+  return { q0: [...s.q0], q2: [...s.q2], mass: Math.abs(lhs / rhs - 1) };
+}

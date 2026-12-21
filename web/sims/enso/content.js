@@ -1,20 +1,23 @@
 // 엘니뇨·라니냐 탭의 설명. 숫자는 명세(docs/specs/09)와 이 모델의 실행에서 확인한 것만 쓴다
 import { geoView } from './model.js';
+import { DEG } from './physics.js';
 const m = s => `<div class="eq"><math display="block">${s}</math></div>`;
 export default {
   title: '엘니뇨·라니냐', time: 'year', lead: '적도 태평양의 무역풍, 해수면 온도, 수온약층의 편차가 서로를 강화하고, 해양 파동이 지연된 음의 되먹임을 일으켜 부호가 바뀌는 과정을 이상화한 해양–대기 결합 모델로 모의합니다.',
-  rates: [0.25, 0.5, 1, 2].map(y => y * 365 * 86400), rate0: 2, vscale: () => 0.3, particles: null, arrowLabel: '해류 편차 벡터',
+  rates: [0.25, 0.5, 1, 2].map(y => y * 365 * 86400), rate0: 2, vscale: () => 3, particles: null, arrowLabel: '하층 바람 편차 벡터',
   contour: { key: 'h', step: 5, label: '수온약층 깊이 편차 (5 m 간격)' },
   figcap: '적도 태평양 지도 (평년값에 대한 편차)',
-  figsub: '육지와 해안선은 실제 지형입니다. 모델은 약 145°E와 80°W 사이의 바다만 계산하며, 이 영역의 서쪽과 동쪽 해안은 남북으로 곧은 벽입니다. 육지로 가려진 곳도 바다로 계산합니다.',
+  figsub: '육지와 해안선은 실제 지형입니다. 해양은 약 123°E와 80°W 사이(세로선)만 계산하며, 이 대양의 서쪽과 동쪽 해안은 남북으로 곧은 벽입니다. Gill 대기는 적도를 한 바퀴 도는 영역 전체에서 계산합니다.',
   fields: [
     { key: 'sst', label: '해수면 온도 편차', unit: 'K', group: '해양', max: 4, say: '모델이 계산하는 값은 적도의 동서 분포이며, 남북 방향의 폭은 표시를 위해 지정한 것입니다.' },
     { key: 'h', label: '수온약층 깊이 편차', unit: 'm', group: '해양', max: 35, say: '' },
     { key: 'u', label: '동서 해류 편차', unit: 'm/s', group: '해양', max: 0.5, say: '' },
     { key: 'tau', label: '동서 바람응력 편차', unit: 'N/m²', group: '대기', max: 0.08, say: '양은 서풍 편차, 즉 무역풍이 평년보다 약한 상태이며 음은 무역풍이 강한 상태입니다.' },
+    { key: 'ua', label: '하층 동서 바람 편차', unit: 'm/s', group: '대기', max: 5, say: '양은 서풍 편차입니다. 통계 대기에서는 대양 위의 정해진 모양만 있습니다.' },
+    { key: 'conv', label: '하층 수렴 (상승 운동)', unit: '10⁻⁶ s⁻¹', group: '대기', max: 2, say: '양은 하층 수렴과 중층 상승, 음은 하층 발산과 하강입니다. Gill 대기에서만 계산합니다.' },
   ],
   hov: { key: 'hovT', contour: { key: 'hovh', step: 5 }, max: 4, cap: '적도의 시간–경도 단면 (해수면 온도와 수온약층 깊이)', sub: '색은 해수면 온도 편차(±4 K), 등치선은 수온약층 깊이 편차(5 m 간격)입니다.',
-    view: { ...geoView, geo: null, z: [0, 20], ratio: 0.5, zlabel: '시간 (년)' }, grid: g => ({ ...g, nz: 244, zc: Float64Array.from({ length: 244 }, (_, j) => j * 30 / 365 * 1e6) }) },
+    view: { ...geoView, geo: null, z: [0, 20], ratio: 0.5, zlabel: '시간 (년)' }, grid: g => ({ ...g, nz: 244, zc: Float64Array.from({ length: 244 }, (_, j) => j * 30 / 365 * DEG) }) },
   charts: [
     { title: '동태평양 해수면 온도 편차', unit: 'K', lines: [{ key: 'TE', label: '동태평양 평균' }] },
     { title: '수온약층 깊이 편차', unit: 'm', lines: [{ key: 'hall', label: '적도 전체 평균' }, { key: 'hE', label: '동태평양 평균', dash: 1 }] },
@@ -36,5 +39,5 @@ export default {
   trust: '선형 이론에서 정확히 구한 성장률, 주기, 파동의 속도와 비교했습니다. 실제 관측 자료와는 비교하지 않았으므로 예측에 사용할 수 없습니다.',
   limits: ['계산 영역은 약 145°E와 80°W 사이의 적도 태평양입니다. 엘니뇨 시기에 동남아시아와 오스트레일리아의 강수 감소, 인도양의 수온 변화처럼 영역 밖에서 나타나는 변화는 대기의 워커 순환 변화를 거쳐 일어나며 이 모델에서는 계산하지 않습니다.', '평년값에 대한 편차만 계산하며 계절 변화를 포함하지 않습니다. 실제 엘니뇨는 주로 북반구 겨울에 최성기에 이르지만 이 모델에서는 계절과 무관하게 나타납니다.', '대기는 동태평양 수온 편차에 비례하는 바람응력으로 단순화했습니다. 대기의 파동, 대류, 불규칙한 변동을 계산하지 않으므로 진동이 실제보다 규칙적입니다.', '수온 변화는 수온약층 깊이 편차의 영향과 감쇠만으로 계산합니다. 바람에 의한 용승 속도의 편차와 동서 방향 수온 이류는 포함하지 않습니다.', '엘니뇨와 라니냐가 정확히 대칭으로 나타납니다. 실제로 관측되는 강도와 지속 기간의 비대칭을 모의하지 못합니다.', '해양에는 장파 근사를 적용했으며, 동서 해안은 남북으로 곧은 벽으로 가정했습니다. 해수면 온도의 남북 분포는 표시용입니다. 동쪽 해안 부근의 등치선에 나타나는 작은 굴곡은 파동을 유한한 개수로 전개한 데 따른 오차입니다.'],
   refs: ['Battisti, D. S., and A. C. Hirst, 1989: Interannual variability in a tropical atmosphere–ocean model: Influence of the basic state, ocean geometry and nonlinearity. <i>J. Atmos. Sci.</i>, 46, 1687–1712. <a href="https://doi.org/10.1175/1520-0469(1989)046%3C1687:IVIATA%3E2.0.CO;2">doi</a>', 'Suarez, M. J., and P. S. Schopf, 1988: A delayed action oscillator for ENSO. <i>J. Atmos. Sci.</i>, 45, 3283–3287. <a href="https://doi.org/10.1175/1520-0469(1988)045%3C3283:ADAOFE%3E2.0.CO;2">doi</a>', 'Jin, F.-F., 1997: An equatorial ocean recharge paradigm for ENSO. Part I: Conceptual model. <i>J. Atmos. Sci.</i>, 54, 811–829. <a href="https://doi.org/10.1175/1520-0469(1997)054%3C0811:AEORPF%3E2.0.CO;2">doi</a>'],
-  figure: { shape: 'wide', set: {}, t: 4.2 * 365 * 86400, field: 'sst', max: 3.5, step: 4, view: { x: [0, 15], z: [-1.6, 1.6] }, bar: [2e6, '2,000 km', 2 / 15], text: '무역풍의 약화와 동태평양의 수온 상승이 서로를 강화하는 엘니뇨 시기입니다. 등치선은 수온약층 깊이 편차이며, 동태평양에서 깊고 서태평양에서 얕습니다.', cap: '결합 세기 0.022 N/m²/K, 적분 4.2년의 해수면 온도 편차' },
+  figure: { shape: 'wide', set: {}, t: 4.2 * 365 * 86400, field: 'sst', max: 3.5, step: 4, view: { x: [123.3, 279.9], z: [-15, 15] }, bar: [2e6, '2,000 km', 2e6 / (156.6 * DEG)], text: '무역풍의 약화와 동태평양의 수온 상승이 서로를 강화하는 엘니뇨 시기입니다. 등치선은 수온약층 깊이 편차이며, 동태평양에서 깊고 서태평양에서 얕습니다.', cap: '결합 세기 0.022 N/m²/K, 적분 4.2년의 해수면 온도 편차' },
 };
