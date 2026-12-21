@@ -17,7 +17,7 @@ export const SIMS = [
   { id: 'frontogenesis', scale: 'synoptic', parent: true, title: '전선 형성', en: 'Frontogenesis', lo: 1e5, hi: 2e6, about: '종관규모 변형장이 수평 온도 경도를 강화하여 전선을 만드는 과정', ready: true },
   { id: 'beta-drift', scale: 'synoptic', parent: true, title: '태풍의 베타 표류', en: 'Beta Drift', lo: 1e6, hi: 3e6, about: '행성 와도의 남북 경도에 의해 소용돌이가 북서쪽으로 이동하는 현상', ready: true },
   { id: 'typhoon', scale: 'meso', title: '태풍', en: 'Typhoon', lo: 2e5, hi: 2e6, about: '해면의 열과 수증기 공급으로 유지되는 열대저기압', ready: true },
-  { id: 'supercell', scale: 'meso', title: '슈퍼셀', en: 'Supercell', lo: 1e4, hi: 5e4, about: '연직 시어 환경에서 회전하는 상승류를 지닌 뇌우', ready: false },
+  { id: 'supercell', scale: 'meso', title: '슈퍼셀', en: 'Supercell', lo: 1e4, hi: 5e4, about: '연직 시어 환경에서 회전하는 상승류를 지닌 뇌우', ready: true },
   { id: 'squall-line', scale: 'meso', title: '스콜선과 시어', en: 'Squall Line', lo: 2e4, hi: 2e5, about: '선형으로 조직화된 대류계와 하층 시어', ready: true },
   { id: 'mountain-wave', scale: 'meso', title: '산악파와 강풍', en: 'Mountain Waves', lo: 2e4, hi: 2e5, about: '산악에 의한 중력파와 풍하측 강풍', ready: true },
   { id: 'sea-breeze', scale: 'meso', title: '해륙풍', en: 'Sea Breeze', lo: 2e4, hi: 2e5, about: '해륙 온도 차에 의한 국지 순환', ready: true },
