@@ -20,10 +20,12 @@ function siblings(sim) {
 }
 
 // 시간 표시: 구름 규모는 분:초, 일변화는 시간, 지구 규모는 일. content.clock0은 적분 시작의 하루 중 시각 [시]
-const CLOCK = { min: { sec: 60, name: '분', clock: t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, rate: r => `${r}배`, real: r => `실제 ${r.toFixed(0)}배`, label: '적분 속도' },
-  hour: { sec: 3600, name: 'h', ticks: [1, 2, 3, 6, 12, 24], clock: (t, c0) => `${(t / 3600).toFixed(1)}시간${c0 == null ? '' : ` (${Math.floor(c0 + t / 3600 + 1e-6) % 24}시)`}`, rate: r => `${r / 60}분/초`, real: r => `실제 ${(r / 60).toFixed(0)}분/초`, label: '적분 속도' },
-  day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간/초` : `${r / 86400}일/초`, real: r => `실제 ${(r / 3600).toFixed(r < 36000 ? 1 : 0)}시간/초`, label: '적분 속도' },
-  year: { sec: 31536000, name: '년', clock: t => `${(t / 31536000).toFixed(1)}년`, rate: r => r < 31536000 ? `${(r / 2628000).toFixed(0)}개월/초` : `${r / 31536000}년/초`, real: r => `실제 ${(r / 2628000).toFixed(0)}개월/초`, label: '적분 속도' } };
+/** 적분 속도 선택지의 이름: 기본값(rate0)을 '보통'으로 두고 그 앞뒤를 느리게·빠르게로 부른다 */
+const SPEED = d => ({ '-2': '아주 느리게', '-1': '느리게', 0: '보통', 1: '빠르게', 2: '아주 빠르게' })[d] ?? (d < 0 ? '아주 느리게' : '아주 빠르게');
+const CLOCK = { min: { sec: 60, name: '분', clock: t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, rate: r => `${r}배`, label: '적분 속도' },
+  hour: { sec: 3600, name: 'h', ticks: [1, 2, 3, 6, 12, 24], clock: (t, c0) => `${(t / 3600).toFixed(1)}시간${c0 == null ? '' : ` (${Math.floor(c0 + t / 3600 + 1e-6) % 24}시)`}`, rate: r => `${r / 60}분/초`, label: '적분 속도' },
+  day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간/초` : `${r / 86400}일/초`, label: '적분 속도' },
+  year: { sec: 31536000, name: '년', clock: t => `${(t / 31536000).toFixed(1)}년`, rate: r => r < 31536000 ? `${(r / 2628000).toFixed(0)}개월/초` : `${r / 31536000}년/초`, label: '적분 속도' } };
 
 class Lab {
   constructor(model, content, report) {
@@ -40,7 +42,7 @@ class Lab {
     main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${heading(SIMS.find(s => s.id === this.m.id))}</h1><p class="lead">${c.lead}</p></header>${trial(rep)}
     <div class="lab"><section class="stage" aria-label="시뮬레이션">
       <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">초기화</button>
-        <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" ${i === c.rate0 ? 'selected' : ''}>${this.T.rate(r)}</option>`).join('')}</select></label>
+        <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" title="${this.T.rate(r)}" ${i === c.rate0 ? 'selected' : ''}>${SPEED(i - c.rate0)}</option>`).join('')}</select></label>
         <span class="clock"><b id="clk">0:00</b> <span id="real"></span></span></div>
       <div class="bar"><label>컬러바 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>${c.arrowLabel || '바람 벡터'}</label>${c.particles === null ? '' : `<label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>`}
@@ -59,7 +61,7 @@ class Lab {
       <section><h3>참고문헌</h3><ul>${c.refs.map(x => `<li>${x}</li>`).join('')}</ul></section></div>${proof(rep, c.trust)}</section>`;
     $('#play').onclick = () => this.toggle(); $('#reset').onclick = () => this.restart(false); $('#apply').onclick = () => this.restart(true);
     $('#def').onclick = () => { for (const q of this.m.params) this.p[q.key] = q.def; this.controls(); };
-    $('#rate').onchange = e => { this.rate = +e.target.value; };
+    $('#rate').onchange = e => { this.rate = +e.target.value; this.real = 0; $('#real').textContent = ''; };
     $('#field').onchange = e => { this.setField(e.target.value); }; $('#csv').onclick = () => this.csv();
     for (const id of ['arrows', 'particles', 'contour']) if ($('#' + id)) $('#' + id).onchange = () => this.draw();
     main.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { const l = c.lessons[b.dataset.l]; Object.assign(this.p, Object.fromEntries(this.m.params.map(q => [q.key, q.def])), l.set); if (l.field) { $('#field').value = l.field; this.setField(l.field); } this.controls(); this.restart(true); $('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
@@ -75,10 +77,10 @@ class Lab {
   }
   need() { const v = this.c.hov; return [...new Set([this.field.key, ...(v ? [v.key, v.contour.key] : []), ...(this.c.contour ? [this.c.contour.key] : [])])]; }
   restart(play) {
-    this.run++; this.busy = true; this.fr = null; this.done = false; this.active = { ...this.p }; this.say(''); this.charts.forEach(c => c.reset(true, this.tMax())); this.spec?.reset(); this.tm = this.tMax(); this.log = [];
+    this.run++; this.busy = true; this.fr = null; this.done = false; this.real = 0; $('#real').textContent = ''; this.active = { ...this.p }; this.say(''); this.charts.forEach(c => c.reset(true, this.tMax())); this.spec?.reset(); this.tm = this.tMax(); this.log = [];
     this.setPlay(play); this.worker.postMessage({ type: 'init', id: this.m.id, params: this.active, fields: this.need(), run: this.run });
   }
-  setPlay(v) { this.playing = v; $('#play').textContent = v ? '멈춤' : this.fr && this.fr.t > 0 ? '계속' : '시작'; if (v) this.next(); }
+  setPlay(v) { this.playing = v; $('#play').textContent = v ? '멈춤' : this.fr && this.fr.t > 0 ? '계속' : '시작'; if (v) this.next(); else { this.real = 0; $('#real').textContent = ''; } }
   toggle() { if (this.done) return this.restart(true); this.setPlay(!this.playing); }
   next() { if (!this.playing || this.busy) return; this.busy = true; this.t0 = performance.now(); this.worker.postMessage({ type: 'advance', dt: this.rate / 20, budget: 60, tMax: this.tm, fields: this.need(), run: this.run }); }
   on(d) {
@@ -89,7 +91,7 @@ class Lab {
     $('#clk').textContent = this.T.clock(d.t, this.c.clock0);
     if (d.dead || d.t >= this.tm - 1e-6) { this.done = true; this.setPlay(false); $('#play').textContent = '다시 실행'; this.say(d.dead || `적분을 완료했습니다. ${d.note}, 최대 쿠랑 수 ${d.health.cfl.toFixed(2)}.`); return; }
     if (d.still) { if (this.playing) this.next(); return; }
-    if (this.playing && d.adv) { const wait = Math.max(0, 1000 * d.adv / this.rate - (performance.now() - this.t0)); const real = d.adv / Math.max((performance.now() - this.t0 + wait) / 1000, 1e-3); this.real = this.real ? 0.9 * this.real + 0.1 * real : real; $('#real').textContent = this.T.real(this.real); setTimeout(() => this.next(), wait); } else if (this.playing) this.next(); // 다시 시작한 뒤의 첫 장면
+    if (this.playing && d.adv) { const wait = Math.max(0, 1000 * d.adv / this.rate - (performance.now() - this.t0)); const real = d.adv / Math.max((performance.now() - this.t0 + wait) / 1000, 1e-3); this.real = this.real ? 0.9 * this.real + 0.1 * real : real; $('#real').textContent = this.real < 0.7 * this.rate ? '계산이 따라가지 못해 더 느리게 진행 중' : ''; setTimeout(() => this.next(), wait); } else if (this.playing) this.next(); // 다시 시작한 뒤의 첫 장면
   }
   setField(k) { this.field = this.c.fields.find(f => f.key === k); if (this.busy) return; this.busy = true; this.worker.postMessage({ type: 'redraw', fields: this.need(), run: this.run }); }
   draw() {
