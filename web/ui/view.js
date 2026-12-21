@@ -1,5 +1,5 @@
 // 연직 단면이나 지도 그리기: 색 필드, 등치선, 바람 화살표, 입자, 지점 값 읽기
-// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지), geo?({land, coast}: 실제 육지 다각형과 해안선, [x, z, x, z, …] (view 단위))}
+// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지), dom?([x0, x1]: 계산 영역, 밖은 비우고 경계에 선을 긋는다), geo?({land, coast}: 실제 육지 다각형과 해안선, [x, z, x, z, …] (view 단위))}
 // 격자 g에 ground(xc마다 지면 고도)가 있으면 그 아래를 지면으로 칠한다
 import { lut, css } from './colors.js';
 import { trace, extremes, pin } from './contour.js';
@@ -25,6 +25,7 @@ export class SectionView {
       if (per && v >= c[m - 1]) { I[q] = m - 1; J[q] = 0; F[q] = (v - c[m - 1]) / (per - c[m - 1]); } } return [I, F, J]; };
     this.mx = map(pw, q => { const v = x0 + (q + 0.5) / pw * (x1 - x0); return (mirror ? Math.abs(v) : v) * unit; }, xc, nx, wrap);
     this.mz = map(ph, q => (z[1] - (q + 0.5) / ph * (z[1] - z[0])) * unit, zc, nz);
+    this.out = this.view.dom ? Uint8Array.from({ length: pw }, (_, q) => { const v = x0 + (q + 0.5) / pw * (x1 - x0); return v < this.view.dom[0] || v > this.view.dom[1]; }) : null;
     this.sgn = Int8Array.from({ length: pw }, (_, q) => x0 + (q + 0.5) / pw * (x1 - x0) < 0 ? -1 : 1);
   }
   /** 눈금: [값, 글자]의 목록. 글자가 겹치지 않도록 간격을 넓힌다 */
@@ -36,7 +37,7 @@ export class SectionView {
   }
   px(x) { return this.ML + (x / this.view.unit - this.x0) / (this.x1 - this.x0) * this.pw; }
   pz(z) { return this.MT + (1 - (z / this.view.unit - this.view.z[0]) / (this.view.z[1] - this.view.z[0])) * this.ph; }
-  at(f, qx, qz, odd) { const { nx } = this.g, i = this.mx[0][qx], a = this.mx[1][qx], k = this.mz[0][qz], b = this.mz[1][qz], c = k * nx, j = this.mx[2][qx]; const v = (1 - b) * ((1 - a) * f[c + i] + a * f[c + j]) + b * ((1 - a) * f[c + nx + i] + a * f[c + nx + j]); return odd ? v * this.sgn[qx] : v; }
+  at(f, qx, qz, odd) { if (this.out?.[qx]) return NaN; const { nx } = this.g, i = this.mx[0][qx], a = this.mx[1][qx], k = this.mz[0][qz], b = this.mz[1][qz], c = k * nx, j = this.mx[2][qx]; const v = (1 - b) * ((1 - a) * f[c + i] + a * f[c + j]) + b * ((1 - a) * f[c + nx + i] + a * f[c + nx + j]); return odd ? v * this.sgn[qx] : v; }
 
   draw(fr, o) {
     if (!this.g) return; this.fr = fr; this.o = o;
@@ -74,6 +75,7 @@ export class SectionView {
     if (v.geo) { const path = (a, close) => { ctx.moveTo(this.px(a[0] * v.unit), this.pz(a[1] * v.unit)); for (let i = 2; i < a.length; i += 2) ctx.lineTo(this.px(a[i] * v.unit), this.pz(a[i + 1] * v.unit)); if (close) ctx.closePath(); };
       ctx.beginPath(); for (const a of v.geo.land) path(a, true); ctx.fillStyle = css('--chart-land'); ctx.fill();
       ctx.beginPath(); for (const a of v.geo.coast) path(a); ctx.strokeStyle = css('--color-ink-2'); ctx.lineWidth = 1; ctx.lineJoin = 'round'; ctx.stroke(); }
+    if (v.dom) { ctx.beginPath(); for (const d of v.dom) if (d > this.x0 && d < this.x1) { const X = Math.round(this.px(d * v.unit)) + 0.5; ctx.moveTo(X, MT); ctx.lineTo(X, MT + ph); } ctx.strokeStyle = css('--color-ink-2'); ctx.lineWidth = 1.5; ctx.stroke(); }
     if (v.shore) { const c = this.px(0), h = 7; ctx.fillStyle = css('--chart-sea'); ctx.fillRect(ML, MT + ph - h, c - ML, h); ctx.fillStyle = css('--chart-land'); ctx.fillRect(c, MT + ph - h, ML + pw - c, h); }
   }
   marks(f, step) { // 일기도처럼 고기압은 파랑 '고', 저기압은 빨강 '저'
@@ -91,7 +93,7 @@ export class SectionView {
   arrows(u, w, vs) {
     const { ctx, pw, ph, ML, MT } = this, s = this.view.gap || 26; ctx.strokeStyle = css('--color-ink'); ctx.lineWidth = 1.1; ctx.globalAlpha = 0.8; ctx.beginPath();
     for (let z = s / 2 | 0; z < ph; z += s) for (let x = s / 2 | 0; x < pw; x += s) {
-      const a = this.at(u, x, z, this.view.mirror), b = this.at(w, x, z), sp = Math.hypot(a, b), L = Math.min(sp / vs, 1.6) * s * 0.9; if (L < 2) continue;
+      const a = this.at(u, x, z, this.view.mirror), b = this.at(w, x, z), sp = Math.hypot(a, b), L = Math.min(sp / vs, 1.6) * s * 0.9; if (!(L >= 2)) continue;
       const cx = a / sp, cy = -b / sp, X = ML + x - cx * L / 2, Y = MT + z - cy * L / 2, ex = X + cx * L, ey = Y + cy * L, h = Math.min(5, L * 0.45);
       ctx.moveTo(X, Y); ctx.lineTo(ex, ey); ctx.moveTo(ex - h * (cx - cy * 0.6), ey - h * (cy + cx * 0.6)); ctx.lineTo(ex, ey); ctx.lineTo(ex - h * (cx + cy * 0.6), ey - h * (cy - cx * 0.6));
     }

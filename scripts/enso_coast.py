@@ -13,7 +13,7 @@ from shapely.ops import unary_union
 D = sys.argv[1]
 KM = 6371 * math.pi / 180          # 1°의 길이 (km)
 LON0 = 280 - 15000 / KM            # 서쪽 해안의 경도 (°E)
-B = box(LON0 - 1, -21, 281, 21)    # 화면(남북 ±2,000 km)보다 조금 넓게 자른다
+B = box(LON0 - 16, -33, 281, 33)   # 화면(서쪽 해안의 서쪽 1,500 km, 남북 ±3,500 km)보다 조금 넓게 자른다
 
 
 def geoms(f):

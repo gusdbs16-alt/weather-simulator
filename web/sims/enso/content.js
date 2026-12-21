@@ -5,7 +5,7 @@ export default {
   rates: [0.25, 0.5, 1, 2].map(y => y * 365 * 86400), rate0: 2, vscale: () => 0.3, particles: null, arrowLabel: '해류 편차 벡터',
   contour: { key: 'h', step: 5, label: '수온약층 깊이 편차 (5 m 간격)' },
   figcap: '적도 태평양 지도 (평년값에 대한 편차)',
-  figsub: '육지와 해안선은 실제 지형이며, 모델의 동쪽 해안을 남아메리카 해안의 80°W에 맞추어 겹쳐 그렸습니다. 모델의 동서 해안은 남북으로 곧은 벽이며, 육지로 가려진 곳도 바다로 계산합니다.',
+  figsub: '육지와 해안선은 실제 지형이며, 모델의 동쪽 해안을 남아메리카 해안의 80°W에 맞추어 겹쳐 그렸습니다. 모델의 동서 해안은 남북으로 곧은 벽(약 145°E와 80°W)이며, 육지로 가려진 곳도 바다로 계산합니다.',
   fields: [
     { key: 'sst', label: '해수면 온도 편차', unit: 'K', group: '해양', max: 4, say: '모델이 계산하는 값은 적도의 동서 분포이며, 남북 방향의 폭은 표시를 위해 지정한 것입니다.' },
     { key: 'h', label: '수온약층 깊이 편차', unit: 'm', group: '해양', max: 35, say: '' },
@@ -13,7 +13,7 @@ export default {
     { key: 'tau', label: '동서 바람응력 편차', unit: 'N/m²', group: '대기', max: 0.08, say: '양은 서풍 편차, 즉 무역풍이 평년보다 약한 상태이며 음은 무역풍이 강한 상태입니다.' },
   ],
   hov: { key: 'hovT', contour: { key: 'hovh', step: 5 }, max: 4, cap: '적도의 시간–경도 단면 (해수면 온도와 수온약층 깊이)', sub: '색은 해수면 온도 편차(±4 K), 등치선은 수온약층 깊이 편차(5 m 간격)입니다.',
-    view: { x: [0, 15], z: [0, 20], unit: 1e6, ratio: 0.5, xlabel: '서쪽 해안에서의 거리 (천 km)', zlabel: '시간 (년)' }, grid: g => ({ ...g, nz: 244, zc: Float64Array.from({ length: 244 }, (_, j) => j * 30 / 365 * 1e6) }) },
+    view: { x: [-1.5, 15], z: [0, 20], dom: [0, 15], unit: 1e6, ratio: 0.5, xlabel: '서쪽 해안에서의 거리 (천 km)', zlabel: '시간 (년)' }, grid: g => ({ ...g, nz: 244, zc: Float64Array.from({ length: 244 }, (_, j) => j * 30 / 365 * 1e6) }) },
   charts: [
     { title: '동태평양 해수면 온도 편차', unit: 'K', lines: [{ key: 'TE', label: '동태평양 평균' }] },
     { title: '수온약층 깊이 편차', unit: 'm', lines: [{ key: 'hall', label: '적도 전체 평균' }, { key: 'hE', label: '동태평양 평균', dash: 1 }] },
