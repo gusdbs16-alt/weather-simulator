@@ -1,5 +1,5 @@
 // 연직 단면이나 지도 그리기: 색 필드, 등치선, 바람 화살표, 입자, 지점 값 읽기
-// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지), xt?/zt?([[값, 글자], …]: 정해진 눈금, 위경도 등), dom?([x0, x1]: 계산 영역, 밖은 비우고 경계에 선을 긋는다), geo?({land, coast}: 실제 육지 다각형과 해안선, [x, z, x, z, …] (view 단위))}
+// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지), xt?/zt?([[값, 글자], …]: 정해진 눈금, 위경도 등), dom?([x0, x1]: 계산 영역의 경계에 선을 긋는다. 영역 밖은 값을 NaN으로 주면 비워진다), geo?({land, coast}: 실제 육지 다각형과 해안선, [x, z, x, z, …] (view 단위))}
 // 격자 g에 ground(xc마다 지면 고도)가 있으면 그 아래를 지면으로 칠한다
 import { lut, css } from './colors.js';
 import { trace, extremes, pin } from './contour.js';
@@ -25,7 +25,6 @@ export class SectionView {
       if (per && v >= c[m - 1]) { I[q] = m - 1; J[q] = 0; F[q] = (v - c[m - 1]) / (per - c[m - 1]); } } return [I, F, J]; };
     this.mx = map(pw, q => { const v = x0 + (q + 0.5) / pw * (x1 - x0); return (mirror ? Math.abs(v) : v) * unit; }, xc, nx, wrap);
     this.mz = map(ph, q => (z[1] - (q + 0.5) / ph * (z[1] - z[0])) * unit, zc, nz);
-    this.out = this.view.dom ? Uint8Array.from({ length: pw }, (_, q) => { const v = x0 + (q + 0.5) / pw * (x1 - x0); return v < this.view.dom[0] || v > this.view.dom[1]; }) : null;
     this.sgn = Int8Array.from({ length: pw }, (_, q) => x0 + (q + 0.5) / pw * (x1 - x0) < 0 ? -1 : 1);
   }
   /** 눈금: [값, 글자]의 목록. 글자가 겹치지 않도록 간격을 넓힌다 */
@@ -37,7 +36,7 @@ export class SectionView {
   }
   px(x) { return this.ML + (x / this.view.unit - this.x0) / (this.x1 - this.x0) * this.pw; }
   pz(z) { return this.MT + (1 - (z / this.view.unit - this.view.z[0]) / (this.view.z[1] - this.view.z[0])) * this.ph; }
-  at(f, qx, qz, odd) { if (this.out?.[qx]) return NaN; const { nx } = this.g, i = this.mx[0][qx], a = this.mx[1][qx], k = this.mz[0][qz], b = this.mz[1][qz], c = k * nx, j = this.mx[2][qx]; const v = (1 - b) * ((1 - a) * f[c + i] + a * f[c + j]) + b * ((1 - a) * f[c + nx + i] + a * f[c + nx + j]); return odd ? v * this.sgn[qx] : v; }
+  at(f, qx, qz, odd) { const { nx } = this.g, i = this.mx[0][qx], a = this.mx[1][qx], k = this.mz[0][qz], b = this.mz[1][qz], c = k * nx, j = this.mx[2][qx]; const v = (1 - b) * ((1 - a) * f[c + i] + a * f[c + j]) + b * ((1 - a) * f[c + nx + i] + a * f[c + nx + j]); return odd ? v * this.sgn[qx] : v; }
 
   draw(fr, o) {
     if (!this.g) return; this.fr = fr; this.o = o;

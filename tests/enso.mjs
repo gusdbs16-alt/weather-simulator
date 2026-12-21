@@ -20,7 +20,21 @@ export function rhythm(t, y) {
 }
 export function series(o, years, from = 0) { const s = new Enso(o), t = [], y = [], every = Math.round(5 * DAY / s.q.dt); let hm = 0; for (let i = 1; s.t < years * YEAR - 1; i++) { s.step(); if (s.t >= from * YEAR && i % every === 0) { t.push(s.t / YEAR); y.push(s.TE()); hm = Math.max(hm, ...s.heq().map(Math.abs)); } } return { t, y, hm, s }; }
 /** 작은 진폭의 성장률과 주기. 빠르게 사라지는 다른 모드가 없어진 뒤 잰다. 끝까지 |h| ≤ 0.01h*가 되도록 시작 크기를 정한다 */
-export function linear(mu, from = 15, years = 40) { const tiny = 1e-14, q = series({ mu, tb: tiny }, years, from), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
+export function linear(mu, atm = 'stat', from = 15, years = 40) { const tiny = 1e-18, q = series({ atm, mu, tb: tiny }, years, from), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
 /** 유한 진폭 진동 (60년 가운데 마지막 20년) */
-export function cycle(o = {}) { const q = series({ mu: 0.022, tb: 0.03, ...o }, 60, 40), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
-export function mirror() { const a = series({ mu: 0.022, tb: 0.03 }, 20), b = series({ mu: 0.022, tb: -0.03 }, 20); return Math.max(...a.y.map((v, i) => Math.abs(v + b.y[i]))) / Math.max(...a.y.map(Math.abs)); }
+export function cycle(o = {}) { const atm = o.atm || 'stat', q = series({ atm, mu: atm === 'gill' ? P.muG : P.muS, tb: 0.03, ...o }, 60, 40), r = rhythm(q.t, q.y); return { ...r, hm: q.hm }; }
+export function mirror(atm = 'stat') { const mu = atm === 'gill' ? P.muG : P.muS, a = series({ atm, mu, tb: 0.03 }, 20), b = series({ atm, mu, tb: -0.03 }, 20); return Math.max(...a.y.map((v, i) => Math.abs(v + b.y[i]))) / Math.max(...a.y.map(Math.abs)); }
+/** G1: 시험 가열 (cos², 1 K 일정)에 대한 Gill 정상해의 화면 값 u′, v′, ε_a p′ + F_aD₀ (배정밀도, [가열][값][줄 × 칸]) */
+export function gill() {
+  const s = new Enso({ atm: 'gill' }), L = P.L, out = [];
+  for (const T of [s.xc.map(x => Math.abs(x - 0.7 * L) < 0.3 * L ? Math.cos(Math.PI * (x - 0.7 * L) / (0.6 * L)) ** 2 : 0), s.xc.map(() => 1)]) {
+    s.solveGill(T); out.push(['u', 'v', 'c'].map(w => { const a = []; for (let j = 0; j < s.yc.length; j++) for (let c = 0; c < s.na; c++) a.push(s.gillAt(w, c, j)); return a; }));
+  }
+  return { f: out, ga: [...s.ga], gb: [...s.gb] };
+}
+/** G6(b): 기본 실험 4년의 h(x, y)를 N = 30과 45로 계산해 |y| ≤ 3,000 km에서 비교한 상대 L2 차이 */
+export function truncation() {
+  const run = N => { const s = new Enso({ atm: 'gill', mu: P.muG, tb: 0.03, N }); to(s, 4 * YEAR); return { h: s.field('h'), s }; }, a = run(30), b = run(45), { na, yc } = a.s; let d = 0, n = 0;
+  for (let j = 0; j < yc.length; j++) if (Math.abs(yc[j]) <= 3e6) for (let c = 0; c < na; c++) { const p = j * na + c, x = a.h[p], y = b.h[p]; if (x === x) { d += (x - y) ** 2; n += y * y; } }
+  return Math.sqrt(d / n);
+}
