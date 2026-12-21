@@ -4,7 +4,7 @@ const m = s => `<div class="eq"><math display="block">${s}</math></div>`;
 export default {
   title: '산악파와 강풍',
   lead: '안정한 대기의 바람이 산을 넘으면 공기가 상하로 진동하며 내부 중력파인 산악파가 발생합니다. 바람과 산의 높이를 바꾸어 연직으로 전파하는 파, 풍하측에 갇힌 파, 쇄파와 풍하측 사면 강풍, 물뜀을 비교합니다.',
-  rates: [60, 120, 240], rate0: 1, vscale: p => 1.5 * p.U0,
+  time: 'hour', rates: [60, 120, 240], rate0: 1, vscale: p => 1.5 * p.U0,
   contour: { key: 'theta', step: 4, label: '온위 등치선 (4 K 간격)' },
   fields: [
     { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '기본 변수', max: p => Math.min(Math.max(0.3 * p.U0 * p.h / 500, 0.5), 8), say: '' },

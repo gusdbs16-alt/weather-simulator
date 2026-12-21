@@ -19,11 +19,12 @@ function siblings(sim) {
   return `<nav class="sub" aria-label="${g.title} 현상"><span class="of">${g.title}</span>${q.map(s => s.ready ? `<a href="#${s.id}" ${s === sim ? 'aria-current="page"' : ''}>${s.title}</a>` : `<span>${s.title} (준비 중)</span>`).join('')}</nav>`;
 }
 
-// 시간 표시: 구름 규모는 분:초, 일변화는 시간, 지구 규모는 일. content.clock0은 적분 시작의 하루 중 시각 [시]
+// 시간 표시: 구름 규모는 분·초(1시간을 넘는 실험은 시간·분), 몇 시간 단위의 현상은 시간·분, 지구 규모는 일. content.clock0은 적분 시작의 하루 중 시각 [시]
+const p2 = v => String(Math.floor(v)).padStart(2, '0'), hm = t => `${Math.floor(t / 3600 + 1e-9)}시간 ${p2(t % 3600 / 60)}분`;
 /** 적분 속도 선택지의 이름: 기본값(rate0)을 '보통'으로 두고 그 앞뒤를 느리게·빠르게로 부른다 */
 const SPEED = d => ({ '-2': '아주 느리게', '-1': '느리게', 0: '보통', 1: '빠르게', 2: '아주 빠르게' })[d] ?? (d < 0 ? '아주 느리게' : '아주 빠르게');
-const CLOCK = { min: { sec: 60, name: '분', clock: t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, rate: r => `${r}배`, label: '적분 속도' },
-  hour: { sec: 3600, name: 'h', ticks: [1, 2, 3, 6, 12, 24], clock: (t, c0) => `${(t / 3600).toFixed(1)}시간${c0 == null ? '' : ` (${Math.floor(c0 + t / 3600 + 1e-6) % 24}시)`}`, rate: r => `${r / 60}분/초`, label: '적분 속도' },
+const CLOCK = { min: { sec: 60, name: '분', clock: (t, c0, tm) => tm > 3600 ? hm(t) : `${Math.floor(t / 60 + 1e-9)}분 ${p2(t % 60)}초`, rate: r => `${r}배`, label: '적분 속도' },
+  hour: { sec: 3600, name: 'h', ticks: [1, 2, 3, 6, 12, 24], clock: (t, c0) => `${hm(t)}${c0 == null ? '' : ` (${Math.floor(c0 + t / 3600 + 1e-6) % 24}시)`}`, rate: r => `${r / 60}분/초`, label: '적분 속도' },
   day: { sec: 86400, name: '일', clock: t => `${(t / 86400).toFixed(1)}일`, rate: r => r < 86400 ? `${r / 3600}시간/초` : `${r / 86400}일/초`, label: '적분 속도' },
   year: { sec: 31536000, name: '년', clock: t => `${(t / 31536000).toFixed(1)}년`, rate: r => r < 31536000 ? `${(r / 2628000).toFixed(0)}개월/초` : `${r / 31536000}년/초`, label: '적분 속도' } };
 
@@ -43,7 +44,7 @@ class Lab {
     <div class="lab"><section class="stage" aria-label="시뮬레이션">
       <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">초기화</button>
         <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" title="${this.T.rate(r)}" ${i === c.rate0 ? 'selected' : ''}>${SPEED(i - c.rate0)}</option>`).join('')}</select></label>
-        <span class="clock"><b id="clk">0:00</b> <span id="real"></span></span></div>
+        <span class="clock"><b id="clk"></b> <span id="real"></span></span></div>
       <div class="bar"><label>컬러바 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${f.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>${c.arrowLabel || '바람 벡터'}</label>${c.particles === null ? '' : `<label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>`}
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
@@ -88,7 +89,7 @@ class Lab {
     if (d.type === 'grid') { this.sec.grid(d); this.sw?.grid(this.c.hov ? this.c.hov.grid(d) : d); return; }
     this.fr = d; this.busy = false; if (!d.still) { this.charts.forEach(c => c.push(d.t, d.diag)); this.log.push([d.t, d.diag]); if (d.spec) this.spec?.push(d.spec); } if (d.warn) this.say(d.warn);
     this.draw(); if (!this.lastC || performance.now() - this.lastC > 200 || d.t >= this.tm) { this.charts.forEach(c => c.draw()); this.spec?.draw(); this.lastC = performance.now(); }
-    $('#clk').textContent = this.T.clock(d.t, this.c.clock0);
+    $('#clk').textContent = this.T.clock(d.t, this.c.clock0, this.tm);
     if (d.dead || d.t >= this.tm - 1e-6) { this.done = true; this.setPlay(false); $('#play').textContent = '다시 실행'; this.say(d.dead || `적분을 완료했습니다. ${d.note}, 최대 쿠랑 수 ${d.health.cfl.toFixed(2)}.`); return; }
     if (d.still) { if (this.playing) this.next(); return; }
     if (this.playing && d.adv) { const wait = Math.max(0, 1000 * d.adv / this.rate - (performance.now() - this.t0)); const real = d.adv / Math.max((performance.now() - this.t0 + wait) / 1000, 1e-3); this.real = this.real ? 0.9 * this.real + 0.1 * real : real; $('#real').textContent = this.real < 0.7 * this.rate ? '계산이 따라가지 못해 더 느리게 진행 중' : ''; setTimeout(() => this.next(), wait); } else if (this.playing) this.next(); // 다시 시작한 뒤의 첫 장면

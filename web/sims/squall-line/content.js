@@ -4,7 +4,7 @@ const m = s => `<div class="eq"><math display="block">${s}</math></div>`;
 export default {
   title: '스콜선과 하층 시어', figcap: '스콜선에 직각인 연직 단면 (+x 방향으로 ΔU의 속도로 움직이는 좌표)', figsub: '화살표와 u는 움직이는 좌표에 대한 바람입니다. 폭 600 km 가운데 160 km를 표시하며, 5시간을 모두 계산하는 데 일반적인 컴퓨터에서 10분 안팎이 걸립니다.',
   lead: '강수의 증발로 형성된 냉기풀이 전방의 습윤한 공기를 들어 올려 새로운 대류를 연속적으로 일으키는 과정을 2차원 습윤 모델로 모의하고, 하층 시어의 세기에 따라 상승류의 세기와 기울기가 달라지는 것을 살펴봅니다.',
-  rates: [60, 120, 300], rate0: 1, vscale: () => 25,
+  time: 'hour', rates: [60, 120, 300], rate0: 1, vscale: () => 25,
   contour: { key: 'thr', step: 2, label: '밀도 온위 섭동 등치선 (2 K 간격)' },
   fields: [
     { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '기본 변수', max: () => 15, say: '냉기풀 선단의 상승류가 고도에 따라 어느 쪽으로 기울어 있는지 확인합니다.' },
