@@ -5,14 +5,14 @@ export default {
   rates: [10, 20, 40, 80], rate0: 1, vscale: p => 12 + 1.2 * Math.abs(p.dT),
   contour: { key: 'th', step: 1, label: '온위 섭동 등치선 (1 K 간격)' },
   fields: [
-    { key: 'th', label: '온위 섭동 θ′', unit: 'K', group: '기본 변수', max: p => Math.max(4, Math.abs(p.dT) * 0.8), say: '음(파란색)의 섭동은 주변보다 온위가 낮은 한기를 나타냅니다.' },
-    { key: 'u', label: '수평 바람 u', unit: 'm/s', group: '기본 변수', max: p => 10 + 1.7 * Math.abs(p.dT), say: '양(빨간색)은 오른쪽, 음(파란색)은 왼쪽으로 향하는 바람입니다.' },
-    { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '기본 변수', max: p => 5 + 0.8 * Math.abs(p.dT), say: '양(빨간색)은 상승, 음(파란색)은 하강 운동입니다.' },
+    { key: 'th', label: '온위 섭동 θ′', unit: 'K', group: '기본 변수', max: p => Math.max(4, Math.abs(p.dT) * 0.8), say: '' },
+    { key: 'u', label: '수평 바람 u', unit: 'm/s', group: '기본 변수', max: p => 10 + 1.7 * Math.abs(p.dT), say: '' },
+    { key: 'w', label: '연직 속도 w', unit: 'm/s', group: '기본 변수', max: p => 5 + 0.8 * Math.abs(p.dT), say: '' },
     { key: 'p', label: '기압 섭동 p′', unit: 'hPa', scale: 0.01, group: '기본 변수', max: p => 60 + 30 * Math.abs(p.dT), say: '소용돌이 중심에서 낮고, 하강류가 지표에 충돌하는 영역과 전선 선단에서 높습니다.' },
-    { key: 'buoy', label: '부력', unit: 'm/s²', group: '힘', max: p => 0.03 * Math.abs(p.dT), say: '주변보다 밀도가 큰 한기에는 하향(파란색) 부력이 작용합니다.' },
+    { key: 'buoy', label: '부력', unit: 'm/s²', group: '힘', max: p => 0.03 * Math.abs(p.dT), say: '주변보다 밀도가 큰 한기에는 하향 부력이 작용합니다.' },
     { key: 'pgfz', label: '연직 기압경도력', unit: 'm/s²', group: '힘', max: p => 0.03 * Math.abs(p.dT), say: '대부분의 영역에서 부력과 반대 방향으로 작용하므로, 두 힘의 합과 함께 해석해야 합니다.' },
     { key: 'net', label: '부력과 기압경도력의 합', unit: 'm/s²', group: '힘', max: p => 0.03 * Math.abs(p.dT), say: '점성을 제외한 연직 방향의 알짜 힘(단위 질량당)입니다.' },
-    { key: 'vort', label: '수평축 와도 η', unit: '1/s', group: '와도', max: p => 0.02 + 0.005 * Math.abs(p.dT), say: '양(빨간색)은 시계 방향, 음(파란색)은 반시계 방향 회전입니다.' },
+    { key: 'vort', label: '수평축 와도 η', unit: '1/s', group: '와도', max: p => 0.02 + 0.005 * Math.abs(p.dT), say: '양은 시계 방향, 음은 반시계 방향 회전입니다.' },
     { key: 'baro', label: '경압 와도 생성률', unit: '1/s²', group: '와도', max: p => 1.2e-5 * Math.abs(p.dT), say: '부력의 수평 경도가 큰 영역에서 크며, 단위 시간당 와도 변화량을 나타냅니다.' },
   ],
   charts: [
@@ -23,7 +23,7 @@ export default {
   lessons: [
     { title: '기준 실험', text: 'Straka et al. (1993)의 벤치마크 설정입니다. 적분 5분, 10분, 15분에 나타나는 소용돌이의 수를 비교할 수 있습니다.', set: {}, btn: '기준 실험 실행' },
     { title: '한기 강도의 영향', text: '초기 온도 섭동을 −5 K로 줄입니다. 밀도류의 이동 속도는 부력의 제곱근에 비례하므로, 한기층의 깊이가 같다면 1/3이 아니라 약 0.58배로 감소할 것으로 예상됩니다. 이 추정값을 모의된 이동 속도와 비교할 수 있습니다.', set: { dT: -5 } },
-    { title: '소용돌이를 형성하는 와도의 기원', text: '채색 변수를 경압 와도 생성률로 설정합니다. 와도는 한기의 선단과 같이 부력의 수평 경도가 큰 경계에서 생성되며, 한기 상부 경계를 따라 후방으로 이류되어 소용돌이를 형성합니다.', set: {}, field: 'baro' },
+    { title: '소용돌이를 형성하는 와도의 기원', text: '컬러바를 경압 와도 생성률로 설정합니다. 와도는 한기의 선단과 같이 부력의 수평 경도가 큰 경계에서 생성되며, 한기 상부 경계를 따라 후방으로 이류되어 소용돌이를 형성합니다.', set: {}, field: 'baro' },
     { title: '점성의 영향', text: '점성·확산 계수를 200 m²/s로 높이면 소규모 소용돌이가 억제되고 전선 선단의 구조가 완만해집니다. 전선 위치의 변화도 함께 비교할 수 있습니다.', set: { K: 200 } },
   ],
   why: [

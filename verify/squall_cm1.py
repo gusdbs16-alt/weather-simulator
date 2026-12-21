@@ -6,7 +6,7 @@ import json, sys
 import numpy as np
 import netCDF4 as nc
 
-G, EPS = 9.81, 287.04 / 461.5
+G, EPS = 9.81, 287.0 / 461.5  # 상수를 맞춰 빌드한 CM1 (verify/cm1_constfix.py)
 d = nc.Dataset(sys.argv[1])
 km = lambda v: np.asarray(d[v][:], float).ravel() * (1000.0 if getattr(d[v], 'units', '') == 'km' else 1.0)
 t, x, z = np.asarray(d['time'][:], float), km('xh'), km('zh')

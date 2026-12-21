@@ -1,14 +1,16 @@
 // CM1 r22.0 비교 실행: 이 모델과 같은 사운딩·격자·물리 옵션으로 namelist와 input_sounding을 만들고 서버에서 돌린다.
-// CM1은 서버의 tmp/cm1/cm1r22.0에 빌드해 두었다 (저장소에 넣지 않음). 결과는 tmp/cm1/runs/<이름>/cm1out.nc
+// CM1은 서버의 tmp/cm1/에 빌드해 두었다 (저장소에 넣지 않음). 결과는 tmp/cm1/runs/<이름>/cm1out.nc
+// 비교에 쓰는 CM1은 R_d와 c_p를 이 모델의 값(287, 1004 J/kg/K)으로 바꿔 빌드한 것이다 (verify/cm1_constfix.py, 검토 기록 20261220_cm1-const). 원본은 287.04, 1005.7이다
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-export const ROOT = 'tmp/cm1/cm1r22.0/run';
-/** 경계층 혼합의 단위를 고친 CM1 (verify/cm1_pblfix.py, 태풍만 씀) */
-export const FIXED = 'tmp/cm1/cm1r22.0-rhofix/run';
+/** 상수를 맞춘 CM1 (verify/cm1_constfix.py) */
+export const ROOT = 'tmp/cm1/cm1r22.0-const/run';
+/** 상수를 맞추고 경계층 혼합의 단위도 고친 CM1 (verify/cm1_constfix.py + verify/cm1_pblfix.py, 태풍만 씀) */
+export const FIXED = 'tmp/cm1/cm1r22.0-const-rhofix/run';
 export const have = (root = ROOT) => fs.existsSync(`${root}/cm1.exe`);
 
 /** namelist의 "키 = 값," 줄을 바꾼다. 없는 키는 오류 */
@@ -46,7 +48,7 @@ export async function run(name, config, kv, sounding, { threads = 8, root = ROOT
   // CM1 기본 namelist의 ramp_sgs = 1은 처음 ramp_time(1800 s) 동안 아격자 난류 계수를 0부터 선형으로 키운다. 이 모델에는 그런 과정이 없으므로 끈다 (검토 기록 20261219_cm1-ramp)
   if (!('ramp_sgs' in kv)) kv = { ...kv, ramp_sgs: 0 };
   const dir = `tmp/cm1/runs/${name}`, nc = `${dir}/cm1out.nc`;
-  const key = JSON.stringify({ config, kv, sounding, ...(root === ROOT ? {} : { root, exe: createHash('sha256').update(fs.readFileSync(`${root}/cm1.exe`)).digest('hex') }),
+  const key = JSON.stringify({ config, kv, sounding, root, exe: createHash('sha256').update(fs.readFileSync(`${root}/cm1.exe`)).digest('hex'), // 실행 파일이 바뀌면 다시 계산한다
     ...(Object.keys(files).length && { files: Object.entries(files).map(([n, b]) => [n, b.toString('base64')]) }) });
   if (fs.existsSync(nc) && fs.existsSync(`${dir}/key.json`) && fs.readFileSync(`${dir}/key.json`, 'utf8') === key && fs.existsSync(`${dir}/done`)) return nc;
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
@@ -84,8 +86,8 @@ export const bf02Patch = (dx = 100, tmax = 1000) => ({
 });
 
 /** 산악파 (명세 19 W6~W8): 660 × 96, Δx = 500 m, Δζ = 250 m. 아격자 난류와 명시 확산 없음, 지형은 perts.dat (itern = 4)에서 읽는다 */
-export const mountainPatch = (hours = 6) => ({
-  nx: 660, ny: 1, nz: 96, dx: '500.0', dy: '500.0', dz: '250.0', dtl: '4.000', timax: (hours * 3600).toFixed(1), tapfrq: '600.0', rstfrq: `-${(hours * 3600).toFixed(1)}`, statfrq: '600.0',
+export const mountainPatch = (hours = 6, dt = 4) => ({
+  nx: 660, ny: 1, nz: 96, dx: '500.0', dy: '500.0', dz: '250.0', dtl: dt.toFixed(3), timax: (hours * 3600).toFixed(1), tapfrq: '600.0', rstfrq: `-${(hours * 3600).toFixed(1)}`, statfrq: '600.0',
   cm1setup: 0, imoist: 0, hadvordrs: 5, vadvordrs: 5, hadvordrv: 5, vadvordrv: 5, advwenos: 0, advwenov: 0, idiff: 0, icor: 0, lspgrad: 0,
   wbc: 2, ebc: 2, sbc: 1, nbc: 1, bbc: 1, tbc: 1, irdamp: 1, hrdamp: 1, zd: '12000.0', xhd: '50000.0', rdalpha: '3.3333333333e-3', isnd: 7, iwnd: 0, itern: 4, iinit: 0, iorigin: 2, umove: '0.0', vmove: '0.0',
   stretch_x: 0, stretch_z: 0, ztop: '24000.0', output_format: 2, output_filetype: 1, output_dbz: 0, output_tke: 0, output_km: 0, output_kh: 0, output_sws: 0, output_svs: 0, output_sps: 0, output_srs: 0, output_sgs: 0, output_sus: 0, output_shs: 0,

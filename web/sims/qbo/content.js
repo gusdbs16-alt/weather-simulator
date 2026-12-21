@@ -7,7 +7,7 @@ export default {
   rates: [0.25, 0.5, 1, 2].map(y => y * YR), rate0: 2, vscale: () => 1, particles: null, arrows: false,
   figcap: '적도 동서 평균 바람의 시간–고도 단면 (매월 끝의 값)',
   fields: [
-    { key: 'u', label: '동서 평균 동서바람 ū', unit: 'm/s', group: '바람', max: 25, say: '양(빨간색)은 서풍, 음(파란색)은 동풍입니다.' },
+    { key: 'u', label: '동서 평균 동서바람 ū', unit: 'm/s', group: '바람', max: 25, say: '' },
   ],
   charts: [
     { title: '고도별 동서바람', unit: 'm/s', lines: [{ key: 'u30', label: '30 km' }, { key: 'u25', label: '25 km', dash: 1 }, { key: 'u20', label: '20 km', dash: 2 }] },

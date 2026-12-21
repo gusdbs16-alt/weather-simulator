@@ -4,13 +4,13 @@
   bf02     시각마다 최대 w, θ_ρ′ = 0.5 K 등치선의 최고 고도(셀 중심), θ_ρ′ > 0인 공기의 질량 가중 평균 고도
   cell     1분마다 최대·최소 w, 누적 강수 [kg m⁻¹] (rain [cm] × 10 × Δx, 전체 폭), 구름 꼭대기 (q_c ≥ 0.1 g/kg인 셀 중심의 최고 고도)
   typhoon  1시간마다 V_max, 최하층 대칭축과 같은 시각 바깥 경계의 기압 차, 최하층 RMW
-θ_ρ = θ (1 + q_v/ε)/(1 + q_v + q_l), 건조 공기 밀도 ρ_d = p/(R_d T (1 + q_v/ε)). 상수는 CM1의 값 (R_d = 287.04, R_v = 461.5).
+θ_ρ = θ (1 + q_v/ε)/(1 + q_v + q_l), 건조 공기 밀도 ρ_d = p/(R_d T (1 + q_v/ε)). 상수는 이 모델과 맞춰 빌드한 CM1의 값 (R_d = 287, c_p = 1004, R_v = 461.5; verify/cm1_constfix.py).
 """
 import json, sys
 import numpy as np
 import netCDF4 as nc
 
-RD, RV, P00, CP = 287.04, 461.5, 1.0e5, 1005.7
+RD, RV, P00, CP = 287.0, 461.5, 1.0e5, 1004.0
 EPS = RD / RV
 kind, path = sys.argv[1], sys.argv[2]
 d = nc.Dataset(path)

@@ -4,7 +4,7 @@ import * as T from '../tests/moist.mjs';
 import * as CM1 from './cm1.mjs';
 import { row, pct, python } from './util.mjs';
 export const title = '습윤 공통 솔버';
-export const note = '\nM3, M4, T3의 독립 계산은 `verify/moist.py`(같은 식을 따로 옮기고 포화 조정은 이분법으로 푼 것), M7의 참조 해는 CM1 r22.0 (`verify/cm1.mjs`의 `bf02Patch`, 진단은 `verify/cm1_read.py`)이다.\n';
+export const note = '\nM3, M4, T3의 독립 계산은 `verify/moist.py`(같은 식을 따로 옮기고 포화 조정은 이분법으로 푼 것), M7의 참조 해는 CM1 r22.0 (`verify/cm1.mjs`의 `bf02Patch`, 진단은 `verify/cm1_read.py`)이다. CM1은 R_d와 c_p를 이 모델의 값(287, 1004 J/kg/K)으로 바꿔 빌드한 r22.0이다(`verify/cm1_constfix.py`).\n';
 const e = v => v.toExponential(1);
 export default async () => {
   const rows = [], b02 = CM1.have() ? CM1.run('bf02', 'squall_line', CM1.bf02Patch(), '\n', { threads: 4 }) : null; // 다른 프로세스로 먼저 띄운다
