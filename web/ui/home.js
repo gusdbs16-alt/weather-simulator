@@ -3,10 +3,8 @@ import { SCALES, SIMS, heading } from '../sims/registry.js';
 import { SectionView } from './view.js';
 import { GlobeView } from './globe.js';
 import { inline } from './inline.js';
+import { unpack as open } from './pack.js';
 
-const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-/** 저장된 장 → Float32Array. 16비트 또는 8비트 정수에 max를 곱한다 */
-const open = f => { const b = bytes(f.d), q = f.b === 16 ? new Int16Array(b.buffer) : new Int8Array(b.buffer), o = new Float32Array(q.length), s = f.m / (f.b === 16 ? 32767 : 127); for (let i = 0; i < q.length; i++) o[i] = q[i] * s; return o; };
 const ruler = ([, label, w]) => `<div class="bar-km" aria-hidden="true"><i style="width:${w * 100}%"></i>${label}</div>`;
 
 function article({ s, c }) {
