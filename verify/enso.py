@@ -113,33 +113,45 @@ class Model:
     def sigma(s, lam, mu, near=1.0):
         """결합 행렬 M(λ) = μ diag(γ/(λ+ε)) H(λ)의 고윳값 가운데 near에 가장 가까운 것"""
         if s.atm == 'stat': return mu * (s.gam * s.heq(lam))[s.box].mean() / (lam + s.p['eps'])
-        M = mu * (s.gam / (lam + s.p['eps']))[:, None] * s.hmat(lam); v = np.linalg.eigvals(M); return v[np.argmin(abs(v - near))]
+        from scipy.sparse.linalg import eigs
+        M = mu * (s.gam / (lam + s.p['eps']))[:, None] * s.hmat(lam); return eigs(M, k=1, sigma=near, return_eigenvectors=False)[0]
+
+    def solve(s, mu, z):
+        """z [1/s]에서 시작해 μσ(λ) = 1의 근 λ를 뉴턴법으로 찾는다. 수렴하지 않으면 None"""
+        d = 1e-4 / YR
+        for _ in range(40):
+            f0 = s.sigma(z, mu); f = f0 - 1; df = (s.sigma(z + d, mu, f0) - s.sigma(z - d, mu, f0)) / (2 * d)
+            st = f / df; m = abs(st) * YR; st *= min(1, 0.4 / max(m, 1e-9)); z -= st
+            if m < 1e-8: return z
+            if abs(z) * YR > 12: return None
+        return None
+
+    @staticmethod
+    def rate(z):
+        w = abs(z.imag) * YR; return (round(z.real * YR, 4), round(2 * np.pi / w, 3) if w > 0.05 else 0)
 
     def modes(s, mu, starts=None):
         """성장률이 큰 순서의 (성장률 1/년, 주기 년; 0은 진동 없음)"""
-        out = []
-        for g in (starts or [(a, w) for a in (-.3, .3, 1.2) for w in (0, .8, 1.5, 2.2, 3.5)]):
-            z = (g[0] + 1j * g[1]) / YR; d = 1e-4 / YR; m = 1
-            for _ in range(40):
-                f0 = s.sigma(z, mu); f = f0 - 1; df = (s.sigma(z + d, mu, f0) - s.sigma(z - d, mu, f0)) / (2 * d)
-                st = f / df; m = abs(st) * YR; st *= min(1, 0.4 / max(m, 1e-9)); z -= st
-                if m < 1e-8 or abs(z) * YR > 12: break
-            if m < 1e-6 and z.real * YR > -0.8:
-                w = abs(z.imag) * YR; r = (round(z.real * YR, 4), round(2 * np.pi / w, 3) if w > 0.05 else 0)
+        out = []; grid = [(a, w) for a in (-.3, .3, 1.2) for w in (0, .8, 1.5, 2.2, 3.5)] if s.atm == 'stat' else [(a, w) for a in (0, .5) for w in (.6, 1.2, 2)]
+        for g in (starts or grid):
+            z = s.solve(mu, (g[0] + 1j * g[1]) / YR)
+            if z is not None and z.real * YR > -0.8:
+                r = s.rate(z)
                 if not any(abs(r[0] - o[0]) < 2e-3 and abs(r[1] - o[1]) < 2e-2 for o in out): out.append(r)
         return sorted(out, reverse=True)
 
-    def calib(s, target=0.30):
-        """가장 빨리 자라는 진동 모드의 성장률이 target이 되는 μ (할선법)"""
-        def g(mu):
-            o = [m for m in s.modes(mu) if m[1] > 0]; return o[0][0] - target, o[0]
-        lo, hi = (0.01, 0.04) if s.atm == 'stat' else (0.005, 0.05)
-        a, b = g(lo)[0], g(hi)[0]
-        for _ in range(40):
-            mid = hi - b * (hi - lo) / (b - a); c, mode = g(mid)
-            if abs(c) < 1e-5: return mid, mode
-            lo, a, hi, b = hi, b, mid, c
-        return mid, mode
+    def calib(s, target=0.30, mu=None):
+        """가장 빨리 자라는 진동 모드의 성장률이 target이 되는 μ. 처음 μ에서 모드를 찾은 뒤 이전 근에서 이어 가며 할선법으로 μ를 고친다"""
+        mu = mu or (0.022 if s.atm == 'stat' else 0.02); o = [m for m in s.modes(mu) if m[1] > 0]
+        if not o: return None, s.modes(mu)
+        z = (o[0][0] + 2j * np.pi / o[0][1]) / YR; a, fa = mu, o[0][0] - target; b = mu * (1 + 0.1 * np.sign(-fa) if fa else 1.05)
+        for _ in range(30):
+            z = s.solve(b, z)
+            if z is None: return None, 'lost'
+            fb = z.real * YR - target
+            if abs(fb) < 1e-5: return b, s.rate(z)
+            a, fa, b = b, fb, b - fb * (b - a) / (fb - fa)
+        return b, s.rate(z)
 
 
 def steady(nx=3000, n=150, tau=0.03, **kw):
@@ -167,6 +179,7 @@ if __name__ == '__main__':
         atm, *mus = arg; kw = {}
         if mus and mus[0].startswith('N='): kw['N'] = int(mus.pop(0)[2:])
         M = Model(atm=atm, **kw); print(json.dumps({m: M.modes(float(m))[0] for m in mus}))
-    elif cmd == 'calib': mu, mode = Model(atm=arg[0]).calib(); print(json.dumps(dict(mu=mu, mode=mode)))
+    elif cmd == 'calib':
+        M = Model(atm=arg[0]); mu0 = float(arg[1]) if len(arg) > 1 else None; mu, mode = M.calib(mu=mu0); print(json.dumps(dict(mu=mu, mode=mode, near=M.modes(mu) if mu else None)))
     elif cmd == 'gill': q0, q2 = gill_test(); print(json.dumps(dict(q0=q0, q2=q2, eps=EPSA, Ls=LS)))
     else: print(json.dumps(dict(steady=steady().tolist(), balance=balance(), longwave=longwave())))
