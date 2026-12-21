@@ -1,5 +1,5 @@
 // 연직 단면이나 지도 그리기: 색 필드, 등치선, 바람 화살표, 입자, 지점 값 읽기
-// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지)}
+// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지), geo?({land, coast}: 실제 육지 다각형과 해안선, [x, z, x, z, …] (view 단위))}
 // 격자 g에 ground(xc마다 지면 고도)가 있으면 그 아래를 지면으로 칠한다
 import { lut, css } from './colors.js';
 import { trace, extremes, pin } from './contour.js';
@@ -71,6 +71,9 @@ export class SectionView {
     if (g.ground) { ctx.beginPath(); ctx.moveTo(ML, MT + ph); let i = 0;
       for (let q = 0; q <= pw; q++) { const x = (this.x0 + q / pw * (this.x1 - this.x0)) * v.unit; while (i < g.nx - 2 && g.xc[i + 1] < x) i++; const a = (x - g.xc[i]) / (g.xc[i + 1] - g.xc[i]); ctx.lineTo(ML + q, this.pz((1 - a) * g.ground[i] + a * g.ground[i + 1])); }
       ctx.lineTo(ML + pw, MT + ph); ctx.closePath(); ctx.fillStyle = css('--chart-land'); ctx.fill(); ctx.strokeStyle = css('--color-ink-2'); ctx.lineWidth = 1.2; ctx.stroke(); }
+    if (v.geo) { const path = (a, close) => { ctx.moveTo(this.px(a[0] * v.unit), this.pz(a[1] * v.unit)); for (let i = 2; i < a.length; i += 2) ctx.lineTo(this.px(a[i] * v.unit), this.pz(a[i + 1] * v.unit)); if (close) ctx.closePath(); };
+      ctx.beginPath(); for (const a of v.geo.land) path(a, true); ctx.fillStyle = css('--chart-land'); ctx.fill();
+      ctx.beginPath(); for (const a of v.geo.coast) path(a); ctx.strokeStyle = css('--color-ink-2'); ctx.lineWidth = 1; ctx.lineJoin = 'round'; ctx.stroke(); }
     if (v.shore) { const c = this.px(0), h = 7; ctx.fillStyle = css('--chart-sea'); ctx.fillRect(ML, MT + ph - h, c - ML, h); ctx.fillStyle = css('--chart-land'); ctx.fillRect(c, MT + ph - h, ML + pw - c, h); }
   }
   marks(f, step) { // 일기도처럼 고기압은 파랑 '고', 저기압은 빨강 '저'
