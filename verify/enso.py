@@ -12,7 +12,8 @@ x에 대해 특성선 위에서 정확히 적분한다. 격자나 시간 간격�
   gill                         G1 시험 가열에 대한 화면 격자의 u′, v′, 수렴과 G2 사영 계수
   check                        E4, E4b, E2b의 기준값
 """
-import sys, json
+import sys, os, json
+import multiprocessing as mp
 from math import lgamma
 import numpy as np
 
@@ -128,11 +129,11 @@ class Model:
     def solve(s, mu, z):
         """z [1/s]에서 시작해 μσ(λ) = 1의 근 λ를 뉴턴법으로 찾는다. 수렴하지 않으면 None"""
         d = 1e-4 / YR
-        for _ in range(40):
+        for _ in range(60):
             f0 = s.sigma(z, mu); f = f0 - 1; df = (s.sigma(z + d, mu, f0) - s.sigma(z - d, mu, f0)) / (2 * d)
             st = f / df; m = abs(st) * YR; st *= min(1, 0.4 / max(m, 1e-9)); z -= st
             if m < 1e-8: return z
-            if abs(z) * YR > 12: return None
+            if abs(z) * YR > 40: return None
         return None
 
     @staticmethod
@@ -140,27 +141,32 @@ class Model:
         w = abs(z.imag) * YR; return (round(z.real * YR, 4), round(2 * np.pi / w, 3) if w > 0.05 else 0)
 
     def modes(s, mu, starts=None):
-        """성장률이 큰 순서의 (성장률 1/년, 주기 년; 0은 진동 없음)"""
-        out = []; grid = [(a, w) for a in (-.3, .3, 1.2) for w in (0, .8, 1.5, 2.2, 3.5)] if s.atm == 'stat' else [(a, w) for a in (0, .5) for w in (0, .6, 1.2, 2)]
-        for g in (starts or grid):
-            z = s.solve(mu, (g[0] + 1j * g[1]) / YR)
+        """성장률이 큰 순서의 (성장률 1/년, 주기 년; 0은 진동 없음). 시작값은 실수축을 포함한 격자(DENSE)이며 여러 프로세스로 나눠 푼다"""
+        global _M, _mu
+        _M, _mu = s, mu; st = starts or DENSE; jobs = min(len(st), int(os.environ.get('VERIFY_JOBS', '8')))
+        if jobs > 1:
+            with mp.get_context('fork').Pool(jobs) as pool: zs = pool.map(_solve, st)
+        else: zs = [_solve(g) for g in st]
+        out = []
+        for z in zs:
             if z is not None and z.real * YR > -0.8:
                 r = s.rate(z)
                 if not any(abs(r[0] - o[0]) < 2e-3 and abs(r[1] - o[1]) < 2e-2 for o in out): out.append(r)
         return sorted(out, reverse=True)
 
-    def calib(s, target=0.30, mu=None):
-        """가장 빨리 자라는 진동 모드의 성장률이 target이 되는 μ. 처음 μ에서 모드를 찾은 뒤 이전 근에서 이어 가며 할선법으로 μ를 고친다"""
-        mu = mu or (0.022 if s.atm == 'stat' else 0.02); o = [m for m in s.modes(mu) if m[1] > 0]
-        if not o: return None, s.modes(mu)
-        z = (o[0][0] + 2j * np.pi / o[0][1]) / YR; a, fa = mu, o[0][0] - target; b = mu * (1 + 0.1 * np.sign(-fa) if fa else 1.05)
+    def calib(s, target=0.30):
+        """성장률이 가장 큰 모드(진동 모드여야 함)의 성장률이 target이 되는 μ (할선법, 매번 전체 시작값으로 탐색)"""
+        def top(mu): o = s.modes(mu); return o[0][0] - target, o
+        a, b = (0.015, 0.025) if s.atm == 'stat' else (0.005, 0.008); fa, _ = top(a); fb, o = top(b)
         for _ in range(30):
-            z = s.solve(b, z)
-            if z is None: return None, 'lost'
-            fb = z.real * YR - target
-            if abs(fb) < 1e-5: return b, s.rate(z)
-            a, fa, b = b, fb, b - fb * (b - a) / (fb - fa)
-        return b, s.rate(z)
+            if abs(fb) < 1e-4: break
+            a, fa, b = b, fb, b - fb * (b - a) / (fb - fa); fb, o = top(b)
+        return b, o
+
+
+DENSE = [(a, w) for a in (-.4, .3, 1, 2, 4, 7) for w in (0, .6, 1.2, 1.8, 2.4, 3.2, 4.5)]   # 시작값 (성장률 1/년, 각진동수 1/년)
+_M = _mu = None
+def _solve(g): return _M.solve(_mu, (g[0] + 1j * g[1]) / YR)
 
 
 def steady(nx=3480, n=174, tau=0.03, **kw):
@@ -189,6 +195,6 @@ if __name__ == '__main__':
         if mus and mus[0].startswith('N='): kw['N'] = int(mus.pop(0)[2:])
         M = Model(atm=atm, **kw); print(json.dumps({m: M.modes(float(m))[0] for m in mus}))
     elif cmd == 'calib':
-        M = Model(atm=arg[0]); mu0 = float(arg[1]) if len(arg) > 1 else None; mu, mode = M.calib(mu=mu0); print(json.dumps(dict(mu=mu, mode=mode, near=M.modes(mu) if mu else None)))
+        mu, o = Model(atm=arg[0]).calib(); print(json.dumps(dict(mu=mu, modes=o)))
     elif cmd == 'gill': print(json.dumps(gill_test()))
     else: print(json.dumps(dict(steady=steady().tolist(), balance=balance(), longwave=longwave())))
