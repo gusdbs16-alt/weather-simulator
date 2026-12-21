@@ -4,7 +4,7 @@
 import { lut, css } from './colors.js';
 import { trace, extremes, pin } from './contour.js';
 export const axisPx = () => parseFloat(css('--text-axis')); // 그림의 축 글자 크기 (px)
-export const chartPx = () => axisPx() - 3; // 아래 시계열 그래프의 축 이름과 눈금 글자 크기 (px): 큰 그림보다 3 px 작게
+export const chartPx = () => axisPx() - 2; // 아래 시계열 그래프의 축 이름과 눈금 글자 크기 (px): 큰 그림보다 2 px 작게
 export const nice = (span, n) => { const r = span / n, p = 10 ** Math.floor(Math.log10(r)); return [1, 2, 5, 10].map(k => k * p).find(k => k >= r); };
 export const fmt = v => !Number.isFinite(v) ? '–' : v === 0 ? '0' : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(1) : Math.abs(v) >= 0.1 ? v.toFixed(2) : v.toPrecision(2);
 
