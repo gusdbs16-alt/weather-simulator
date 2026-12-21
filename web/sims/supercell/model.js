@@ -6,6 +6,6 @@ export default {
     { key: 'Us', label: '시어의 세기 U_s', unit: 'm/s', fmt: v => `${v}`, min: 0, max: 40, step: 10, def: 30 },
     { key: 'curved', label: '곡선 호도그래프 (해제하면 직선)', type: 'bool', def: false },
   ],
-  view: { x: [-96, 96], z: [-96, 96], unit: 1000, vec: ['u', 'v'], gap: 30, xlabel: 'x (km)', zlabel: 'y (km)', where: (x, y) => `x ${x.toFixed(0)} km, y ${y.toFixed(0)} km` },
+  view: { x: [-48, 80], z: [-64, 64], unit: 1000, vec: ['u', 'v'], gap: 30, xlabel: 'x (km)', zlabel: 'y (km)', where: (x, y) => `x ${x.toFixed(0)} km, y ${y.toFixed(0)} km` },
   tMax: TEND,
 };

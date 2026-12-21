@@ -3,7 +3,7 @@
 // 진단(시계열)은 physics.js의 diagnose를 그대로 쓰고, 여기서는 화면에 그릴 값만 만든다. 모두 SI 단위.
 import { MC } from '../../core/moist.js';
 
-export const VN = 64, VL = 128e3, VH = 16e3; // 3차원 그림: 64³ 칸, 수평 128 km × 128 km (영역 중심), 높이 0~16 km
+export const VN = 64, VL = 128e3, VX = 16e3, VH = 16e3; // 3차원 그림: 64³ 칸, 수평 128 km × 128 km (x는 −48~80 km, y는 −64~64 km), 높이 0~16 km
 
 /**
  * 수평 단면 (길이 NH, 셀 중심): qr 고도 1 km의 빗물 혼합비 [kg/kg], w 고도 5 km [m/s], zeta 고도 5 km의 연직 와도 [1/s],
@@ -41,7 +41,7 @@ export function slices(g, P, rain) {
 /** 구름물 + 빗물 혼합비 [kg/kg]의 3차원 장 (VN³, x가 가장 빠름). 수평은 칸 안 셀의 평균, 연직은 셀 중심 사이의 선형 보간 */
 export function volume(g, P) {
   const { nx, ny, nz, dx, dz, zc } = g, NH = nx * ny, qc = P[6], qr = P[7], o = new Float32Array(VN ** 3);
-  const m = Math.round(VL / VN / dx), i0 = nx / 2 - (VN * m) / 2, j0 = ny / 2 - (VN * m) / 2, lay = new Float32Array(VN * VN);
+  const m = Math.round(VL / VN / dx), i0 = nx / 2 - (VN * m) / 2 + Math.round(VX / dx), j0 = ny / 2 - (VN * m) / 2, lay = new Float32Array(VN * VN);
   const col = new Float32Array(nz * VN * VN); // 층마다 칸 평균
   for (let k = 0; k < nz; k++) { lay.fill(0);
     for (let b = 0; b < VN * m; b++) for (let a = 0; a < VN * m; a++) { const c = (i0 + a) + nx * (j0 + b) + NH * k; lay[((a / m) | 0) + VN * ((b / m) | 0)] += qc[c] + qr[c]; }
