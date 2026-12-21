@@ -3,7 +3,7 @@ import { L0 } from './physics.js';
 const m = s => `<div class="eq"><math display="block">${s}</math></div>`, side = `한 변 ${(2 * Math.PI * L0).toFixed(0)} m의 주기 상자`;
 export default {
   title: '난류', worker: true, particles: null, arrowLabel: '수평 바람 벡터',
-  lead: '큰 소용돌이가 늘어나고 꼬이면서 작은 소용돌이로 바뀌고, 운동에너지가 점성에 의해 소산되는 과정을 밀도가 일정한 비압축성 유체의 3차원 나비에–스토크스 방정식으로 모의합니다. 계산은 방문자의 그래픽카드에서 수행됩니다.',
+  lead: '큰 소용돌이가 늘어나고 꼬이면서 작은 소용돌이로 바뀌고, 운동에너지가 점성에 의해 소산되는 과정을 밀도가 일정한 비압축성 유체의 3차원 나비에–스토크스 방정식으로 모의합니다.',
   rates: [5, 10, 20, 40], rate0: 2, vscale: () => 0.5,
   volume: { max: 0.3, side: `${side}, 끌어서 회전`, cap: '와도 크기 |ω|의 3차원 분포 (0.3 s⁻¹ 이상은 같은 색)' },
   figcap: `높이 z = ${(Math.PI / 4 * L0).toFixed(1)} m의 수평 단면`,
