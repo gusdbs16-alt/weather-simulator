@@ -28,8 +28,11 @@ const snd = (q, u) => CM1.soundingText(P.sounding(q / 1000), 1e5, { top: 20500, 
 const tanh = (Us, um) => z => Us * Math.tanh(z / 3000) - um;
 // 곡선 호도그래프 (physics.js hodograph와 같은 식): 2 km까지 반지름 7f의 사분원, 6 km까지 u가 24f 더 커짐. f = U_s/30
 const curved = (Us, cx, cy) => { const f = Us / 30, t = CM1.soundingText(P.sounding(0.014), 1e5, { top: 20500 }).trim().split('\n'); return t.map((l, i) => { if (!i) return l; const c = l.trim().split(/\s+/), z = +c[0], a = Math.PI / 2 * Math.min(z / 2000, 1); c[3] = (f * (7 * (1 - Math.cos(a)) + 24 * Math.min(Math.max(z - 2000, 0) / 4000, 1)) - cx).toFixed(4); c[4] = (f * 7 * Math.sin(a) - cy).toFixed(4); return c.join(' '); }).join('\n') + '\n'; };
+// CM1은 한 번에 VERIFY_JOBS/16개만 돌린다 (CPU보다 많은 OpenMP 스레드를 띄우면 서로 기다리느라 수십 배 느려진다)
+const LANES = Math.max(1, Math.floor((+process.env.VERIFY_JOBS || 32) / 16)), queue = []; let running = 0;
+const lane = async f => { while (running >= LANES) await new Promise(r => queue.push(r)); running++; try { return await f(); } finally { running--; queue.shift()?.(); } };
 const cm1 = async (name, text) => {
-  const nc = await CM1.run(name, 'supercell', sc(192, per), text, { threads: 16 });
+  const nc = await lane(() => CM1.run(name, 'supercell', sc(192, per), text, { threads: 16 }));
   return memo('sc-cm1', { files: ['verify/supercell_cm1.py'], args: { name, run: createHash('sha256').update(fs.readFileSync(nc.replace(/cm1out\.nc$/, 'key.json'))).digest('hex') }, env: pyVersion() }, async () => JSON.parse(await python(['verify/supercell_cm1.py', nc])));
 };
 // CM1 진단의 이름을 이 모델과 맞춘다: 직선 호도그래프는 반평면에서 찾은 폭풍
