@@ -18,15 +18,27 @@ else if (q.kind === 'planes') out = await T.planes(q);
 else if (q.kind === 'sym') out = await T.symmetry(q);
 else if (q.kind === 'scale') out = await T.scaling(q);
 else if (q.kind === 'main') {
-  const r = await T.coupled({ ...q, note }), { s, mean: m } = r, { nx, ny, nz } = s; out = { worst: r.worst, ms: r.ms, uc: r.uc, t: r.t, nx, ny, nz, xc: r4(s.xc), yc: r4(s.yc), zc: r4(s.zc) };
+  // 쿠랑 수나 확산 수가 한도를 넘어 멈춘 계산은 그 사실을 결과로 낸다 (표가 Δt를 줄여 다시 부른다)
+  const r = await T.coupled({ ...q, note }).catch(err => { if (/쿠랑 수/.test(err.message)) return { stop: err.message }; throw err; }), { s, mean: m } = r, { nx, ny, nz } = s ?? {};
+  out = r.stop ? { stop: r.stop } : { worst: r.worst, ms: r.ms, uc: r.uc, t: r.t, dt: r.dt, nx, ny, nz, xf: r4(s.xf), xc: r4(s.xc), yc: r4(s.yc), zc: r4(s.zc) };
   if (m) {
     const id = (i, j, k) => i + nx * (j + ny * k), cu = c => 0.5 * (m.u[c] + (c % nx < nx - 1 ? m.u[c + 1] : m.u[c])), cv = (i, j, k) => 0.5 * (m.v[id(i, j, k)] + m.v[id(i, (j + 1) % ny, k)]);
     // 평가 고도(셋째 칸)의 수평면: 평균 수평 풍속, 셀 중심의 평균 바람
-    const k0 = 2, pl = { spd: [], u: [], v: [] }; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const c = id(i, j, k0); pl.spd.push(m.spd[c]); pl.u.push(cu(c)); pl.v.push(cv(i, j, k0)); }
-    out.plane = { spd: r4(pl.spd), u: r4(pl.u), v: r4(pl.v) };
+    // 간격을 1/mm로 한 계산(B8)은 원래 격자의 칸(mm³칸)으로 평균해 낸다: plane은 (nx/mm)·(ny/mm)개
+    const mm = q.m ?? 1, k0 = 2, pl = { spd: [], u: [], v: [] };
+    for (let j = 0; j < ny; j += mm) for (let i = 0; i < nx; i += mm) {
+      let a = 0, b = 0, d = 0; for (let kk = 0; kk < mm; kk++) for (let jj = 0; jj < mm; jj++) for (let ii = 0; ii < mm; ii++) { const c = id(i + ii, j + jj, k0 * mm + kk); a += m.spd[c]; b += cu(c); d += cv(i + ii, j + jj, k0 * mm + kk); }
+      pl.spd.push(a / mm ** 3); pl.u.push(b / mm ** 3); pl.v.push(d / mm ** 3);
+    }
+    const ctr = a => { const o = []; for (let i = 0; i < a.length; i += mm) o.push(0.5 * (a[i] + a[i + mm - 1])); return r4(o); };
+    out.plane = { spd: r4(pl.spd), u: r4(pl.u), v: r4(pl.v), x: ctr(s.xc), y: ctr(s.yc) };
+    // 고도 q.level의 수평면 (B7): 셀 중심의 평균 바람을 위아래 칸에서 선형 보간
+    if (q.level) { const k = s.zc.findIndex(z => z > q.level), w = (q.level - s.zc[k - 1]) / (s.zc[k] - s.zc[k - 1]), lv = { u: [], v: [] }; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { lv.u.push(cu(id(i, j, k - 1)) * (1 - w) + cu(id(i, j, k)) * w); lv.v.push(cv(i, j, k - 1) * (1 - w) + cv(i, j, k) * w); } out.level = { z: q.level, u: r4(lv.u), v: r4(lv.v) }; }
     // y 평균한 ⟨u⟩, ⟨v⟩ (x–z 단면, 면의 값), 그리고 y = 0 (두 칸 평균)의 ⟨u⟩, ⟨w⟩
     const ym = k => { const o = new Float64Array(nx * nz); for (let kk = 0; kk < nz; kk++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) o[i + nx * kk] += m[k][id(i, j, kk)] / ny; return o; };
     out.ymean = { u: r4(ym('u')), v: r4(ym('v')) };
+    // U_r: 유입면(y 평균)의 고도 100 m 평균 풍속 (셀 중심 값의 선형 보간)
+    { const k = s.zc.findIndex(z => z > 100), w = (100 - s.zc[k - 1]) / (s.zc[k] - s.zc[k - 1]), at = a => a[nx * (k - 1)] * (1 - w) + a[nx * k] * w; out.ur = Math.hypot(at(out.ymean.u), at(out.ymean.v)); }
     const j0 = ny / 2, sec = k => { const o = []; for (let kk = 0; kk < nz; kk++) for (let i = 0; i < nx; i++) o.push(0.5 * (m[k][id(i, j0 - 1, kk)] + m[k][id(i, j0, kk)])); return r4(o); };
     out.section = { u: sec('u'), w: sec('w') };
     // 난류 통계의 y 평균 분포: 유입면 옆 칸(i = 0)과 x = 0 옆 칸

@@ -5,7 +5,7 @@
 // 이 파일은 화면을 모른다. 브라우저의 navigator.gpu와 Node의 webgpu 패키지가 같은 코드를 쓴다 (tests/building-wind.mjs).
 
 /** X 버퍼(작은 표와 경계면 값)의 자리 */
-function layout(s) {
+function layout(s, rm = 1) {
   const { nx, ny, nz } = s, NP = ny * nz, NH = nx * ny, o = { G: 0 }; let q = 64;
   const put = (k, n) => { o[k] = q; q += n; };
   put('DX', nx); put('DY', ny); put('DZ', nz);
@@ -13,14 +13,19 @@ function layout(s) {
   put('OUT', 3 * NP);  // 유출면의 u: 지금 값, 시간 단계 처음 값, 새 값
   put('EM', 3 * NP);   // 선행 영역이 내보내는 면
   put('PS', 3 * NH);   // 기둥별 부분합
+  put('IN0', rm > 1 ? 3 * NP / (rm * rm) : 0); // 거친 선행 영역의 면 (본 영역의 간격이 그 1/rm일 때, B8)
+  put('MX', 4 * nz + 1); // 유입 합성(B7): 평균 풍속 분포 nz개, 유입면의 층별 y 평균 3nz개, 변동의 배수
   for (let a = 0; a < 3; a++) { put(`W${a}0`, 22 * [nx, ny, nz][a]); put(`W${a}1`, 22 * [nx, ny, nz][a]); }
   o.size = q; return o;
 }
 
-const main = (s, o) => /* wgsl */`
+const main = (s, o, rm = 1) => /* wgsl */`
+// 셀 번호: 작업 묶음이 한 방향 한도(65,535)를 넘으면 둘째 방향으로 접는다 (한 줄은 32,768묶음 × 256)
+fn cell(g: vec3u) -> i32 { return i32(g.x + g.y * 8388608u); }
+
 const NX: i32 = ${s.nx}; const NY: i32 = ${s.ny}; const NZ: i32 = ${s.nz}; const NH: i32 = ${s.nx * s.ny}; const N: i32 = ${s.N}; const NP: i32 = ${s.ny * s.nz};
 const PERX: bool = ${s.perx}; const SHIFT: i32 = ${s.shift};
-const ODX: i32 = ${o.DX}; const ODY: i32 = ${o.DY}; const ODZ: i32 = ${o.DZ}; const OIN: i32 = ${o.IN}; const OOUT: i32 = ${o.OUT}; const OEM: i32 = ${o.EM}; const OPS: i32 = ${o.PS};
+const ODX: i32 = ${o.DX}; const ODY: i32 = ${o.DY}; const ODZ: i32 = ${o.DZ}; const OIN: i32 = ${o.IN}; const OOUT: i32 = ${o.OUT}; const OEM: i32 = ${o.EM}; const OPS: i32 = ${o.PS}; const OIN0: i32 = ${o.IN0}; const RM: i32 = ${rm}; const OMX: i32 = ${o.MX};
 struct Par { dt: f32, nu: f32, fx: f32, fy: f32, z0g: f32, z0b: f32, uc: f32, les: f32, wall: u32, emit: u32, refc: u32, gwall: u32 }
 @group(0) @binding(0) var<uniform> P: Par;
 @group(0) @binding(1) var<storage, read_write> U: array<f32>; // 0~2 u, v, w. 3~5 시간 단계 처음의 값
@@ -71,7 +76,7 @@ fn wof(b: i32, stag: bool) -> i32 {
 fn sq(x: f32) -> f32 { return x * x; }
 
 @compute @workgroup_size(256) fn save(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; }
+  let c = cell(g); if (c >= N) { return; }
   for (var a = 0; a < 3; a++) { U[(3 + a) * N + c] = U[a * N + c]; }
   let p = pos(c); if (!PERX && p.x == NX - 1) { let q = p.y + NY * p.z; X[OOUT + NP + q] = X[OOUT + q]; }
 }
@@ -104,12 +109,12 @@ fn grad(a: i32, b: i32, p: vec3i) -> f32 {
   return 0.0;
 }
 @compute @workgroup_size(256) fn strain(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } let p = pos(c);
+  let c = cell(g); if (c >= N) { return; } let p = pos(c);
   F[c] = grad(0, 1, p) + grad(1, 0, p); F[N + c] = grad(0, 2, p) + grad(2, 0, p); F[2 * N + c] = grad(1, 2, p) + grad(2, 1, p);
 }
 fn dget(sl: i32, p: vec3i) -> f32 { var q = p; if (q.z >= NZ) { return 0.0; } if (!PERX && q.x >= NX) { q.x = NX - 1; } return F[sl * N + cid(q)]; }
 @compute @workgroup_size(256) fn nut(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } let p = pos(c);
+  let c = cell(g); if (c >= N) { return; } let p = pos(c);
   if (!fluid(p)) { A[c] = 0.0; return; }
   var s2 = 0.0;
   for (var a = 0; a < 3; a++) { s2 += 2.0 * sq((vel(a, p + e(a)) - vel(a, p)) / dw(a, p)); }
@@ -124,7 +129,7 @@ fn nuc(p: vec3i) -> vec2f { if (fluid(p)) { return vec2f(A[cid(p)], 1.0); } retu
 fn nue(a: i32, b: i32, p: vec3i) -> f32 { let ea = e(a); let eb = e(b); let s = nuc(p) + nuc(p - ea) + nuc(p - eb) + nuc(p - ea - eb); return s.x / max(s.y, 1.0); }
 fn tn(a: i32, p: vec3i) -> f32 { if (!fluid(p)) { return 0.0; } return 2.0 * A[cid(p)] * (vel(a, p + e(a)) - vel(a, p)) / dw(a, p); }
 @compute @workgroup_size(256) fn stress(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } let p = pos(c);
+  let c = cell(g); if (c >= N) { return; } let p = pos(c);
   for (var a = 0; a < 3; a++) {
     var t = 0.0;
     if (fstate(a, p) == 1u) {
@@ -154,7 +159,7 @@ fn tn(a: i32, p: vec3i) -> f32 { if (!fluid(p)) { return 0.0; } return 2.0 * A[c
 // ── 이류 ──────────────────────────────────────────────────────────────────────────
 // a = b: 셀 중심의 플럭스 (칸 −1 = 이 셀의 낮은 쪽 면, 칸 0 = 높은 쪽 면). a ≠ b: 낮은 a·낮은 b 모서리의 플럭스 (칸 −1 = b 방향 앞 셀, 칸 0 = 이 셀)
 @compute @workgroup_size(256) fn flux(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } let p = pos(c); let f = u32(A[3 * N + c]);
+  let c = cell(g); if (c >= N) { return; } let p = pos(c); let f = u32(A[3 * N + c]);
   for (var a = 0; a < 3; a++) { for (var b = 0; b < 3; b++) {
     let ea = e(a); let eb = e(b); let ord = (f >> u32(2 * (3 * a + b))) & 3u; var fl = 0.0; var adv = 0.0;
     if (a == b) { adv = 0.5 * (vel(a, p) + vel(a, p + ea)); }
@@ -188,7 +193,7 @@ fn tn(a: i32, p: vec3i) -> f32 { if (!fluid(p)) { return 0.0; } return 2.0 * A[c
 
 // 예측: û = uⁿ + cΔt (이류 + 응력 + 구동력)
 @compute @workgroup_size(256) fn pred(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } let p = pos(c);
+  let c = cell(g); if (c >= N) { return; } let p = pos(c);
   for (var a = 0; a < 3; a++) {
     let st = fstate(a, p); var val = 0.0;
     if (st == 2u) { val = X[OIN + p.y + NY * p.z]; }
@@ -216,7 +221,7 @@ fn phi(p: vec3i) -> f32 { if (!inside(p)) { return 0.0; } return A[2 * N + cid(p
 fn kp(p: vec3i) -> f32 { if (!inside(p)) { return 0.0; } return K[cid(p)]; }
 // 우변 −∇·û/(cΔt) (부피 적분)에서 A φ를 뺀 잔차. (A φ)_c = Σ 전도도 (φ_c − φ_이웃)
 @compute @workgroup_size(256) fn rhs(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } let p = pos(c);
+  let c = cell(g); if (c >= N) { return; } let p = pos(c);
   if (!fluid(p)) { R[c] = 0.0; return; }
   let dx = dw(0, p); let dy = dw(1, p); let dz = dw(2, p); var r = 0.0; let f0 = A[2 * N + c];
   for (var a = 0; a < 3; a++) {
@@ -245,10 +250,10 @@ fn psum() -> f32 { var s = 0.0; for (var h = 0; h < NH; h++) { s += X[OPS + h]; 
 }
 @compute @workgroup_size(1) fn rmean() { var m = 0.0; for (var h = 0; h < NH; h++) { m += X[OPS + NH + h]; } X[12] = psum() / max(m, 1.0); }
 @compute @workgroup_size(256) fn rfix(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } if (fluid(pos(c))) { R[c] -= X[12]; }
+  let c = cell(g); if (c >= N) { return; } if (fluid(pos(c))) { R[c] -= X[12]; }
 }
 @compute @workgroup_size(256) fn xr(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } A[2 * N + c] += X[2] * K[c]; R[c] -= X[2] * K[N + c];
+  let c = cell(g); if (c >= N) { return; } A[2 * N + c] += X[2] * K[c]; R[c] -= X[2] * K[N + c];
 }
 @compute @workgroup_size(64) fn dotrz(@builtin(global_invocation_id) g: vec3u) {
   let h = i32(g.x); if (h >= NH) { return; } var s = 0.0; var q = 0.0;
@@ -260,15 +265,15 @@ fn psum() -> f32 { var s = 0.0; for (var h = 0; h < NH; h++) { s += X[OPS + h]; 
   var q = 0.0; for (var h = 0; h < NH; h++) { q += X[OPS + NH + h]; } X[11] = q;
 }
 @compute @workgroup_size(256) fn pupd(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } if (FIRST) { K[c] = Z[c]; } else { K[c] = Z[c] + X[3] * K[c]; }
+  let c = cell(g); if (c >= N) { return; } if (FIRST) { K[c] = Z[c]; } else { K[c] = Z[c] + X[3] * K[c]; }
 }
 @compute @workgroup_size(256) fn proj(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } let p = pos(c); let f0 = A[2 * N + c];
+  let c = cell(g); if (c >= N) { return; } let p = pos(c); let f0 = A[2 * N + c];
   for (var a = 0; a < 3; a++) { if (fstate(a, p) == 1u) { U[a * N + c] -= cdt() * (f0 - phi(p - e(a))) / dist(a, p); } }
 }
 @compute @workgroup_size(1) fn pin() { X[7] = A[2 * N + i32(P.refc)]; }
 @compute @workgroup_size(256) fn unpin(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } if (fluid(pos(c))) { A[2 * N + c] -= X[7]; }
+  let c = cell(g); if (c >= N) { return; } if (fluid(pos(c))) { A[2 * N + c] -= X[7]; }
 }
 
 // ── 진단, 통계, 경계면 ─────────────────────────────────────────────────────────────────
@@ -297,11 +302,25 @@ fn tlow(a: i32, p: vec3i) -> f32 {
   return (1.0 - n) * nue(a, 2, p) * (grad(a, 2, p) + grad(2, a, p)) + n * wcoef(ut, 0.5 * dw(2, p), p.z == 0) * ua;
 }
 @compute @workgroup_size(256) fn stats(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= N) { return; } let p = pos(c);
+  let c = cell(g); if (c >= N) { return; } let p = pos(c);
   let u = 0.5 * (vel(0, p) + vel(0, p + e(0))); let v = 0.5 * (vel(1, p) + vel(1, p + e(1))); let w = 0.5 * (vel(2, p) + vel(2, p + e(2)));
   S[c] += U[c]; S[N + c] += U[N + c]; S[2 * N + c] += U[2 * N + c]; S[3 * N + c] += sqrt(u * u + v * v);
   S[4 * N + c] += u * u; S[5 * N + c] += v * v; S[6 * N + c] += w * w; S[7 * N + c] += u * w; S[8 * N + c] += v * w;
   S[9 * N + c] += tlow(0, p); S[10 * N + c] += tlow(1, p);
+}
+// 거친 선행 영역의 면을 고운 유입면에 그대로 옮긴다 (고운 칸은 자기를 품은 거친 칸의 값)
+@compute @workgroup_size(64) fn refine(@builtin(global_invocation_id) g: vec3u) {
+  let q = i32(g.x); if (q >= NP) { return; } let c = (q % NY) / RM + (NY / RM) * ((q / NY) / RM); let n0 = NP / (RM * RM);
+  for (var a = 0; a < 3; a++) { X[OIN + a * NP + q] = X[OIN0 + a * n0 + c]; }
+}
+// 유입 합성 (풍동 실험 비교, B7): 유입면의 값을 (주어진 평균 풍속 분포) + s × (층별 y 평균을 뺀 변동)으로 바꾼다
+@compute @workgroup_size(64) fn mixmean(@builtin(global_invocation_id) g: vec3u) {
+  let k = i32(g.x); if (k >= NZ) { return; }
+  for (var a = 0; a < 3; a++) { var m = 0.0; for (var j = 0; j < NY; j++) { m += X[OIN + a * NP + j + NY * k]; } X[OMX + (1 + a) * NZ + k] = m / f32(NY); }
+}
+@compute @workgroup_size(64) fn mixapply(@builtin(global_invocation_id) g: vec3u) {
+  let q = i32(g.x); if (q >= NP) { return; } let k = q / NY; let s = X[OMX + 4 * NZ];
+  for (var a = 0; a < 3; a++) { var base = 0.0; if (a == 0) { base = X[OMX + k]; } X[OIN + a * NP + q] = base + s * (X[OIN + a * NP + q] - X[OMX + (1 + a) * NZ + k]); }
 }
 // x = emit번째 칸의 면을 내보낸다 (본 영역의 유입면으로 복사된다)
 @compute @workgroup_size(64) fn emit(@builtin(global_invocation_id) g: vec3u) {
@@ -312,6 +331,7 @@ fn tlow(a: i32, p: vec3i) -> f32 {
 
 // 다중격자의 한 단계. 평활: 두 색으로 나눈 z-선 가우스–자이델. 축소: 잔차의 합. 보간: 조각 상수
 const mgsl = maxz => /* wgsl */`
+fn cell(g: vec3u) -> i32 { return i32(g.x + g.y * 8388608u); }
 struct Lv { n: vec3i, perx: i32, nc: vec3i, shift: i32 }
 @group(0) @binding(0) var<uniform> L: Lv;
 @group(0) @binding(1) var<storage, read> C: array<f32>;        // 낮은 쪽 면의 전도도 (x, y, z)
@@ -359,7 +379,7 @@ fn line(h: i32, first: bool) {
 }
 // 거친 셀의 우변 = 자식 셀 잔차의 합
 @compute @workgroup_size(64) fn coarsen(@builtin(global_invocation_id) g: vec3u) {
-  let q = i32(g.x); let ncx = L.nc.x; let ncy = L.nc.y; if (q >= ncx * ncy * L.nc.z) { return; }
+  let q = i32(g.x + g.y * 2097152u); let ncx = L.nc.x; let ncy = L.nc.y; if (q >= ncx * ncy * L.nc.z) { return; } // 한 줄은 32,768묶음 × 64
   let I = q % ncx; let J = (q / ncx) % ncy; let Kc = q / (ncx * ncy);
   let ox = L.n.x + L.n.y + L.n.z; let oy = ox + ncx + 1; let oz = oy + ncy + 1; let nh = L.n.x * L.n.y; let N2 = 2 * nn();
   var s = 0.0;
@@ -385,7 +405,7 @@ override WHICH: i32 = 0;
   }
 }
 @compute @workgroup_size(256) fn prolong(@builtin(global_invocation_id) g: vec3u) {
-  let c = i32(g.x); if (c >= nn()) { return; } let i = c % L.n.x; let j = (c / L.n.x) % L.n.y; let k = c / (L.n.x * L.n.y);
+  let c = cell(g); if (c >= nn()) { return; } let i = c % L.n.x; let j = (c / L.n.x) % L.n.y; let k = c / (L.n.x * L.n.y);
   E[c] += EC[M[i] + L.nc.x * (M[L.n.x + j] + L.nc.y * M[L.n.x + L.n.y + k])];
 }
 `;
@@ -401,17 +421,21 @@ export async function device(gpu) {
 
 const STAGES = [0, 1, 2], NS = 11; // NS: 시간 합의 칸 수
 
+/** 작업 묶음 n개를 부른다. 한 방향 한도를 넘으면 둘째 방향으로 접는다 (셰이더의 cell()과 짝) */
+const disp = (c, n) => n > 32768 ? c.dispatchWorkgroups(32768, Math.ceil(n / 32768)) : c.dispatchWorkgroups(n);
+
 export class Flow {
   /**
    * dev: GPUDevice. s: physics.js setup()의 결과.
    * opt: { dt, nu (일정한 점성, 해석해 시험), les (false면 ν_t = ν), fx, fy (구동력 m/s²), uc (유출면의 대류 속도 m/s),
-   *        gwall (지면의 벽 종류, 주지 않으면 건물과 같음), nit (압력 풀이의 되풀이 횟수), emit (내보낼 면의 x 칸 번호), sweeps (가장 거친 단계의 평활 횟수), smooth (단계마다 보간 앞뒤의 평활 횟수) }
+   *        gwall (지면의 벽 종류, 주지 않으면 건물과 같음), nit (압력 풀이의 되풀이 횟수), emit (내보낼 면의 x 칸 번호), refine (유입을 주는 선행 영역보다 간격이 몇 분의 1인가. 기본 1),
+   *        mix ({ U: 층별 평균 풍속 [m/s], s }: 유입을 U + s × 변동으로 합성, B7), sweeps (가장 거친 단계의 평활 횟수), smooth (단계마다 보간 앞뒤의 평활 횟수) }
    */
   constructor(dev, s, opt = {}) {
     const { nx, ny, nz, N } = s, NH = nx * ny, NP = ny * nz, G = GPUBufferUsage, ST = G.STORAGE | G.COPY_SRC | G.COPY_DST;
     if (N % 64) throw new Error('칸 수는 64의 배수여야 한다');
-    const o = layout(s), need = 4 * 12 * N; if (need > dev.limits.maxStorageBufferBindingSize) throw new Error(`저장 버퍼 한도 ${dev.limits.maxStorageBufferBindingSize} < ${need}`);
-    Object.assign(this, { dev, s, o, N, NH, NP, n: 0, t: 0, dt: opt.dt ?? 0.1, nit: opt.nit ?? 4, sweeps: opt.sweeps ?? 8, nsm: opt.smooth ?? 2, inflow: !s.perx, nstat: 0 });
+    const rm = opt.refine ?? 1, o = layout(s, rm), need = 4 * 12 * N; if (need > dev.limits.maxStorageBufferBindingSize) throw new Error(`저장 버퍼 한도 ${dev.limits.maxStorageBufferBindingSize} < ${need}`);
+    Object.assign(this, { dev, s, o, rm, mix: !!opt.mix, N, NH, NP, n: 0, t: 0, dt: opt.dt ?? 0.1, nit: opt.nit ?? 4, sweeps: opt.sweeps ?? 8, nsm: opt.smooth ?? 2, inflow: !s.perx, nstat: 0 });
     const buf = (floats, use = ST) => dev.createBuffer({ size: 4 * floats, usage: use });
     this.b = { P: buf(12, G.UNIFORM | G.COPY_DST), U: buf(6 * N), F: buf(12 * N), A: buf(7 * N), K: buf(2 * N), R: buf(N), Z: buf(N), X: buf(o.size), S: buf(NS * N) };
     this.par = { nu: opt.nu ?? 0, fx: opt.fx ?? 0, fy: opt.fy ?? 0, z0g: s.z0g, z0b: s.z0b, uc: opt.uc ?? 0, les: opt.les === false ? 0 : 1, wall: s.wall, gwall: opt.gwall ?? s.wall, emit: opt.emit ?? 0, refc: s.mask.indexOf(1) };
@@ -422,10 +446,11 @@ export class Flow {
     dev.queue.writeBuffer(this.b.A, 0, A);
     const X = new Float32Array(o.size); X.set(s.dx, o.DX); X.set(s.dy, o.DY); X.set(s.dz, o.DZ);
     for (let a = 0; a < 3; a++) for (let q = 0; q < 2; q++) X.set(s.wts[a][q], o[`W${a}${q}`]);
+    if (opt.mix) { X.set(opt.mix.U, o.MX); X[o.MX + 4 * nz] = opt.mix.s; }
     dev.queue.writeBuffer(this.b.X, 0, X);
     // 주 모듈
     const ent = [{ binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } }, ...[1, 2, 3, 4, 5, 6, 7, 8].map(b => ({ binding: b, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }))];
-    const lay = dev.createBindGroupLayout({ entries: ent }), mod = dev.createShaderModule({ code: main(s, o) }), pl = dev.createPipelineLayout({ bindGroupLayouts: [lay] });
+    const lay = dev.createBindGroupLayout({ entries: ent }), mod = dev.createShaderModule({ code: main(s, o, rm) }), pl = dev.createPipelineLayout({ bindGroupLayouts: [lay] });
     this.bg = dev.createBindGroup({ layout: lay, entries: ['P', 'U', 'F', 'A', 'K', 'R', 'Z', 'X', 'S'].map((k, i) => ({ binding: i, resource: { buffer: this.b[k] } })) });
     const pipe = (entryPoint, constants = {}) => dev.createComputePipeline({ layout: pl, compute: { module: mod, entryPoint, constants } });
     const st = name => STAGES.map(STG => pipe(name, { STG }));
@@ -434,7 +459,7 @@ export class Flow {
     const add = (name, groups, p) => { this.p[name] = p ?? pipe(name); this.wg[name] = groups; };
     for (const k of ['save', 'strain', 'nut', 'stress', 'flux', 'xr', 'rfix', 'unpin', 'stats']) add(k, nc);
     for (const k of ['pred', 'rhs', 'proj']) add(k, nc, st(k));
-    add('outflow', np, st('outflow')); add('qfix', np); add('emit', np);
+    add('outflow', np, st('outflow')); add('qfix', np); add('emit', np); add('refine', np); add('mixmean', Math.ceil(nz / 64)); add('mixapply', np);
     for (const k of ['ap', 'dotrz', 'rsum', 'diag']) add(k, nh);
     for (const k of ['qsum', 'scal1', 'rmean', 'pin', 'diag2']) add(k, 1);
     add('scal2', 1); add('scal2f', 1, pipe('scal2', { FIRST: 1 })); add('pupd', nc); add('pupdf', nc, pipe('pupd', { FIRST: 1 }));
@@ -483,14 +508,14 @@ export class Flow {
   /** 유입면의 값 (길이 3·NY·NZ: u, v, w)을 넣는다 */
   setInflow(pl) { this.dev.queue.writeBuffer(this.b.X, 4 * this.o.IN, pl); }
 
-  run(c, name, s) { const p = this.p[name]; c.setPipeline(Array.isArray(p) ? p[s] : p); c.dispatchWorkgroups(this.wg[name]); }
+  run(c, name, s) { const p = this.p[name]; c.setPipeline(Array.isArray(p) ? p[s] : p); disp(c, this.wg[name]); }
   /** z = M⁻¹ r (다중격자 V 사이클 한 번, 처음 해는 0) */
   vcycle(c) {
     c.setBindGroup(0, this.bg); for (const k of ['rsum', 'rmean', 'rfix']) this.run(c, k);
     const L = this.lev, last = L.length - 1, sm = (l, p) => { c.setPipeline(this.mp[p]); c.dispatchWorkgroups(Math.ceil(l.nh / 64)); };
-    for (let q = 0; q < last; q++) { const l = L[q]; c.setBindGroup(0, l.bg); sm(l, 'red1'); sm(l, 'black'); for (let i = 1; i < this.nsm; i++) { sm(l, 'red'); sm(l, 'black'); } c.setPipeline(this.mp.restrict); c.dispatchWorkgroups(Math.ceil(l.coarse / 64)); }
+    for (let q = 0; q < last; q++) { const l = L[q]; c.setBindGroup(0, l.bg); sm(l, 'red1'); sm(l, 'black'); for (let i = 1; i < this.nsm; i++) { sm(l, 'red'); sm(l, 'black'); } c.setPipeline(this.mp.restrict); disp(c, Math.ceil(l.coarse / 64)); }
     { const l = L[last], one = p => { c.setPipeline(this.mp[p]); c.dispatchWorkgroups(1); }; c.setBindGroup(0, l.bg); one('meanR'); sm(l, 'red1'); sm(l, 'black'); for (let i = 0; i < this.sweeps; i++) { sm(l, 'red'); sm(l, 'black'); } for (let i = 0; i < this.sweeps; i++) { sm(l, 'black'); sm(l, 'red'); } one('meanE'); }
-    for (let q = last - 1; q >= 0; q--) { const l = L[q]; c.setBindGroup(0, l.bg); c.setPipeline(this.mp.prolong); c.dispatchWorkgroups(Math.ceil(l.n / 256)); for (let i = 0; i < this.nsm; i++) { sm(l, 'black'); sm(l, 'red'); } }
+    for (let q = last - 1; q >= 0; q--) { const l = L[q]; c.setBindGroup(0, l.bg); c.setPipeline(this.mp.prolong); disp(c, Math.ceil(l.n / 256)); for (let i = 0; i < this.nsm; i++) { sm(l, 'black'); sm(l, 'red'); } }
     c.setBindGroup(0, this.bg);
   }
   /** 잔차 R에서 시작해 φ를 nit번 고친다 */
@@ -563,7 +588,9 @@ export function advance(drv, mainFlow, n = 1, stat = false) {
     sub(c => { c.setBindGroup(0, drv.bg); drv.run(c, 'save'); }); sub(c => { c.setBindGroup(0, mainFlow.bg); mainFlow.run(c, 'save'); });
     for (const s of STAGES) {
       sub(c => drv.stage(c, s));
-      e.copyBufferToBuffer(drv.b.X, 4 * drv.o.EM, mainFlow.b.X, 4 * mainFlow.o.IN, 12 * mainFlow.NP);
+      if (mainFlow.rm > 1) { e.copyBufferToBuffer(drv.b.X, 4 * drv.o.EM, mainFlow.b.X, 4 * mainFlow.o.IN0, 12 * drv.NP); sub(c => { c.setBindGroup(0, mainFlow.bg); mainFlow.run(c, 'refine'); }); }
+      else e.copyBufferToBuffer(drv.b.X, 4 * drv.o.EM, mainFlow.b.X, 4 * mainFlow.o.IN, 12 * mainFlow.NP);
+      if (mainFlow.mix) sub(c => { c.setBindGroup(0, mainFlow.bg); mainFlow.run(c, 'mixmean'); mainFlow.run(c, 'mixapply'); });
       sub(c => mainFlow.stage(c, s));
     }
     sub(c => { c.setBindGroup(0, drv.bg); drv.run(c, 'pin'); drv.run(c, 'unpin'); });

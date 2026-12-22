@@ -169,36 +169,43 @@ export async function planes({ dir = 0, state, T = P.T_ADJ + P.T_AVG, every = 5,
   fs.closeSync(fd); f.destroy(); return { n: n + 1, dt: every * P.DT };
 }
 
-/** 선행 영역의 상태를 x 방향으로 되풀이해 본 영역을 채운다 (x 주기 경계를 넘을 때마다 y로 shift칸 어긋남). 닫힌 면은 0 */
-export function fillMain(sm, sd, st, emit = 0) {
+/** 선행 영역의 상태를 x 방향으로 되풀이해 본 영역을 채운다 (x 주기 경계를 넘을 때마다 y로 shift칸 어긋남). 닫힌 면은 0. m: 본 영역의 간격이 선행 영역의 1/m (고운 칸은 자기를 품은 거친 칸의 값) */
+export function fillMain(sm, sd, st, emit = 0, m = 1) {
   const { nx, ny, nz, N } = sm, out = [0, 1, 2].map(() => new Float32Array(N)), h = sd.dx[0];
   for (let a = 0; a < 3; a++) for (let i = 0; i < nx; i++) {
     const idx = emit + (a === 0 ? Math.round((sm.xf[i] - sm.xf[0]) / h) : Math.floor((sm.xc[i] - sm.xf[0]) / h)), n = Math.floor(idx / sd.nx), ii = idx - n * sd.nx;
     for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) {
       const c = i + nx * (j + ny * k), fl = sm.flags[c], open = a === 0 && i === 0 ? (fl >> 18) & 1 : (fl >> (19 + a)) & 1;
-      if (open) out[a][c] = st[a][ii + sd.nx * ((((j + n * sd.shift) % ny) + ny) % ny + ny * k)];
+      if (open) out[a][c] = st[a][ii + sd.nx * (((Math.floor(j / m) + n * sd.shift) % sd.ny + sd.ny) % sd.ny + sd.ny * Math.floor(k / m))];
     }
   }
   return out;
 }
+/** 분포 (zs, Us)의 고도 z 값: 사이는 선형 보간, 가장 낮은 점 아래는 로그 법칙(z₀), 가장 높은 점 위는 일정 */
+export const profileAt = (zs, Us, z, z0) => { const n = zs.length; if (z <= zs[0]) return Us[0] * Math.log(z / z0) / Math.log(zs[0] / z0); if (z >= zs[n - 1]) return Us[n - 1]; const i = zs.findIndex(x => x > z); return Us[i - 1] + (Us[i] - Us[i - 1]) * (z - zs[i - 1]) / (zs[i] - zs[i - 1]); };
 /** 영역 평균 풍속의 x 성분 (유출면의 대류 속도 U_c) */
 export const bulk = (u, s) => { const m = layers(u, s); let q = 0; for (let k = 0; k < s.nz; k++) q += m[k] * s.dz[k]; return q / s.zf[s.nz]; };
 
 /**
  * 선행 영역과 본 영역을 함께 적분한다. p: 건물 배치 ({ layout, H, W, S }, null이면 건물 없음), state: 선행 영역의 저장된 상태.
- * adj초 뒤 avg초 동안 본 영역을 평균한다. steps를 주면 그 단계만 적분한다 (every 단계마다 감시값을 잰다). scale: 속도의 배수 (B11; Δt는 1/scale배, 구동력은 scale²배).
+ * adj초 뒤 avg초 동안 본 영역을 평균한다. steps를 주면 그 단계만 적분한다 (every 단계마다 감시값을 잰다). scale: 속도의 배수 (B11; Δt는 1/scale배, 구동력은 scale²배). dt0: 시간 간격 (쿠랑 수가 1을 넘는 배치는 줄여서 다시 계산한다). m: 본 영역의 모든 간격을 1/m로 (B8; Δt도 1/m배, 선행 영역은 그대로 두고 같은 Δt로 적분).
+ * 풍동 실험 비교(B7): up (상류의 칸 수), z0g (지면 거칠기), mix ({ z, U (측정한 평균 풍속 분포), s }: 유입 = U(z) + s × 선행 영역의 변동, 구동력 0).
  * 반환: { s (본 영역의 표), mean (시간 평균, avg > 0일 때), vel (마지막 순간 속도, keep일 때), worst, ms, uc }
  */
-export async function coupled({ p = null, dir = 0, state, adj = P.T_ADJ, avg = P.T_AVG, far = 1, nit, scale = 1, steps = null, keep = false, emit = 0, every = 100, limit = 1, note = () => {} } = {}) {
-  const g = P.mainGrid({ far }), sd = driver(g), sm = P.setup(g, { boxes: p ? P.boxes(p) : [] }), us = P.US0 * scale, dt = P.DT / scale;
-  const st = readState(state, sd.N).map(a => scale === 1 ? a : a.map(x => x * scale)), uc = bulk(st[0], sd);
-  const drv = await flow(sd, { dt, ...force(sd, dir, us), nit, emit }), mn = await flow(sm, { dt, ...force(sm, dir, us), nit, uc }), worst = {};
-  drv.load(...st); mn.load(...fillMain(sm, sd, st, emit));
+export async function coupled({ p = null, dir = 0, state, adj = P.T_ADJ, avg = P.T_AVG, far = 1, m = 1, up = null, z0g = null, mix = null, nit, scale = 1, dt0 = P.DT, steps = null, keep = false, emit = 0, every = 100, limit = 1, note = () => {} } = {}) {
+  const g = P.mainGrid({ far }), sd = driver(g), sm = P.setup(m > 1 || up != null ? P.mainGrid({ far, m, ...(up != null ? { up } : {}) }) : g, { boxes: p ? P.boxes(p) : [], ...(z0g != null ? { z0g } : {}) }), us = P.US0 * scale, dt = dt0 / scale / m;
+  const st = readState(state, sd.N).map(a => scale === 1 ? a : a.map(x => x * scale));
+  // 유입 합성(B7): 평균 풍속은 주어진 분포, 구동력 0, 처음에는 그 분포로 채운다
+  const mU = mix ? Float32Array.from(sm.zc, z => profileAt(mix.z, mix.U, z, sm.z0g)) : null, uc = mix ? mU.reduce((a, x, k) => a + x * sm.dz[k], 0) / sm.zf[sm.nz] : bulk(st[0], sd);
+  const drv = await flow(sd, { dt, ...force(sd, dir, us), nit, emit }), mn = await flow(sm, { dt, ...(mix ? {} : force(sm, dir, us)), nit, uc, refine: m, ...(mix ? { mix: { U: mU, s: mix.s } } : {}) }), worst = {};
+  drv.load(...st);
+  if (mix) { const u = new Float32Array(sm.N); for (let c = 0; c < sm.N; c++) { const i = c % sm.nx; if (i === 0 ? (sm.flags[c] >> 18) & 1 : (sm.flags[c] >> 19) & 1) u[c] = mU[Math.floor(c / (sm.nx * sm.ny))]; } mn.load(u, new Float32Array(sm.N), new Float32Array(sm.N)); }
+  else mn.load(...fillMain(sm, sd, st, emit, m));
   const t0 = Date.now(), run = async (n, stat) => {
     for (let i = 0; i < n; i += 100) { advance(drv, mn, Math.min(100, n - i), stat); if ((i + 100) % every === 0 || i + 100 >= n) { const d = await guard(mn, worst, '본 영역', limit); await guard(drv, {}, '선행 영역', limit); if ((i + 100) % 5000 === 0) note(`t ${mn.t.toFixed(0)} s cfl ${d.cfl.toFixed(2)} diff ${d.diff.toFixed(2)} div ${d.div.toExponential(1)} ${((Date.now() - t0) / mn.n).toFixed(1)} ms/단계`); } }
   };
   if (steps != null) await run(steps, false); else { await run(Math.round(adj / dt), false); worst.div = 0; if (avg > 0) { mn.resetStats(); await run(Math.round(avg / dt), true); } }
-  const out = { s: sm, sd, worst, ms: (Date.now() - t0) / Math.max(mn.n, 1), uc, t: mn.t };
+  const out = { s: sm, sd, worst, ms: (Date.now() - t0) / Math.max(mn.n, 1), uc, t: mn.t, dt };
   if (steps == null && avg > 0) out.mean = await mn.mean();
   if (keep) out.vel = await mn.velocity();
   drv.destroy(); mn.destroy(); return out;
