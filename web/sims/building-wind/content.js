@@ -2,9 +2,9 @@
 import { VIEW, ZTOP } from './frame.js';
 const m = s => `<div class="eq"><math display="block">${s}</math></div>`;
 export default {
-  title: '빌딩풍', worker: true, iso: true, particles: null, arrowLabel: '입자 자취',
+  title: '빌딩풍', worker: true, iso: true, particles: null, arrowLabel: '유선',
   figcap: '지면 부근(고도 2.5 m)의 바람',
-  figsub: '처음 장면은 1,200초 평균 바람이며, WebGPU를 지원하는 기기에서 시작을 누르면 그 기기에서 계산한 순간 바람으로 바뀝니다. 선은 고도 2.5 m의 수평 바람을 따라 옮긴 입자의 자취이며, 연직 운동을 반영하지 않으므로 공기 입자의 실제 경로와는 다릅니다.',
+  figsub: '처음 장면은 1,200초 평균 바람이며, WebGPU를 지원하는 기기에서 시작을 누르면 그 기기에서 계산한 순간 바람으로 바뀝니다. 선은 고도 2.5 m 수평 바람의 유선입니다. 순간 바람에서는 바람이 변하는 동안 선을 이어 그리므로 한 시각의 유선과 정확히 일치하지는 않습니다. 연직 운동을 반영하지 않으므로 공기 입자의 실제 경로와도 다릅니다.',
   lead: '중립 경계층의 바람이 건물을 만나 지면 부근에서 강해지거나 약해지는 과정을 3차원 큰에디모사(LES)로 모의합니다. 건물의 배치, 높이, 폭, 간격과 풍향을 바꾸어 고도 2.5 m의 풍속비를 비교합니다.',
   time: 'min', rates: [0.5, 1, 2], rate0: 1, vscale: () => 1,
   fields: [{ key: 'R', label: '풍속비 R (건물이 없을 때의 같은 고도 풍속에 대한 비)', unit: '', kind: 'wind', group: '바람', max: 2, say: '' }],

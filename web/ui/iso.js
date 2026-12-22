@@ -1,5 +1,5 @@
-// 어두운 바탕의 평행 투영 그림: 지면의 유선(계산된 바람을 따라 움직이는 입자의 자취)과 건물 상자. 빌딩풍 탭이 쓴다.
-// 지면은 평면이므로 화면으로 가는 변환이 아핀이다. 자취는 평면도 좌표의 보조 캔버스에 그린 뒤 그 변환으로 옮긴다. 끌거나 방향키로 돌린다.
+// 어두운 바탕의 평행 투영 그림: 지면의 유선(계산된 수평 바람을 따라 이어 그린 선)과 건물 상자. 빌딩풍 탭이 쓴다.
+// 지면은 평면이므로 화면으로 가는 변환이 아핀이다. 유선은 평면도 좌표의 보조 캔버스에 그린 뒤 그 변환으로 옮긴다. 끌거나 방향키로 돌린다.
 // view: { wind: [u 이름, v 이름], unit (좌표 글자의 단위 길이 m), where(x, y, 값) (가리킨 곳의 글자), bar (자의 길이 m) }
 import { lut, css } from './colors.js';
 import { axisPx } from './view.js';
@@ -47,7 +47,7 @@ export class IsoView {
   inside(x, y) { return this.g.boxes.some(q => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1); }
   color(v) { const L = this.L, n = L.length / 3, j = 3 * Math.min(n - 1, Math.max(0, Math.round(v / this.o.max * (n - 1)))); return `rgb(${L[j]},${L[j + 1]},${L[j + 2]})`; }
   seed(p) { const [x0, x1, y0, y1] = this.box; do { p.x = x0 + Math.random() * (x1 - x0); p.y = y0 + Math.random() * (y1 - y0); } while (this.inside(p.x, p.y)); p.age = 0; p.life = LIFE[0] + Math.random() * (LIFE[1] - LIFE[0]); return p; }
-  /** 입자를 n 장면만큼 옮기며 자취를 평면도 캔버스에 긋는다 */
+  /** 입자를 n 장면만큼 옮기며 유선을 평면도 캔버스에 긋는다 */
   advect(n) {
     const g = this.gc.getContext('2d'), [ku, kv] = this.view.wind, f = this.fr.f, F = f[this.o.field.key], [x0, , y0] = this.box, m = Q / this.h, want = Math.round(this.g.nx * this.g.nz / 5);
     while (this.parts.length < want) { const p = this.seed({}); p.age = Math.random() * p.life; this.parts.push(p); }
@@ -61,7 +61,7 @@ export class IsoView {
     g.globalAlpha = 1;
   }
   fade(k) { const g = this.gc.getContext('2d'); g.globalCompositeOperation = 'destination-in'; g.fillStyle = `rgba(0,0,0,${k})`; g.fillRect(0, 0, this.gc.width, this.gc.height); g.globalCompositeOperation = 'source-over'; }
-  /** 움직임을 줄이는 설정: 한 번에 긴 자취를 그린 정지 그림 */
+  /** 움직임을 줄이는 설정: 한 번에 긴 유선을 그린 정지 그림 */
   trace() { this.streaks = this.o.arrows; this.gc.getContext('2d').clearRect(0, 0, this.gc.width, this.gc.height); this.parts = []; if (this.o.arrows) this.advect(LIFE[0]); }
   tick() {
     this.raf = 0; if (!this.cv.isConnected || !this.fr) return;
@@ -72,7 +72,7 @@ export class IsoView {
     const { ctx, dpr, g } = this, c = this.cam(), [x0, x1, y0, y1] = this.box, P = (x, y, z) => this.to(c, x, y, z), poly = (pts, fill, line) => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p)); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (line) { ctx.strokeStyle = line; ctx.stroke(); } };
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = css('--iso-sky'); ctx.fillRect(0, 0, this.W, this.HH); ctx.lineWidth = 1; ctx.lineJoin = 'round';
     poly([P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], css('--iso-ground'), css('--iso-rule'));
-    // 자취: 평면도 캔버스의 픽셀 (i, j) → 모델 (x0 + i/m, y0 + j/m) → 화면
+    // 유선: 평면도 캔버스의 픽셀 (i, j) → 모델 (x0 + i/m, y0 + j/m) → 화면
     const m = Q / this.h, o = P(x0, y0), k = c.s / m; ctx.setTransform(dpr * k * c.r[0], -dpr * k * c.u[0], dpr * k * c.r[1], -dpr * k * c.u[1], dpr * o[0], dpr * o[1]); ctx.drawImage(this.gc, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // 건물: 먼 것부터. 보이는 면은 지붕과, 바깥 법선이 보는 쪽을 향한 옆면 둘
     const b = this.pitch, a = this.yaw, f = [-Math.cos(b) * Math.sin(a), Math.cos(b) * Math.cos(a), -Math.sin(b)], depth = q => f[0] * (q.x0 + q.x1) / 2 + f[1] * (q.y0 + q.y1) / 2 + f[2] * q.h / 2;
