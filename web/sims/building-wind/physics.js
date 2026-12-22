@@ -36,7 +36,7 @@ const faces = (d, o) => { const f = [o]; for (const x of d) f.push(f[f.length - 
 
 /**
  * 계산에 쓸 표를 만든다.
- * g: { dx, dy, dz, x0, y0 }, opt: { boxes, perx (x 주기), wall: 0 미끄럼 | 1 점착 | 2 로그 법칙, cs, z0g, z0b, solid(i, j, k) (시험용 막힌 셀) }
+ * g: { dx, dy, dz, x0, y0 }, opt: { boxes, perx (x 주기), wall: 0 미끄럼 | 1 점착 | 2 로그 법칙, cs, delta ('max': 격자 척도를 세 간격의 최댓값으로. 시험용), z0g, z0b, solid(i, j, k) (시험용 막힌 셀) }
  * 반환: { nx, ny, nz, dx, dy, dz, xf, yf, zf, xc, yc, zc, perx, mask (Uint8Array, 1 = 유체), l2 (혼합 길이², Float32Array), flags (Uint32Array), levels }
  */
 export function setup(g, opt = {}) {
@@ -58,7 +58,7 @@ export function setup(g, opt = {}) {
   const l2 = new Float32Array(N);
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const c = id(i, j, k); if (!mask[c]) continue;
-    const del = Math.cbrt(dx[i] * dy[j] * dz[k]); let inv = 1 / (cs * del) ** 2;
+    const del = opt.delta === 'max' ? Math.max(dx[i], dy[j], dz[k]) : Math.cbrt(dx[i] * dy[j] * dz[k]); let inv = 1 / (cs * del) ** 2;
     if (wall === 2) {
       let d = zc[k], z0 = z0g;
       for (const b of bx) { const e = Math.hypot(Math.max(b.x0 - xc[i], 0, xc[i] - b.x1), Math.max(b.y0 - yc[j], 0, yc[j] - b.y1), Math.max(zc[k] - b.h, 0)); if (e < d) { d = e; z0 = z0b; } }

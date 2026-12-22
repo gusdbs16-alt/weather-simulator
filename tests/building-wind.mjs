@@ -109,7 +109,7 @@ export async function pressure(s, kind = 'smooth', nmax = 15, opt = {}) {
 
 // ── 난류 경계층: 선행 영역과 본 영역 ─────────────────────────────────────────────────
 const rad = d => d * Math.PI / 180, force = (s, dir, us) => { const f = us * us / s.zf[s.nz]; return { fx: f * Math.cos(rad(dir)), fy: f * Math.sin(rad(dir)) }; };
-export const driver = g => P.setup(P.driverGrid(g), { perx: true, shift: g.dy.length / 3 });
+export const driver = (g, opt = {}) => P.setup(P.driverGrid(g), { perx: true, shift: g.dy.length / 3, ...opt });
 /** 수평 평균 (층마다) */
 const layers = (a, s) => { const nh = s.nx * s.ny, o = new Float64Array(s.nz); for (let k = 0; k < s.nz; k++) { let m = 0; for (let q = 0; q < nh; q++) m += a[q + nh * k]; o[k] = m / nh; } return o; };
 /** 초기조건: 풍향 dir의 로그 법칙 분포에 풍속의 amp배 크기의 무작위 섭동 */
@@ -132,8 +132,8 @@ async function guard(f, worst, what, limit = 1) {
  * 반환: 층별 평균 { z, zf, U, V (m/s), res (분해된 응력 −⟨u_s w⟩, 셀 중심), sgs (아격자·벽 응력, 아랫면), su, sv, sw (표준편차) }, s는 풍향 성분,
  *       wall (평균 지면 응력 ÷ u*₀²), first (첫 칸 풍속 ÷ 로그 법칙), ymax (고도 40 m 평균 풍속의 y 방향 최대 편차 비), 감시값 worst, 단계당 시간 ms
  */
-export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = null, from = null, far = 1, us = P.US0, dt = P.DT, nit, note = () => {} } = {}) {
-  const g = P.mainGrid({ far }), s = driver(g), { nx, ny, nz, N } = s, f = await flow(s, { dt, ...force(s, dir, us), nit }), worst = {}, c0 = Math.cos(rad(dir)), s0 = Math.sin(rad(dir));
+export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = null, from = null, far = 1, us = P.US0, dt = P.DT, nit, sgs = {}, note = () => {} } = {}) {
+  const g = P.mainGrid({ far }), s = driver(g, sgs), { nx, ny, nz, N } = s, f = await flow(s, { dt, ...force(s, dir, us), nit }), worst = {}, c0 = Math.cos(rad(dir)), s0 = Math.sin(rad(dir));
   f.load(...(from ? readState(from, N) : logInit(s, dir, us)));
   const t0 = Date.now(), run = async (sec, stat) => {
     const n = Math.round(sec / dt);
