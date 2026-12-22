@@ -68,7 +68,7 @@ class Lab {
     $('#field').onchange = e => { this.setField(e.target.value); }; $('#csv').onclick = () => this.csv();
     for (const id of ['arrows', 'particles', 'contour']) if ($('#' + id)) $('#' + id).onchange = () => this.draw();
     main.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { const l = c.lessons[b.dataset.l]; Object.assign(this.p, Object.fromEntries(this.m.params.map(q => [q.key, q.def])), l.set); if (l.field) { $('#field').value = l.field; this.setField(l.field); } this.controls(); this.restart(true); $('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
-    this.sec = new (c.iso ? IsoView : SectionView)($('#sec'), this.m.view, $('.view .tip')); // iso: 어두운 바탕의 평행 투영 그림 (빌딩풍) this.sw = c.volume ? new VolumeView($('#sw'), c.volume) : c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : c.hov ? new SectionView($('#sw'), c.hov.view) : null;
+    this.sec = new (c.iso ? IsoView : SectionView)($('#sec'), this.m.view, $('.view .tip')); /* iso: 어두운 바탕의 평행 투영 그림 (빌딩풍) */ this.sw = c.volume ? new VolumeView($('#sw'), c.volume) : c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : c.hov ? new SectionView($('#sw'), c.hov.view) : null;
     this.charts = c.charts.map(s => { const d = document.createElement('div'); $('#charts').append(d); return new Chart(d, s, this.tMax(), this.T); });
     if (c.spectrum) { const d = document.createElement('div'); $('#charts').append(d); this.spec = new Spectrum(d, c.spectrum); }
     this.ro = new ResizeObserver(() => { this.sec.size(); this.sw?.size(); this.draw(); }); this.ro.observe($('.views')); this.controls();
