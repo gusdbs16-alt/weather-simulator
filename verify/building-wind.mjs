@@ -1,7 +1,7 @@
 // 빌딩풍 검증 표. 기준은 docs/specs/22-building-wind.md
 import fs from 'node:fs';
 import * as OF from './openfoam.mjs';
-import { NIT, adapter, mine, spin, planes, foam, setFoam, main, keep, s0of, s0for } from './building-wind_jobs.mjs';
+import { NIT, T_EQ, adapter, mine, spin, equilibrium, planes, foam, setFoam, main, keep, s0of, s0for } from './building-wind_jobs.mjs';
 import { row } from './util.mjs';
 import * as P from '../web/sims/building-wind/physics.js';
 export const title = '빌딩풍';
@@ -66,18 +66,18 @@ export default async () => {
     ['저층부 위 고층', 'podium', { layout: 'podium' }, 0], ['블록 배열', 'array', { layout: 'array' }, 0], ['기본 배치, 풍향 45°', 'base45', {}, 45]];
   const startOF = (s0, dir) => { if (!haveOF) return; const pl = keep(planes(s0, dir)); for (const [, id, p, d] of OFC) if (d === dir) foams.set(id, keep(pl.then(f => foam(id, p, dir, f)))); };
   startOF(sp, 0);
-  const equil = (sp, dir) => {
-    const tot = k => sp.sgs[k] + (k ? (sp.res[k - 1] * (z[k] - zf[k]) + sp.res[k] * (zf[k] - z[k - 1])) / (z[k] - z[k - 1]) : 0); // 면 k를 지나는 응력: 아격자·벽 + 분해된 것 (셀 중심 값을 면으로 보간)
+  const equil = async (sp, dir) => {
+    const q = await equilibrium(sp, dir), tot = k => q.sgs[k] + (k ? (q.res[k - 1] * (z[k] - zf[k]) + q.res[k] * (zf[k] - z[k - 1])) / (z[k] - z[k - 1]) : 0); // 면 k를 지나는 응력: 아격자·벽 + 분해된 것 (셀 중심 값을 면으로 보간)
     let dmax = 0, at = 0; for (let k = 1; k < nz; k++) if (zf[k] >= 20 && zf[k] <= 300) { const d = Math.abs(tot(k) / US2 - (1 - zf[k] / Lz)); if (d > dmax) { dmax = d; at = zf[k]; } }
-    rows.push(row(`B3b 선행 영역의 평형 (풍향 ${dir}°, 30,000 s 뒤 ${P.T_AVG} s 평균): 평균 지면 응력 / u*₀²`, '1', f3(sp.wall), '±3 %', Math.abs(sp.wall - 1) <= 0.03));
+    rows.push(row(`B3b 선행 영역의 평형 (풍향 ${dir}°, 30,000 s 뒤 ${T_EQ} s 평균): 평균 지면 응력 / u*₀² (처음 ${P.T_AVG} s만의 값 ${f3(sp.wall)})`, '1', f3(q.wall), '±3 %', Math.abs(q.wall - 1) <= 0.03));
     rows.push(row(`B3b 분해된 응력 + 아격자 응력과 u*₀²(1 − z/L_z)의 차 / u*₀² (풍향 ${dir}°, z = 20~300 m의 최댓값, 그 고도)`, '0', `${f3(dmax)} (${at.toFixed(0)} m)`, '0.1 이하', dmax <= 0.1));
-    rows.push(row(`B3b 첫 칸(0.5 m)의 평균 풍속 / 로그 법칙 (풍향 ${dir}°)`, '1', f3(sp.first), '±10 %', Math.abs(sp.first - 1) <= 0.1));
+    rows.push(row(`B3b 첫 칸(0.5 m)의 평균 풍속 / 로그 법칙 (풍향 ${dir}°)`, '1', f3(q.first), '±10 %', Math.abs(q.first - 1) <= 0.1));
     let rmax = 0, zr = 0; for (let k = 0; k < nz; k++) if (z[k] >= 2.5 - 1e-9 && z[k] <= 60) { const r = sp.Us[k] / P.logwind(z[k]) - 1; if (Math.abs(r) > Math.abs(rmax)) { rmax = r; zr = z[k]; } }
     rows.push(row(`B3c 평균 풍속 / 로그 법칙 − 1 (풍향 ${dir}°, z = 2.5~60 m에서 가장 큰 값, 그 고도). 고도 2.5, 10, 40, 100 m의 풍속 ${[2, 7, 16, 31].map(k => f2(sp.Us[k])).join(', ')} m/s (z = ${[2, 7, 16, 31].map(k => z[k].toFixed(1)).join(', ')} m)`, '0', `${p1(rmax)} (${zr.toFixed(1)} m)`, '±15 %', Math.abs(rmax) <= 0.15));
     rows.push(row(`B3c 고도 40 m 평균 풍속의 y 방향 편차 (풍향 ${dir}°, 최대)`, '0', p1(sp.ymax), '±5 %', sp.ymax <= 0.05));
     rows.push(row(`선행 영역의 쿠랑 수, 확산 수 (풍향 ${dir}°, 최댓값)`, '–', `${f2(sp.worst.cfl)}, ${f2(sp.worst.diff)}`, '1 이하', sp.worst.cfl <= 1 && sp.worst.diff <= 1));
   };
-  equil(sp, 0);
+  await equil(sp, 0);
   // ── 압력 풀이 (B2b)와 발산 (B2)
   const pr = []; for (const grid of ['drv', 'base', 'two']) for (const rhs of ['smooth', 'op']) pr.push([grid, rhs, mine({ kind: 'pr', grid, rhs, ...(rhs === 'op' ? { state: sp.state, sha: sp.sha } : {}) })]);
   const names = { drv: '선행 영역', base: '기본 배치', two: '두 건물 (H 120 m, W 72 m, S 16 m)' };
@@ -88,7 +88,7 @@ export default async () => {
   const b2 = [['기본 배치', {}], ['두 건물 (H 120 m, W 72 m, S 16 m)', { layout: 'two', H: 120, W: 72, S: 16 }]].map(([nm, p]) => [nm, mine({ kind: 'main', p, state: sp.state, sha: sp.sha, steps: 1000, every: 100, nit: NIT, limit: 9 })]);
   for (const [nm, a] of b2) { const r = await a; rows.push(row(`B2 투영 뒤의 발산 (${nm}, 난류 유입, 1,000단계): max|Σ A u|Δt/V (쿠랑 수 최대 ${f2(r.worst.cfl)})`, '0', e(r.worst.div), '10⁻⁴ 이하', r.worst.div <= 1e-4)); }
   // ── 건물이 없는 본 영역 (B4): 풍향 0°와 45°
-  const sp45 = await spin(45); startOF(sp45, 45); equil(sp45, 45); // 풍향 45°의 선행 영역도 같은 기준으로 본다 (2026-12-22 덧붙임)
+  const sp45 = await spin(45); startOF(sp45, 45); await equil(sp45, 45); // 풍향 45°의 선행 영역도 같은 기준으로 본다 (2026-12-22 덧붙임)
   const empty = [[0, keep(main(sp, { p: null, dir: 0 }))], [45, keep(main(sp45, { p: null, dir: 45 }))]], S0 = {}, SP = { 0: sp, 45: sp45 }; // S0[풍향]: 풍속비의 분모 (Δt = 0.1 s의 건물 없는 계산)
   const s0m = (dir, r) => s0for(SP[dir], r, S0[dir], { p: null, dir }); // 계산 r과 같은 Δt의 건물 없는 계산에서 구한 분모 (유입 바람의 시간열이 같다)
   for (const [dir, a] of empty) {

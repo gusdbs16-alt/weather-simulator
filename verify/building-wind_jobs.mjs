@@ -22,6 +22,9 @@ async function withFile(name, q, file) {
   let r = await go(); if (!fs.existsSync(file) || sha(file) !== r.sha) r = await go({ fresh: true });
   return r;
 }
+/** B3b: 저장된 평형 상태에서 이어 적분한 12,000 s의 평균 (평형의 판정에만 쓴다. 다른 통계와 유입은 spin의 1,200 s 평균과 상태를 쓴다) */
+export const T_EQ = 12000;
+export const equilibrium = (sp, dir) => mine({ kind: 'spin', dir, from: sp.state, sha: sp.sha, T: 0, avg: T_EQ, nit: NIT });
 const tmpf = name => path.relative('.', path.join(DIR, name));
 /** 선행 영역의 평형 상태 (30,000 s)와 그 뒤 1,200 s의 평균. far: 영역의 배수 (B9) */
 export async function spin(dir, far = 1) {
