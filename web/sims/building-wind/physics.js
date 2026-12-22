@@ -101,8 +101,48 @@ export function setup(g, opt = {}) {
     const c = id(i, j, k), A = [dy[j] * dz[k], dx[i] * dz[k], dx[i] * dy[j]];
     for (let a = 0; a < 3; a++) if (face(a, i, j, k) === 1) ar[a][c] = A[a];
   }
+  const shift = perx ? opt.shift || 0 : 0; if (shift && mask.some(m => !m)) throw new Error('어긋난 주기 경계는 건물이 없는 영역에서만 쓴다');
   const levels = multigrid({ n: [nx, ny, nz], d: dd, ar, per: [perx, true, false] });
-  return { nx, ny, nz, N, dx, dy, dz, xf, yf, zf, xc, yc, zc, perx, wall, cs, z0g, z0b, mask, l2, flags, levels, boxes: bx };
+  for (const l of levels) { const sh = shift * l.n[1] / ny; l.shift = Number.isInteger(sh) && sh % 2 === 0 ? sh : 0; }
+  const per = [perx, true, false], wts = [0, 1, 2].map(a => [weights(dd[a], per[a], false), weights(dd[a], per[a], true)]);
+  return { nx, ny, nz, N, dx, dy, dz, xf, yf, zf, xc, yc, zc, perx, shift, wall, cs, z0g, z0b, mask, l2, flags, levels, wts, boxes: bx };
+}
+
+/**
+ * 검사체적 평균 ū_j (폭 w_j, j = 0..k−1)에서 f번째 모서리(0..k)의 값을 재구성하는 가중값.
+ * 원시함수 V(e_m) = Σ_{j<m} ū_j w_j의 라그랑주 보간을 미분한 것. 균일 격자의 다섯 칸에서는 (2, −13, 47, 27, −3)/60
+ */
+export function recon(w, f) {
+  const k = w.length, e = [0]; for (const x of w) e.push(e[e.length - 1] + x);
+  const dl = m => {
+    let s = 0, den = 1;
+    for (let l = 0; l <= k; l++) { if (l === m) continue; let p = 1; for (let q = 0; q <= k; q++) if (q !== m && q !== l) p *= e[f] - e[q]; s += p; }
+    for (let q = 0; q <= k; q++) if (q !== m) den *= e[m] - e[q];
+    return s / den;
+  };
+  return w.map((x, j) => { let s = 0; for (let m = j + 1; m <= k; m++) s += dl(m); return s * x; });
+}
+
+/**
+ * 한 방향의 이류 재구성 가중값 표. 면마다 22개: 풍상이 낮은 쪽일 때의 다섯 칸(칸 −3..1, 여섯 자리), 높은 쪽일 때(−2..2),
+ * 세 칸(−2..0, 네 자리), 세 칸(−1..1), 두 칸(−1, 0). 칸 −1과 0 사이의 면이다.
+ * stag = false: 셀 중심 값(검사체적 = 셀), 표의 번호 m은 칸 0의 셀 번호. stag = true: 면의 값(검사체적 = 셀 중심 사이), 번호 i의 면은 셀 i의 중심, 칸 0은 면 i + 1
+ */
+export function weights(d, per, stag) {
+  const n = d.length, T = new Float32Array(22 * n);
+  const wid = q => { // 검사체적 q의 폭. 없으면 undefined
+    if (!stag) return per ? d[((q % n) + n) % n] : d[q];
+    if (per) return 0.5 * (d[(((q - 1) % n) + n) % n] + d[((q % n) + n) % n]);
+    return q < 0 || q > n ? undefined : q === 0 ? d[0] / 2 : q === n ? d[n - 1] / 2 : 0.5 * (d[q - 1] + d[q]);
+  };
+  for (let m = 0; m < n; m++) {
+    const z = stag ? m + 1 : m, put = (off, lo, hi, pad) => { // 칸 lo..hi를 쓰는 가중값을 off부터, 칸 pad가 첫 자리
+      const w = []; for (let l = lo; l <= hi; l++) w.push(wid(z + l)); if (w.some(x => x === undefined)) return;
+      recon(w, -lo).forEach((c, q) => { T[22 * m + off + (lo - pad) + q] = c; });
+    };
+    put(0, -3, 1, -3); put(6, -2, 2, -3); put(12, -2, 0, -2); put(16, -1, 1, -2); put(20, -1, 0, -1);
+  }
+  return T;
 }
 
 /**

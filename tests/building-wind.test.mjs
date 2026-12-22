@@ -1,0 +1,41 @@
+// 빌딩풍(명세 22)의 빠른 검사 (작은 격자, 짧은 시간). 전체 기준은 scripts/verify.mjs가 확인한다
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from './building-wind.mjs';
+const P = T.P, below = (v, max, what) => assert.ok(v <= max, `${what}: ${v} > ${max}`), near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} ≠ ${b}`);
+after(() => T.close());
+
+test('빌딩풍: 재구성 가중값 (균일 격자의 5·3·2칸, 늘인 격자에서 2차식까지 정확)', () => {
+  const u5 = P.recon([4, 4, 4, 4, 4], 3), u3 = P.recon([4, 4, 4], 2), u2 = P.recon([4, 4], 1);
+  [2, -13, 47, 27, -3].forEach((c, i) => near(u5[i], c / 60, 1e-12, '다섯 칸'));
+  [-1, 5, 2].forEach((c, i) => near(u3[i], c / 6, 1e-12, '세 칸')); [0.5, 0.5].forEach((c, i) => near(u2[i], c, 1e-12, '두 칸'));
+  // 폭이 다른 칸의 평균값에서 모서리 값을 되찾는다: f = 1 + 2x + 3x²의 칸 평균은 (F(b) − F(a))/(b − a), F = x + x² + x³
+  const w = [1, 1.3, 1.5, 1.8, 2.2], e = [0]; for (const x of w) e.push(e[e.length - 1] + x);
+  const F = x => x + x * x + x ** 3, avg = w.map((x, j) => (F(e[j + 1]) - F(e[j])) / x), f = x => 1 + 2 * x + 3 * x * x;
+  for (const [lo, n, at] of [[0, 5, 3], [1, 3, 2], [2, 3, 1]]) { const c = P.recon(w.slice(lo, lo + n), at); near(c.reduce((s, x, j) => s + x * avg[lo + j], 0), f(e[lo + at]), 1e-9, `${n}칸`); }
+});
+
+test('빌딩풍: 격자와 배치 (영역 크기, 건물 면이 격자 면과 일치, 다중격자 단계)', () => {
+  const g = P.mainGrid(), sum = a => a.reduce((s, x) => s + x, 0);
+  assert.deepEqual([g.dx.length, g.dy.length, g.dz.length], [192, 192, 64]);
+  near(g.x0 + sum(g.dx.slice(0, 48)), -160, 1e-9, '4 m 구간의 시작'); near(sum(g.dy), 768, 1e-9, 'L_y'); near(g.dz[2], 1, 0, '셋째 칸'); near(sum(g.dz.slice(0, 2)) + g.dz[2] / 2, P.ZE, 1e-12, '평가 높이');
+  const small = P.mainGrid({ far: 0.5, up: 24 });
+  for (const layout of ['single', 'two', 'podium', 'array']) for (const W of layout === 'array' ? [40, 56] : P.W_LIST) for (const S of layout === 'array' ? [16, 24, 40] : P.S_LIST) {
+    for (const b of P.boxes({ layout, H: 120, W, S })) for (const [d, o, v] of [[g.dx, g.x0, b.x0], [g.dx, g.x0, b.x1], [g.dy, g.y0, b.y0], [g.dy, g.y0, b.y1]]) {
+      let x = o, hit = Math.abs(x - v) < 1e-6; for (const w of d) { x += w; hit ||= Math.abs(x - v) < 1e-6; } assert.ok(hit, `${layout} W ${W} S ${S}: ${v} m`);
+    }
+  }
+  assert.throws(() => P.setup(small, { boxes: [{ x0: -21, x1: 20, y0: -20, y1: 20, h: 40 }] }), /격자 면/);
+  const s = P.setup(P.driverGrid(small), { perx: true, shift: 32 });
+  assert.equal(s.levels[0].shift, 32); assert.ok(s.levels.every(l => l.n[0] % 2 === 0 && l.n[1] % 2 === 0), '주기 방향의 칸 수는 짝수');
+  assert.ok(s.levels[s.levels.length - 1].n.reduce((a, b) => a * b) <= 512);
+});
+
+test('빌딩풍: 테일러–그린 소용돌이 (B1, 32칸)', async () => {
+  const r = await T.taylorGreen('xy', 32); below(r.err, 0.01, '오차'); below(r.div, 1e-6, '발산'); below(r.third, 1e-5, '셋째 성분');
+});
+
+test('빌딩풍: 압력 풀이의 수렴 (B2b, 줄인 본 영역에 건물 하나)', async () => {
+  const s = P.setup(P.mainGrid({ far: 0.5, up: 24 }), { boxes: P.boxes({}) });
+  for (const kind of ['smooth', 'random']) { const r = await T.pressure(s, kind); below(r.rate, 0.3, `${kind} 감소 비`); below(r.back, 1e-6, `${kind} 후방 오차`); }
+});
