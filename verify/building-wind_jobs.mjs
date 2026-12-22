@@ -1,0 +1,52 @@
+// 빌딩풍의 긴 계산(선행 영역의 평형, 본 영역, 유입면 시간열)을 검증 표와 화면용 평균장 계산이 함께 쓴다.
+// 계산마다 다른 프로세스로 돌리고(GPU 하나를 차례로 씀), 입력이 같으면 tmp/verify-cache/의 결과를 다시 쓴다
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
+import { memo, closure, DIR } from '../scripts/cache.mjs';
+import * as P from '../web/sims/building-wind/physics.js';
+export const NIT = 2; // 압력 풀이의 되풀이 횟수 (운용 설정)
+// 이 모델: 계산마다 다른 프로세스 (GPU 하나를 차례로 쓴다)
+let busy = Promise.resolve(), gpuName;
+/** 계산에 쓰는 그래픽카드의 이름 (결과를 다시 쓸지 정하는 입력의 하나). 다른 함수보다 먼저 부른다 */
+export const adapter = async () => gpuName ??= await sub({ kind: 'adapter' });
+export const sub = q => promisify(execFile)(process.execPath, ['verify/building-wind_run.mjs', JSON.stringify(q)], { maxBuffer: 1 << 28 }).then(r => JSON.parse(r.stdout));
+const queue = f => { const job = busy.then(f); busy = job.catch(() => {}); return job; };
+export const mine = (q, opt) => memo('bw-run', { files: ['verify/building-wind_run.mjs'], args: q, env: gpuName }, () => queue(() => sub(q)), opt);
+export const sha = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 16);
+/** 계산이 만든 파일(상태, 유입면 시간열)을 결과와 함께 다시 쓴다: 파일이 없거나 바뀌었으면 다시 계산한다 */
+async function withFile(name, q, file) {
+  const go = opt => memo(name, { files: ['verify/building-wind_run.mjs'], args: q, env: gpuName }, () => queue(async () => { const r = await sub(q); r.sha = sha(file); return r; }), opt);
+  let r = await go(); if (!fs.existsSync(file) || sha(file) !== r.sha) r = await go({ fresh: true });
+  return r;
+}
+const tmpf = name => path.relative('.', path.join(DIR, name));
+/** 선행 영역의 평형 상태 (30,000 s)와 그 뒤 1,200 s의 평균. far: 영역의 배수 (B9) */
+export async function spin(dir, far = 1) {
+  const state = tmpf(`bw-state-${dir}${far === 1 ? '' : `-far${far}`}.bin`);
+  return { ...await withFile('bw-spin', { kind: 'spin', dir, T: 30000, avg: P.T_AVG, nit: NIT, state, ...(far === 1 ? {} : { far }) }, state), state };
+}
+/** 선행 영역이 내보내는 면의 시간열 (0.5 s마다, 1,500 s): OpenFOAM의 유입 */
+export async function planes(sp, dir) {
+  const file = tmpf(`bw-planes-${dir}.bin`);
+  return { ...await withFile('bw-planes', { kind: 'planes', dir, state: sp.state, sha: sp.sha, every: 5, file, nit: NIT }, file), file };
+}
+/** OpenFOAM 사례 하나 (한 번에 하나씩). 사례 폴더의 이름에 입력의 해시를 붙여, 입력이 바뀌면 예전 폴더를 다시 쓰지 않게 한다 */
+let ofBusy = Promise.resolve(), ofVer;
+export const setFoam = v => { ofVer = v; };
+const NP_OF = Math.max(4, Math.min(28, (+process.env.VERIFY_CPUS || 32) - 4)), OF_FILES = ['verify/building-wind_of.mjs', 'verify/openfoam_post.py'];
+export function foam(name, p, dir, pl) {
+  const q0 = { p, dir, planes: pl.file, sha: pl.sha, dtS: 0.5 }, tag = createHash('sha256').update(JSON.stringify([q0, ofVer, closure(OF_FILES).map(f => sha(f))])).digest('hex').slice(0, 8), q = { name: `${name}-${tag}`, ...q0, np: NP_OF };
+  return memo('bw-of', { files: OF_FILES, args: q0, env: ofVer }, () => { const job = ofBusy.then(() => promisify(execFile)(process.execPath, ['verify/building-wind_of.mjs', JSON.stringify(q)], { maxBuffer: 1 << 28 }).then(r => JSON.parse(r.stdout))); ofBusy = job.catch(() => {}); return job; });
+}
+/** 본 영역 계산 (선행 영역의 상태 sp에서 시작). 쿠랑 수나 확산 수가 1을 넘어 멈추면 Δt를 절반씩 줄여 다시 계산한다 (명세의 설정 표). 결과의 dt가 쓴 값 */
+export const main = async (sp, q) => {
+  for (const dt0 of [P.DT, P.DT / 2, P.DT / 4]) { const r = await mine({ kind: 'main', nit: NIT, state: sp.state, sha: sp.sha, ...q, ...(dt0 === P.DT ? {} : { dt0 }) }); if (!r.stop) return r; }
+  throw new Error(`본 영역 ${JSON.stringify(q)}: Δt = ${P.DT / 4} s에서도 쿠랑 수가 1을 넘는다`);
+};
+/** 일찍 걸어 두고 나중에 받는 계산: 받기 전에 실패해도 프로세스가 죽지 않게 한다 */
+export const keep = q => { q.catch(() => {}); return q; };
+/** S₀ [m/s]: 건물이 없는 본 영역 계산의 평가 고도 평균 수평 풍속을 중심부(−160 ≤ x ≤ 256 m, 모든 y)에서 수평 평균한 값 */
+export const s0of = r => { const { spd, x } = r.plane, n = x.length; let s = 0, m = 0; spd.forEach((v, c) => { const xx = x[c % n]; if (xx >= -160 && xx <= 256) { s += v; m++; } }); return s / m; };
