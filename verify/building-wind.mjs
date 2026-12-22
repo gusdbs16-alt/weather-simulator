@@ -62,7 +62,7 @@ export default async () => {
   const names = { drv: '선행 영역', base: '기본 배치', two: '두 건물 (H 120 m, W 72 m, S 16 m)' };
   for (const [grid, rhs, a] of pr) {
     const r = await a;
-    rows.push(row(`B2b 압력 풀이의 수렴 (${names[grid]}, ${rhs === 'op' ? '운용 중의 우변' : '매끄러운 우변'}): 되풀이 5~15번째 잔차 감소 비의 기하평균 (잔차 ${e(r.r[5])} → ${e(r.r[15])}); 후방 오차`, '–', `${f3(r.rate)}; ${e(r.back)}`, '0.3 이하; 10⁻⁶ 이하`, r.rate <= 0.3 && r.back <= 1e-6));
+    rows.push(row(`B2b 압력 풀이의 수렴 (${names[grid]}, ${rhs === 'op' ? '운용 중의 우변' : '매끄러운 우변'}): 되풀이 5~15번째 잔차 감소 비의 기하평균 (잔차 ${e(r.r[5])} → ${e(r.r[15])}); 후방 오차`, '–', `${f3(r.rate)}; ${e(r.back)}`, '0.3 이하; 10⁻⁶ 이하', r.rate <= 0.3 && r.back <= 1e-6));
   }
   const b2 = [['기본 배치', {}], ['두 건물 (H 120 m, W 72 m, S 16 m)', { layout: 'two', H: 120, W: 72, S: 16 }]].map(([nm, p]) => [nm, mine({ kind: 'main', p, state: sp.state, sha: sp.sha, steps: 1000, every: 100, nit: NIT, limit: 9 })]);
   for (const [nm, a] of b2) { const r = await a; rows.push(row(`B2 투영 뒤의 발산 (${nm}, 난류 유입, 1,000단계): max|Σ A u|Δt/V (쿠랑 수 최대 ${f2(r.worst.cfl)})`, '0', e(r.worst.div), '10⁻⁴ 이하', r.worst.div <= 1e-4)); }
