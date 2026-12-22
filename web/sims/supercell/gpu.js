@@ -72,6 +72,7 @@ fn f5(a: f32, b: f32, d: f32, e: f32, f: f32, g: f32, v: f32) -> f32 {
 // y 거울(j ↔ −j)에서 서로 바뀌는 두 항의 합과 차. 직선 호도그래프의 두 폭풍이 비트 단위로 거울상이 되게 한다 (CM1처럼).
 // a + b는 교환법칙이 정확하지만, 그래픽카드 컴파일러가 a·b + c·d를 FMA로 합치면 어느 곱이 합쳐지는지에 따라 반올림이 달라진다.
 // min, max를 거치면 FMA가 끼어들 수 없고 값은 반올림한 a + b와 같다.
+// 괄호로 묶은 거울 쌍 ((a + c) + (b + d))도 컴파일러가 다시 묶을 수 있다 (Mesa llvmpipe에서 확인: txy의 K 평균이 104스텝에 대칭을 깼다). 그래서 쌍은 모두 sa로 더한다.
 fn sa(a: f32, b: f32) -> f32 { return min(a, b) + max(a, b); }
 fn df(a: f32, b: f32) -> f32 { return sa(a, -b); }
 // 컴파일러가 꿰뚫어 보지 못하는 항등 함수: 실행 중에만 아는 0(B.a[63], nz ≤ 63이라 쓰지 않는 칸)과 비트 XOR
@@ -281,7 +282,7 @@ fn thv(c: i32, k: i32) -> f32 { return thd(c, k) * (1.0 + P[5 * NF + c] / EPS) /
 }
 fn txy(i: i32, j: i32, k: i32) -> f32 { // (x면 i, y면 j) 모서리
   let a = ix(i - 1, j - 1, k); let b = ix(i, j - 1, k); let c = ix(i - 1, j, k); let d = ix(i, j, k);
-  return 0.25 * ((rho(a, k) + rho(c, k)) + (rho(b, k) + rho(d, k))) * 0.25 * ((kof(a) + kof(c)) + (kof(b) + kof(d))) * s12(i, j, k); // 거울 쌍 (a, c), (b, d)
+  return 0.25 * (sa(rho(a, k), rho(c, k)) + sa(rho(b, k), rho(d, k))) * 0.25 * (sa(kof(a), kof(c)) + sa(kof(b), kof(d))) * s12(i, j, k); // 거울 쌍 (a, c), (b, d)
 }
 fn txz(i: i32, j: i32, k: i32) -> f32 { // (x면 i, z면 k) 모서리. K는 w 고도의 두 기둥 평균
   if (k == 0 || k == NZ) { return 0.0; } let a = ix(i - 1, j, k - 1); let b = ix(i, j, k - 1); let c = ix(i - 1, j, k); let d = ix(i, j, k);
@@ -289,7 +290,7 @@ fn txz(i: i32, j: i32, k: i32) -> f32 { // (x면 i, z면 k) 모서리. K는 w �
 }
 fn tyz(i: i32, j: i32, k: i32) -> f32 {
   if (k == 0 || k == NZ) { return 0.0; } let a = ix(i, j - 1, k - 1); let b = ix(i, j, k - 1); let c = ix(i, j - 1, k); let d = ix(i, j, k);
-  return 0.25 * ((rho(a, k - 1) + rho(b, k - 1)) + (rho(c, k) + rho(d, k))) * 0.5 * (kw(c) + kw(d)) * s23(i, j, k);
+  return 0.25 * (sa(rho(a, k - 1), rho(b, k - 1)) + sa(rho(c, k), rho(d, k))) * 0.5 * sa(kw(c), kw(d)) * s23(i, j, k); // 거울 쌍 (a, b), (c, d)
 }
 fn txx(i: i32, j: i32, k: i32) -> f32 { let c = ix(i, j, k); return 2.0 * rho(c, k) * kof(c) * (uP(i + 1, j, k) - uP(i, j, k)) / DX; }
 fn tyy(i: i32, j: i32, k: i32) -> f32 { let c = ix(i, j, k); return 2.0 * rho(c, k) * kof(c) * (vP(i, j + 1, k) - vP(i, j, k)) / DY; }
