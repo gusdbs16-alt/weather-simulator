@@ -1,8 +1,9 @@
 // 빌딩풍 탭이 보여 줄 시간 평균 바람장을 조합마다 계산한다 (scripts/snapshots.mjs가 부른다) → web/data/bw/<조합>.json
 // 계산은 검증 표와 같은 실행기(verify/building-wind_run.mjs: 화면과 같은 WGSL 코드를 Node의 WebGPU로 실행)를 쓰고, 조합마다 결과를 tmp/verify-cache/에 둔다.
 // 조합 하나는 서버 GPU에서 약 15분이다 (선행 영역의 평형 상태에서 시작해 300 s 뒤 1,200 s 평균)
-import model, { LAYOUTS, combo } from '../web/sims/building-wind/model.js';
-import { pack, packSection, fileOf, VIEW } from '../web/sims/building-wind/frame.js';
+import fs from 'node:fs';
+import { LAYOUTS, combo } from '../web/sims/building-wind/model.js';
+import { pack, packSection, packState, fileOf, VIEW } from '../web/sims/building-wind/frame.js';
 import { H_LIST, W_LIST, S_LIST, ZE } from '../web/sims/building-wind/physics.js';
 import { adapter, spin, main, s0of, keep, canon } from '../verify/building-wind_jobs.mjs';
 const r = x => +x.toPrecision(5);
@@ -19,6 +20,9 @@ export async function snapshot(m, w) {
   const sp = { 0: await spin(0), 45: await spin(45) }, S0 = {}, list = combos(), files = {};
   // 건물이 없는 계산: 풍속비의 분모 S₀
   for (const dir of [0, 45]) S0[dir] = s0of(await main(sp[dir], { p: null, dir }));
+  // 브라우저의 순간 계산이 시작할 선행 영역 상태 (16비트로 줄임, 약 4.7 MB). JSON이 아니므로 여기서 바로 쓴다
+  const state = {}; fs.mkdirSync('web/data/bw', { recursive: true });
+  for (const dir of [0, 45]) { const b = fs.readFileSync(sp[dir].state), a = new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4), N = a.length / 3, st = packState([0, 1, 2].map(q => a.subarray(q * N, (q + 1) * N))); fs.writeFileSync(`web/data/bw/state-${dir}.bin`, Buffer.from(st.data.buffer)); state[dir] = { m: st.m }; }
   const jobs = [...list].map(([name, c]) => [name, c, keep(main(sp[c.dir], { p: canon(c), dir: c.dir }))]);
   const p0 = combo({ ...Object.fromEntries(m.params.map(q => [q.key, q.def])), ...w.set }), home = fileOf(p0); let fig = null;
   for (const [name, c, job] of jobs) {
@@ -34,6 +38,6 @@ export async function snapshot(m, w) {
     }
   }
   if (!fig) throw new Error(`building-wind: 첫 화면의 조합 ${home}이 없습니다`);
-  files['web/data/bw/index.json'] = { n: list.size, s0: { 0: r(S0[0]), 45: r(S0[45]) }, names: [...list.keys()] };
+  files['web/data/bw/index.json'] = { n: list.size, s0: { 0: r(S0[0]), 45: r(S0[45]) }, state, names: [...list.keys()] };
   return { id: 'building-wind', t: w.t, params: p0, grid: fig.grid, f: { R: pack16(fig.R) }, files };
 }

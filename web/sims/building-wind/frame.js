@@ -37,3 +37,17 @@ export function unpackSection(j) {
   for (let i = 0; i < n; i++) { u[i] = (a[i] / 255 - 0.5) * 2 * SMAX * j.s0; w[i] = (b[i] / 255 - 0.5) * 2 * SMAX * j.s0; }
   return { nx: j.nx, nz: s.nz, xc: Float64Array.from({ length: j.nx }, (_, i) => j.x0 + i * j.h), zc: Float64Array.from(s.z), u, w };
 }
+/**
+ * 선행 영역의 상태(순간 계산의 처음 상태)를 16비트 정수로 줄인다: 성분마다 최대 절댓값 m으로 나눈다 (간격 약 5 × 10⁻⁴ m/s).
+ * uvw: [u, v, w] (Float32Array, 길이 N). 반환: { m: [3], data: Int16Array(3N) }
+ */
+export function packState(uvw) {
+  const N = uvw[0].length, data = new Int16Array(3 * N), m = uvw.map(a => { let x = 0; for (const v of a) x = Math.max(x, Math.abs(v)); return +(x * (1 + 1e-5) || 1).toPrecision(6); });
+  uvw.forEach((a, q) => { for (let c = 0; c < N; c++) data[q * N + c] = Math.round(a[c] / m[q] * 32767); });
+  return { m, data };
+}
+/** packState()의 자료(ArrayBuffer)와 m → [u, v, w] */
+export function unpackState(buf, m, N) {
+  const d = new Int16Array(buf); if (d.length !== 3 * N) throw new Error(`상태 파일의 길이 ${d.length} ≠ ${3 * N}`);
+  return [0, 1, 2].map(q => { const a = new Float32Array(N), s = m[q] / 32767; for (let c = 0; c < N; c++) a[c] = d[q * N + c] * s; return a; });
+}

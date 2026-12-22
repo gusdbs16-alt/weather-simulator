@@ -1,18 +1,60 @@
 // 빌딩풍 탭의 작업자. core/worker.js와 같은 메시지(init, advance, redraw → grid, frame)를 주고받는다.
-// 서버에서 화면과 같은 코드로 미리 계산한 시간 평균 바람장(조합마다 하나, web/data/bw/)을 읽어 보낸다
+// 처음 장면은 서버에서 화면과 같은 코드로 미리 계산한 시간 평균 바람장이다 (조합마다 하나, web/data/bw/).
+// 시작을 누르면 방문자의 그래픽카드(WebGPU)로 선행 영역과 본 영역을 함께 적분해 순간 바람을 보인다. 검증 계산과 같은 코드, 같은 설정이다
 import { combo, boxesOf } from './model.js';
-import { fileOf, unpack } from './frame.js';
-let run, cur = null, q = Promise.resolve();
-const post = msg => { const f = { R: cur.R.slice(), u: cur.u.slice(), v: cur.v.slice() }; postMessage({ type: 'frame', t: 0, f, P: new Float32Array(0), diag: cur.diag, health: { ok: true, cfl: cur.cfl }, note: cur.note, run, ...msg }, Object.values(f).map(a => a.buffer)); };
+import { fileOf, unpack, unpackState, VIEW } from './frame.js';
+import { Flow, device, advance } from './gpu.js';
+import * as P from './physics.js';
+const NIT = 2, MAXN = 4, K0 = 2; // 압력 풀이의 되풀이 횟수(검증과 같음), 한 장면에 진행하는 최대 단계 수, 평가 고도의 층
+let run, cur = null, q = Promise.resolve(), dev, live = null, index = null;
+const url = f => new URL(`../../data/bw/${f}`, import.meta.url);
+const json = async f => { const r = await fetch(url(f)); if (!r.ok) throw new Error(`${f}을 불러오지 못했습니다`); return r.json(); };
+const stop = () => { live?.drv.destroy(); live?.mn.destroy(); live = null; };
+const send = (f, msg) => postMessage({ type: 'frame', t: 0, f, P: new Float32Array(0), diag: {}, health: { ok: true, cfl: cur.cfl }, note: cur.note, run, ...msg }, Object.values(f).map(a => a.buffer));
+const mean = msg => send({ R: cur.g.R.slice(), u: cur.g.u.slice(), v: cur.g.v.slice() }, msg);
+
 async function init(d) {
-  run = d.run; const c = combo(d.params), r = await fetch(new URL(`../../data/bw/${fileOf(c)}.json`, import.meta.url));
-  if (!r.ok) throw new Error('이 조합의 계산 결과를 불러오지 못했습니다');
-  const j = await r.json(), g = unpack(j); let rmax = 0; for (const v of g.R) rmax = Math.max(rmax, v);
-  cur = { ...g, cfl: j.cfl, diag: { rmax }, note: `서버에서 ${j.avg} s 동안 평균한 바람장입니다 (시간 간격 ${j.dt} s)` };
-  postMessage({ type: 'grid', run, nx: g.nx, nz: g.ny, xc: g.xc, zc: g.yc, dt: j.dt, boxes: boxesOf(d.params) }); post({});
+  run = d.run; stop(); const c = combo(d.params), j = await json(`${fileOf(c)}.json`), g = unpack(j);
+  cur = { c, j, g, cfl: j.cfl, note: `서버에서 ${j.avg} s 동안 평균한 바람장 (시간 간격 ${j.dt} s)` };
+  postMessage({ type: 'grid', run, nx: g.nx, nz: g.ny, xc: g.xc, zc: g.yc, dt: j.dt, boxes: boxesOf(d.params) }); mean({});
 }
+
+/** 순간 계산을 준비한다. 할 수 없으면 까닭을 돌려준다 */
+async function start() {
+  if (dev === undefined) { try { dev = await device(self.navigator.gpu); } catch { dev = null; } }
+  if (!dev) return '이 브라우저에서는 WebGPU를 사용할 수 없어 순간 바람을 계산할 수 없습니다. 서버에서 계산한 시간 평균 바람장을 표시합니다.';
+  const { c, j } = cur; index ??= await json('index.json'); const meta = index.state?.[c.dir]; if (!meta) return '선행 영역의 저장된 상태가 없어 순간 바람을 계산할 수 없습니다.';
+  const g = P.mainGrid(), sd = P.driverSetup(g), sm = P.setup(g, { boxes: P.boxes(c) }), r = await fetch(url(`state-${c.dir}.bin`)); if (!r.ok) return '선행 영역의 저장된 상태를 불러오지 못했습니다.';
+  const st = unpackState(await r.arrayBuffer(), meta.m, sd.N), fo = P.force(sd, c.dir), opt = { dt: j.dt, ...fo, nit: NIT, stats: false }; let drv, mn;
+  dev.pushErrorScope('out-of-memory'); dev.pushErrorScope('validation');
+  try { drv = new Flow(dev, sd, opt); mn = new Flow(dev, sm, { ...opt, uc: P.bulk(st[0], sd) }); } catch (e) { console.error(e); }
+  const e1 = await dev.popErrorScope(), e2 = await dev.popErrorScope(), bad = e1 || e2;
+  if (bad || !drv || !mn) { drv?.destroy(); mn?.destroy(); return '이 기기의 그래픽 메모리로는 본 영역(192 × 192 × 64칸)을 계산할 수 없습니다. 서버에서 계산한 시간 평균 바람장을 표시합니다.'; }
+  drv.load(...st); mn.load(...P.fillMain(sm, sd, st));
+  const I = [...sm.xc.keys()].filter(i => sm.xc[i] > VIEW.x[0] && sm.xc[i] < VIEW.x[1]), J = [...sm.yc.keys()].filter(k => sm.yc[k] > VIEW.y[0] && sm.yc[k] < VIEW.y[1]);
+  live = { drv, mn, sm, I, J, s0: j.s0, cfl: 0, n: 0 }; return null;
+}
+
+/** 평가 고도의 순간 바람 → 화면 한 장면 (셀 중심 값, 화면 영역만) */
+async function instant(msg) {
+  const { mn, sm, I, J, s0 } = live, { nx, ny, N } = sm, NH = nx * ny, [U, V] = await Promise.all([mn.readBuf('U', NH * K0, NH), mn.readBuf('U', N + NH * K0, NH)]);
+  const n = I.length * J.length, R = new Float32Array(n), u = new Float32Array(n), v = new Float32Array(n); let ok = true, rmax = 0, o = 0;
+  for (const j of J) for (const i of I) { const c = i + nx * j, a = 0.5 * (U[c] + U[c + 1]), b = 0.5 * (V[c] + V[i + nx * ((j + 1) % ny)]), s = Math.hypot(a, b) / s0; if (!Number.isFinite(s)) ok = false; u[o] = a; v[o] = b; R[o++] = s; if (s > rmax) rmax = s; }
+  if (live.n++ % 8 === 0) { const d = await mn.diag(); live.cfl = Math.max(live.cfl, d.cfl, d.diff); }
+  const dead = !ok ? '수치해가 발산하여 적분을 중단했습니다. 이 설정의 결과는 유효하지 않습니다.' : live.cfl > 1 ? `쿠랑 수 또는 확산 수가 ${live.cfl.toFixed(2)}로 안정 한계 1을 넘어 적분을 중단했습니다.` : null;
+  send({ R, u, v }, { t: mn.t, diag: { rmax }, health: { ok: ok && live.cfl <= 1, cfl: live.cfl }, note: `이 기기에서 계산한 순간 바람 (시간 간격 ${mn.dt} s)`, ...(dead ? { dead } : {}), ...msg });
+}
+
+async function step(d) {
+  if (!live) { const why = await start(); if (why) return mean({ dead: why, still: true }); }
+  const { drv, mn } = live, left = Math.round(d.tMax / mn.dt) - mn.n, n = Math.min(left, Math.max(1, Math.min(MAXN, Math.round(d.dt / mn.dt)))), t0 = performance.now();
+  if (n > 0) advance(drv, mn, n); await instant({ wall: performance.now() - t0, adv: n * mn.dt });
+}
+
 onmessage = ({ data: d }) => { q = q.then(async () => {
   if (d.type === 'init') await init(d);
   else if (d.run !== run || !cur) return;
-  else post({ wall: 0, adv: 0, still: d.type === 'redraw' });
+  else if (d.type === 'advance') await step(d);
+  else if (live) await instant({ still: true });
+  else mean({ still: true });
 }).catch(e => { postMessage({ type: 'frame', run, t: 0, f: {}, P: new Float32Array(0), diag: {}, health: { ok: false, cfl: 0 }, note: '', dead: `계산 결과를 표시하지 못했습니다: ${e.message}` }); console.error(e); }); };

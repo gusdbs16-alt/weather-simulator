@@ -17,5 +17,5 @@ export default {
     { key: 'oblique', label: '풍향 45° (해제하면 건물 면에 수직)', type: 'bool', def: false },
   ],
   view: { wind: ['u', 'v'], bar: 100, where: (x, y, v) => `x ${x.toFixed(0)} m, y ${y.toFixed(0)} m, 풍속비 ${v.toFixed(2)}` },
-  tMax: 0,
+  tMax: 600, // 순간 계산의 길이 [s]
 };
