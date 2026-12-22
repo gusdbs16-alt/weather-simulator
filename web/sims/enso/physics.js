@@ -10,7 +10,7 @@ export const P = {
   H: 150, c: 2.5, beta: BETA, rho: 1025, r: 1 / (2.5 * YEAR), L: NX * DXA, eps: 1 / (60 * DAY), gE: 0.15, hs: 40, x0: 0.5, Lx: 0.15, Ly: 9e5, yav: 2e5, kick: 60 * DAY,
   ca: 30, alpha: 1 / (2 * DAY), kappa: 0.0187,       // Gill 대기: 중력파 속도 [m/s], 감쇠율 [s⁻¹], 선형 항력 2ρ_aC_D|ū| [N m⁻² (m/s)⁻¹]
   Lh: 5e5,                                           // Gill 가열의 동서 평활 e-배 반폭 [m] (명세 '가열의 동서 평활')
-  muS: 0.0187, muG: 0.00622,                         // 기준 결합 세기 [N/m²/K] (명세 '기준 결합 세기': 독립 고유값에서 성장률 0.30/년)
+  muS: 0.0187, muG: 0.00626,                         // 기준 결합 세기 [N/m²/K] (명세 '기준 결합 세기': 독립 고유값에서 성장률 0.30/년)
 };
 export const RE = Math.sqrt(P.c / P.beta);           // 해양 변형반경 [m]
 export const LS = Math.sqrt(P.ca / (2 * BETA)), TS = 1 / Math.sqrt(2 * BETA * P.ca), EPSA = P.alpha * TS; // Gill의 L* [m], T* [s], ε_a
