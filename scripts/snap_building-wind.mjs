@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { LAYOUTS, combo } from '../web/sims/building-wind/model.js';
 import { pack, packSection, packState, fileOf, VIEW } from '../web/sims/building-wind/frame.js';
-import { H_LIST, W_LIST, S_LIST, ZE } from '../web/sims/building-wind/physics.js';
+import { H_LIST, W_LIST, S_LIST, ZE, boxes } from '../web/sims/building-wind/physics.js';
 import { adapter, spin, main, s0of, keep, canon } from '../verify/building-wind_jobs.mjs';
 const r = x => +x.toPrecision(5);
 const pack16 = a => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); m = +m.toPrecision(6) * (1 + 1e-5) || 1; return { m, b: 16, d: Buffer.from(Int16Array.from(a, v => Math.round(v / m * 32767)).buffer).toString('base64') }; };
@@ -32,12 +32,13 @@ export async function snapshot(m, w) {
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const a = i + nx * k; u[a] = 0.5 * (q.section.u[a] + q.section.u[i < nx - 1 ? a + 1 : a]); ww[a] = 0.5 * (q.section.w[a] + (k < nz - 1 ? q.section.w[a + nx] : 0)); }
     const f = pack(q.plane, q.plane.x, q.plane.y, s0, { cfl: +q.worst.cfl.toFixed(2), dt: q.dt, avg: Math.round(q.t - 300), ze: ZE });
     f.sec = packSection(u, ww, xc, zc, s0); files[`web/data/bw/${name}.json`] = f;
-    if (name === home) { // 첫 화면 그림: 풍속비의 수평 분포 (탭의 그림과 같은 범위)
+    if (name === home) { // 첫 화면 그림: 풍속비와 평균 바람 (탭의 그림과 같은 범위, 같은 그리기)
       const I = [...q.plane.x.keys()].filter(i => q.plane.x[i] > VIEW.x[0] && q.plane.x[i] < VIEW.x[1]), J = [...q.plane.y.keys()].filter(j => q.plane.y[j] > VIEW.y[0] && q.plane.y[j] < VIEW.y[1]), n0 = q.plane.x.length;
-      fig = { grid: { nx: I.length, nz: J.length, xc: I.map(i => r(q.plane.x[i])), zc: J.map(j => r(q.plane.y[j])) }, R: J.flatMap(j => I.map(i => q.plane.spd[i + n0 * j] / s0)) };
+      const cut = a => J.flatMap(j => I.map(i => a[i + n0 * j]));
+      fig = { grid: { nx: I.length, nz: J.length, xc: I.map(i => r(q.plane.x[i])), zc: J.map(j => r(q.plane.y[j])), boxes: boxes(c) }, R: cut(q.plane.spd).map(v => v / s0), u: cut(q.plane.u), v: cut(q.plane.v) };
     }
   }
   if (!fig) throw new Error(`building-wind: 첫 화면의 조합 ${home}이 없습니다`);
   files['web/data/bw/index.json'] = { n: list.size, s0: { 0: r(S0[0]), 45: r(S0[45]) }, state, names: [...list.keys()] };
-  return { id: 'building-wind', t: w.t, params: p0, grid: fig.grid, f: { R: pack16(fig.R) }, files };
+  return { id: 'building-wind', t: w.t, params: p0, grid: fig.grid, f: { R: pack16(fig.R), u: pack16(fig.u), v: pack16(fig.v) }, files };
 }

@@ -10,6 +10,7 @@ export default {
   hov: { key: 'sW', max: 1, arrows: true, vscale: 1.5, cap: 'y = 0 연직 단면의 1,200초 평균 바람', sub: '색은 연직 속도 w/S₀(±1, 붉은색 상승, 푸른색 하강), 화살표는 단면 안의 바람 (u, w)입니다. S₀는 건물이 없을 때의 2.5 m 고도 풍속입니다.',
     view: { x: VIEW.x, z: [0, ZTOP], unit: 1, vec: ['su', 'sw'], xlabel: 'x (m)', zlabel: '높이 (m)', xstep: 50, zstep: 50 }, grid: d => d.sec },
   charts: [{ title: '그림 영역의 순간 풍속비 최댓값', unit: '무차원', zero: true, lines: [{ key: 'rmax', label: 'max S/S₀' }] }],
+  figure: { shape: 'iso', set: {}, t: 1200, field: 'R', max: 2, text: '건물의 바람받이 모서리를 돌아 나가는 흐름은 빨라지고, 건물 뒤에는 풍속이 약한 후류가 생깁니다.', cap: '단독 건물(높이 80 m, 폭 40 m), 건물 면에 수직인 풍향, 고도 2.5 m의 1,200초 평균 풍속비와 유선' },
   lessons: [],
   why: [],
   limits: [],
