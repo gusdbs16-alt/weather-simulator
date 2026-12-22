@@ -15,6 +15,8 @@
 #answer { max-width: 76ch; color: var(--color-ink); } #answer b { font-weight: 600; }
 .ctl select { width: 100%; margin-top: var(--space-2xs); } .reason { margin-top: var(--space-xl); } .reason .bar { margin-block: var(--space-xs); } .reason .bar input { width: 220px; } .reason output { font-family: var(--font-num); font-weight: 600; color: var(--color-ink); }
 .keys i.dash { border-top-style: dashed; }
+.spec td { font-family: var(--font-body) !important; } .spec td:first-child { font-weight: 600; color: var(--color-ink); } .spec th:first-child { width: 26%; } .spec + .two { margin-top: var(--space-lg); }
+.part > .lead { margin-bottom: var(--space-lg); max-width: 76ch; } .fold { margin-top: 0; border-bottom: var(--rule-hair) solid var(--color-rule); } .fold summary { width: 100%; font-size: var(--text-md); } .fold summary b { font-weight: 600; color: var(--color-ink); margin-right: var(--space-sm); } .fold ul { margin-block: 0 var(--space-md); } .two .fold { align-self: start; }
 #tip { position: fixed; white-space: pre; }
 @media (max-width: 60rem) { .trio { grid-template-columns: minmax(0, 1fr); } .trio > div + div { margin-top: var(--space-md); } .trio canvas { max-width: 560px; } }
 </style>
@@ -33,16 +35,16 @@
     <div><p class="cap">관측된 반사도</p><canvas id="c-ze" role="img" aria-label="레이더가 관측한 반사도 연직 단면"></canvas><div class="legend"><span class="lo"></span><canvas class="seq" height="1" width="256"></canvas><span class="hi"></span></div></div>
     <div><p class="cap">관측된 도플러 속도</p><canvas id="c-vel" role="img" aria-label="레이더가 관측한 도플러 속도 연직 단면"></canvas><div class="legend"><span>−8</span><canvas class="div" height="1" width="256"></canvas><span>8 m/s</span></div></div>
   </div>
-  <p class="figsub">회색은 신호가 검출 기준보다 약하여 관측되지 않은 영역입니다. 도플러 속도는 레이더에서 멀어지는 방향이 양(빨간색)입니다. 점선은 아래 그래프의 고각이며, 그림을 누르면 바뀝니다.</p>
+  <p class="figsub">회색은 신호가 검출 기준보다 약하여 관측되지 않은 영역입니다. 도플러 속도는 레이더에서 멀어지는 방향이 양(빨간색)입니다. 점선은 아래 그래프의 고도각이며, 그림을 누르면 바뀝니다.</p>
   <section class="reason"><p class="cap">거리에 따른 수신 신호와 검출 기준</p>
-    <div class="bar"><label for="beam">고각</label><input type="range" id="beam" min="0" max="19" step="1" value="9"><output id="o-beam"></output></div>
+    <div class="bar"><label for="beam">고도각</label><input type="range" id="beam" min="0" max="19" step="1" value="9"><output id="o-beam"></output></div>
     <canvas id="c-line" role="img" aria-label="거리에 따른 수신 신호와 검출 기준"></canvas>
     <div class="keys"><span><i style="border-color:var(--series-1)"></i>수신 신호</span><span><i class="dash" style="border-color:var(--series-1)"></i>감쇠와 레이돔 손실이 없을 때의 신호</span><span><i style="border-color:var(--series-2)"></i>검출 기준</span></div>
     <p class="figsub">수신 신호가 검출 기준보다 큰 거리(옅은 바탕)에서만 강수가 관측됩니다. 검출 기준은 거리가 2배가 될 때마다 약 6 dB 커집니다.</p>
   </section>
 </section>
 <aside class="side"><h2>실험 변수</h2>
-  <div class="ctl"><div><label for="radar">레이더</label></div><select id="radar"><option value="A">77 GHz MIMO FMCW</option><option value="B">10.5 GHz 16열 위상배열</option></select></div>
+  <div class="ctl"><div><label for="radar">레이더</label></div><select id="radar"><option value="A">77 GHz MIMO FMCW</option><option value="B">10.5 GHz 16열 위상배열</option></select><small><span id="radar-note"></span> <a href="#radars">두 레이더의 비교</a></small></div>
   <div class="ctl" id="resbox"><div><label for="res">거리 분해능</label></div><select id="res"><option value="A">10 m</option><option value="A25">25 m</option></select></div>
   <div class="ctl"><div><label for="time">관측 시간</label></div><select id="time"><option value="1">1초</option><option value="10">10초</option><option value="60" selected>1분</option><option value="300">5분</option></select></div>
   <div class="ctl"><div><label for="background">배경 강수 강도</label><output id="o-background"></output></div><input type="range" id="background" min="0" max="10" step="1" value="4"></div>
@@ -53,6 +55,36 @@
   <div class="ctl"><div><label for="gain">안테나 이득 추가</label><output id="o-gain"></output></div><input type="range" id="gain" min="0" max="20" step="1" value="0"></div>
   <p class="ctl"><label class="chk"><input type="checkbox" id="atten" checked>강수에 의한 감쇠</label></p>
   <div class="row"><button type="button" class="btn" id="def">기본값</button></div></aside></div>
+<section class="part" id="radars"><h2>두 레이더의 비교</h2>
+  <p class="lead">두 레이더는 모두 실제로 관측에 사용한 장비가 아니라, 공개된 사양을 바탕으로 가정한 모의 대상입니다. 77 GHz 레이더는 가까운 거리를 세밀하게, 10.5 GHz 레이더는 먼 거리까지 관측합니다.</p>
+  <div class="tw spec"><table><thead><tr><th>항목</th><th>77 GHz MIMO FMCW</th><th>10.5 GHz 16열 위상배열</th></tr></thead><tbody>
+    <tr><td>참고한 장비</td><td>시판 평가 보드 <a href="https://www.ti.com/tool/IWR1843BOOST">IWR1843BOOST</a></td><td>공개 설계 <a href="https://github.com/NawfalMotii79/PLFM_RADAR">AERIS-10</a></td></tr>
+    <tr><td>파장</td><td>3.9 mm</td><td>28.6 mm</td></tr>
+    <tr><td>송신 출력</td><td>채널당 약 16 mW</td><td>소자 16개의 합 약 5 W (펄스 송신 중)</td></tr>
+    <tr><td>빔 형성</td><td>수신한 신호를 계산으로 합성</td><td>위상 변위기로 빔의 방향을 변경</td></tr>
+    <tr><td>고도각의 관측</td><td>모든 고도각을 동시에 관측</td><td>고도각 20개를 차례로 관측</td></tr>
+    <tr><td>수신 빔폭 (정면)</td><td>약 15°</td><td>약 8°</td></tr>
+    <tr><td>거리 분해능</td><td>10 m 또는 25 m</td><td>75 m</td></tr>
+    <tr><td>강수 감쇠 (10 mm/h, 편도)</td><td>약 7.3 dB/km</td><td>약 0.2 dB/km</td></tr>
+    <tr><td>기본값의 관측 거리 (고도각 48°)</td><td>170 m</td><td>4.2 km (강수가 있는 고도의 상한)</td></tr></tbody></table></div>
+  <div class="two">
+    <details class="proof fold"><summary><b>77 GHz MIMO FMCW 레이더</b><span class="more"></span></summary><ul>
+      <li>FMCW(주파수 변조 연속파)는 주파수를 시간에 따라 바꾸며 송신하고, 송신 신호와 수신 신호의 주파수 차이로 거리를 구하는 방식입니다.</li>
+      <li>MIMO(다중 입출력)는 여러 송신 안테나와 수신 안테나를 조합하여 배열을 크게 만드는 방식입니다. 이 모의에서는 송신 2개와 수신 4개로 소자 8개의 배열을 구성합니다.</li>
+      <li>송신 빔을 조향하지 않고 넓게 송신한 후, 수신 신호를 합성하여 고도각별 신호를 구합니다. 배열을 연직으로 세우면 안테나를 움직이지 않고 연직 단면을 얻습니다.</li>
+      <li>장비가 작고 거리 분해능이 높습니다. 송신 출력이 작고 강수에 의한 감쇠가 크므로 관측 거리는 수백 m로 제한됩니다.</li></ul></details>
+    <details class="proof fold"><summary><b>10.5 GHz 16열 위상배열 레이더</b><span class="more"></span></summary><ul>
+      <li>짧은 펄스를 송신하고, 강수에서 산란된 신호가 돌아오는 시간으로 거리를 구하는 방식입니다.</li>
+      <li>위상배열은 소자마다 신호의 위상을 다르게 하여 빔의 방향을 전자적으로 바꿉니다. 16개의 열에 위상 변위기가 하나씩 있으므로 한 축으로만 조향합니다.</li>
+      <li>송신 출력과 안테나 이득이 크고 강수에 의한 감쇠가 작아 수 km까지 관측합니다.</li>
+      <li>빔을 차례로 옮기므로 관측 시간이 고도각 20개에 나뉩니다. 거리 분해능은 77 GHz 레이더보다 낮습니다.</li>
+      <li>펄스 폭 1 μs, 대역폭 2 MHz는 강수 관측에 맞추어 가정한 값이며 원래 설계의 값과 다릅니다.</li></ul></details>
+  </div></section>
+<section class="part"><h2>수치 실험</h2><ol class="steps">
+  <li><h3>강한 강수와 감쇠</h3><p>77 GHz 레이더에서 전체 강수 강도를 50 mm/h로 설정합니다. 강수가 강하면 산란되는 신호도 커지지만 감쇠가 함께 커지므로 관측 거리는 190 m에 그칩니다. ‘강수에 의한 감쇠’를 해제하면 540 m로 늘어납니다.</p><button type="button" class="btn" data-l="0">이 설정으로 계산</button></li>
+  <li><h3>관측 시간의 영향</h3><p>77 GHz 레이더의 관측 시간을 1분에서 5분으로 늘립니다. 잡음의 변동은 평균한 시간의 제곱근에 반비례하므로 검출 기준이 약 3.5 dB 낮아집니다. 고도각 48°의 관측 거리는 170 m에서 390 m로 늘어납니다.</p><button type="button" class="btn" data-l="1">이 설정으로 계산</button></li>
+  <li><h3>젖은 레이돔의 영향</h3><p>안테나 덮개(레이돔)에 물막이 생겨 신호를 10 dB 잃는 경우입니다. 강수가 약해지지 않아도 모든 거리의 신호가 같은 크기로 줄어, 77 GHz 레이더의 관측 거리는 170 m에서 50 m로 짧아집니다.</p><button type="button" class="btn" data-l="2">이 설정으로 계산</button></li>
+  <li><h3>파장이 긴 레이더</h3><p>레이더를 10.5 GHz로 바꿉니다. 관측 거리가 수 km로 늘어나며, 감쇠를 해제해도 관측되는 면적은 74 %에서 77 %로 조금만 달라집니다. 단면의 축이 m에서 km로 바뀌는 점에 유의해야 합니다.</p><button type="button" class="btn" data-l="3">이 설정으로 계산</button></li></ol></section>
 <section class="part"><h2>계산 방법과 한계</h2><div class="two">
   <section><h3>계산 방법</h3><ul>
     <li>빗방울의 크기 분포는 Marshall–Palmer 분포로 두고, 산란과 감쇠는 구형 빗방울의 미(Mie) 산란으로 계산합니다.</li>
@@ -62,7 +94,19 @@
   <section><h3>모의의 한계</h3><ul>
     <li>위상잡음, 채널 보정 오차, 지면과 건물의 반사를 포함하지 않으므로 실제 관측 거리는 더 짧을 수 있습니다.</li>
     <li>안테나 이득을 높이면 실제로는 빔이 좁아지지만, 이 계산에서는 신호의 세기만 달라집니다.</li>
-    <li>눈과 융해층, 난류, 찌그러진 빗방울의 효과를 다루지 않습니다.</li></ul></section></div></section>
+    <li>눈과 융해층, 난류, 찌그러진 빗방울의 효과를 다루지 않습니다.</li></ul></section>
+  <section><h3>용어</h3><details class="proof fold"><summary><b>고도각, 반사도, 도플러 속도 등</b><span class="more"></span></summary><ul>
+    <li><b>고도각</b>: 수평면에서 위로 잰 각도입니다. 0°는 수평, 90°는 연직 상방입니다.</li>
+    <li><b>반사도</b>: 강수 입자가 전파를 되돌려 보내는 정도이며 단위는 dBZ입니다. 이 페이지의 값은 파장에 따른 산란의 차이를 포함하므로 두 레이더의 반사도가 같은 강수에서도 다릅니다.</li>
+    <li><b>도플러 속도</b>: 강수 입자가 레이더에서 멀어지거나 레이더로 다가오는 속도 성분입니다. 수평 바람과 빗방울의 낙하 속도가 함께 나타납니다.</li>
+    <li><b>감쇠</b>: 전파가 강수를 지나면서 산란과 흡수로 약해지는 현상입니다.</li>
+    <li><b>레이돔</b>: 비와 먼지로부터 안테나를 보호하는 덮개입니다.</li>
+    <li><b>검출 기준</b>: 잡음과 구별하는 데 필요한 최소 신호입니다. 반사도로 환산하면 거리의 제곱에 비례하여 커집니다.</li></ul></details></section>
+  <section><h3>참고문헌</h3><ul>
+    <li>Atlas, D., R. C. Srivastava, and R. S. Sekhon, 1973: Doppler radar characteristics of precipitation at vertical incidence. <i>Rev. Geophys.</i>, 11, 1–35. <a href="https://doi.org/10.1029/RG011i001p00001">doi</a> (낙하 속도)</li>
+    <li>Liebe, H. J., G. A. Hufford, and T. Manabe, 1991: A model for the complex permittivity of water at frequencies below 1 THz. <i>Int. J. Infrared Millim. Waves</i>, 12, 659–675. <a href="https://doi.org/10.1007/BF01008897">doi</a> (물의 유전율)</li>
+    <li>Marshall, J. S., and W. McK. Palmer, 1948: The distribution of raindrops with size. <i>J. Meteor.</i>, 5, 165–166. <a href="https://doi.org/10.1175/1520-0469(1948)005%3C0165:TDORWS%3E2.0.CO;2">doi</a> (크기 분포)</li>
+    <li>Bertoldo, S., C. Lucianaz, and M. Allegretti, 2018: On the use of a 77 GHz automotive radar as a microwave rain gauge. <i>Eng. Technol. Appl. Sci. Res.</i>, 8, 2356–2360. <a href="https://doi.org/10.48084/etasr.1755">doi</a> (77 GHz 강수 관측의 선행 연구)</li></ul></section></div></section>
 </main>
 <footer>
   <p>제작 <strong>Hyeonsik Yoon</strong> <a href="mailto:gusdbs16@knu.ac.kr">gusdbs16@knu.ac.kr</a></p>
@@ -85,7 +129,7 @@ function rainAt(x, z, s) {
   if (z < 0 || z > 3000) return 0;
   return s.background + s.cell * Math.exp(-(((x - s.cellX) / s.cellW) ** 2) * 4 * Math.LN2);
 }
-// A(셀: 거리원천 x 고각원천) -> (거리 x 빔)
+// A(셀: 거리원천 x 고도각원천) -> (거리 x 빔)
 function toBeams(R, cell) {
   const nb = R.beams.length, ne = R.el.length, ns = R.rs.length;
   const g = Array.from({ length: ns }, (_, i) => {
@@ -193,7 +237,7 @@ function answer() {
   const b = +$('beam').value, sh = share(o.det), far = reach(o.signal.map((x, i) => x.map((v, j) => v > o.need[i][j])), b);
   const i = Math.min(R.r.findIndex(r => r > far) < 0 ? R.r.length - 1 : R.r.findIndex(r => r > far), R.r.length - 1);
   const lost = o.noAtt[i][b] - o.signal[i][b] - s.wet, gap = o.need[i][b] - o.need[0][b];
-  let t = far >= R.r.at(-1) ? `고각 ${R.beams[b]}°에서는 계산 범위의 끝인 <b>${dist(far)}</b>까지 강수가 연속하여 관측됩니다.` : far ? `고각 ${R.beams[b]}°에서는 <b>${dist(far)}</b>까지 강수가 연속하여 관측됩니다.` : `고각 ${R.beams[b]}°에서는 강수가 관측되지 않습니다.`;
+  let t = far >= R.r.at(-1) ? `고도각 ${R.beams[b]}°에서는 계산 범위의 끝인 <b>${dist(far)}</b>까지 강수가 연속하여 관측됩니다.` : far ? `고도각 ${R.beams[b]}°에서는 <b>${dist(far)}</b>까지 강수가 연속하여 관측됩니다.` : `고도각 ${R.beams[b]}°에서는 강수가 관측되지 않습니다.`;
   if (far && R.r[i] * Math.sin(R.beams[b] * Math.PI / 180) > 3000) t += ' 그 위는 강수가 있는 고도(3 km 이하로 가정)를 벗어납니다.';
   else if (far && far < R.r.at(-1) && o.noAtt[i][b] > -50) t += ` 그 거리에서 감쇠로 줄어든 신호는 ${Math.max(lost, 0).toFixed(1)} dB이고, 거리가 멀어져 높아진 검출 기준은 ${gap.toFixed(1)} dB입니다.`;
   if (s.atten) t += ` 전체 단면의 ${Math.round(sh * 100)}\u00a0%가 관측되며, 감쇠가 없으면 ${Math.round(noAttShare * 100)}\u00a0%입니다.`; else t += ` 감쇠를 제외한 계산이며, 전체 단면의 ${Math.round(sh * 100)}\u00a0%가 관측됩니다.`;
@@ -213,7 +257,7 @@ function draw() {
 }
 function tip(e, i, j) {
   const t = $('tip'); if (i == null) { t.hidden = true; return; }
-  t.textContent = `거리 ${dist(R.r[i])}, 고각 ${R.beams[j]}°\n${o.det[i][j] ? '관측됨' : '관측되지 않음'}\n수신 신호 ${o.signal[i][j] > -50 ? neg(o.signal[i][j].toFixed(1)) + ' dBZ' : '강수 없음'}\n검출 기준 ${neg(o.need[i][j].toFixed(1))} dBZ` + (o.det[i][j] ? `\n도플러 속도 ${neg(o.vel[i][j].toFixed(1))} m/s` : '');
+  t.textContent = `거리 ${dist(R.r[i])}, 고도각 ${R.beams[j]}°\n${o.det[i][j] ? '관측됨' : '관측되지 않음'}\n수신 신호 ${o.signal[i][j] > -50 ? neg(o.signal[i][j].toFixed(1)) + ' dBZ' : '강수 없음'}\n검출 기준 ${neg(o.need[i][j].toFixed(1))} dBZ` + (o.det[i][j] ? `\n도플러 속도 ${neg(o.vel[i][j].toFixed(1))} m/s` : '');
   t.hidden = false; t.style.left = Math.min(e.clientX + 14, innerWidth - t.offsetWidth - 8) + 'px'; t.style.top = Math.min(e.clientY + 14, innerHeight - t.offsetHeight - 8) + 'px';
 }
 const near = (a, v) => a.reduce((m, x, i) => Math.abs(x - v) < Math.abs(a[m] - v) ? i : m, 0);
@@ -224,10 +268,14 @@ for (const id of ['c-truth', 'c-ze', 'c-vel']) {
 }
 $('c-line').onpointermove = e => { const g = $('c-line').geo, x = (e.clientX - $('c-line').getBoundingClientRect().left - g.L) / g.w * g.max; x < 0 || x > g.max ? tip(e) : tip(e, near(R.r, x), +$('beam').value); };
 $('c-line').onpointerleave = e => tip(e);
-const place = () => { kind = $('radar').value; $('resbox').hidden = kind === 'B'; $('cellX').value = CELL[kind].x / CELL[kind].max * 100; };
+const NOTE = { A: '짧은 거리를 세밀하게 관측합니다.', B: '수 km까지 관측합니다.' };
+const LESSON = [{ background: 10, cell: 0 }, { time: '300' }, { wet: 10 }, { radar: 'B' }]; // 수치 실험. 나머지 변수는 기본값
+const place = () => { kind = $('radar').value; $('radar-note').textContent = NOTE[kind]; $('resbox').hidden = kind === 'B'; $('cellX').value = CELL[kind].x / CELL[kind].max * 100; };
 $('radar').onchange = () => { place(); update(); }; $('beam').oninput = draw;
 for (const id of ['res', 'time', 'background', 'cell', 'cellX', 'wind', 'wet', 'gain', 'atten']) $(id).addEventListener('input', update);
-$('def').onclick = () => { for (const k in DEF) $(k).value = DEF[k]; $('atten').checked = true; place(); update(); };
+const reset = v => { for (const k in v) $(k).value = v[k]; $('atten').checked = true; place(); update(); };
+$('def').onclick = () => reset(DEF);
+document.querySelectorAll('[data-l]').forEach(e => { e.onclick = () => { reset({ ...DEF, radar: 'A', ...LESSON[e.dataset.l] }); document.querySelector('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
 place(); update(); let W = 0; new ResizeObserver(() => { const w = document.querySelector('.stage').clientWidth; if (w !== W) { W = w; draw(); } }).observe(document.querySelector('.stage')); document.fonts.ready.then(draw);
 </script>
 </body></html>
