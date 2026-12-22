@@ -6,6 +6,7 @@ import { GlobeView } from './ui/globe.js';
 import { Chart } from './ui/chart.js';
 import { lut } from './ui/colors.js';
 import { VolumeView } from './ui/volume.js';
+import { IsoView } from './ui/iso.js';
 import { Spectrum } from './ui/spectrum.js';
 import { inline, plain } from './ui/inline.js';
 
@@ -49,7 +50,7 @@ class Lab {
       <div class="bar"><label>컬러바 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${plain(f.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>${c.arrowLabel || '바람 벡터'}</label>${c.particles === null ? '' : `<label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>`}
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
-      <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}">${c.volume ? `<figure class="view"><figcaption>${c.volume.cap}</figcaption><canvas id="sw" class="turn" tabindex="0" role="img" aria-label="${c.title}의 3차원 그림 (드래그 또는 방향키로 회전)"></canvas></figure>` : ''}<figure class="view ${c.volume ? '' : 'wide'}">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${c.volume ? '수평 단면' : this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas>${c.figsub ? `<p class="figsub">${c.figsub}</p>` : ''}<div class="tip" hidden></div></figure>
+      <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}">${c.volume ? `<figure class="view"><figcaption>${c.volume.cap}</figcaption><canvas id="sw" class="turn" tabindex="0" role="img" aria-label="${c.title}의 3차원 그림 (드래그 또는 방향키로 회전)"></canvas></figure>` : ''}<figure class="view ${c.volume ? '' : 'wide'}">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" ${c.iso ? 'class="turn" tabindex="0"' : ''} role="img" aria-label="${c.title} ${c.iso ? '건물 둘레의 바람 (드래그 또는 방향키로 회전)' : c.volume ? '수평 단면' : this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas>${c.figsub ? `<p class="figsub">${c.figsub}</p>` : ''}<div class="tip" hidden></div></figure>
         ${c.swirl ? '<figure class="view"><figcaption>공기 입자의 이동 경로 (투시도)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>정사도법 투영 (드래그 또는 방향키로 회전)</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="같은 결과의 정사도법 지도"></canvas></figure>' : ''}${c.hov ? `<figure class="view"><figcaption>${c.hov.cap}</figcaption><canvas id="sw" role="img" aria-label="시간–경도 단면"></canvas>${c.hov.sub ? `<p class="figsub">${c.hov.sub}</p>` : ''}</figure>` : ''}</div>
       <div class="legend"><span id="lo"></span><canvas id="lg" width="220" height="12"></canvas><span id="hi"></span><span class="say" id="say"></span></div>
       <p class="msg" id="msg" role="status"></p>
@@ -67,7 +68,7 @@ class Lab {
     $('#field').onchange = e => { this.setField(e.target.value); }; $('#csv').onclick = () => this.csv();
     for (const id of ['arrows', 'particles', 'contour']) if ($('#' + id)) $('#' + id).onchange = () => this.draw();
     main.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { const l = c.lessons[b.dataset.l]; Object.assign(this.p, Object.fromEntries(this.m.params.map(q => [q.key, q.def])), l.set); if (l.field) { $('#field').value = l.field; this.setField(l.field); } this.controls(); this.restart(true); $('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
-    this.sec = new SectionView($('#sec'), this.m.view, $('.view .tip')); this.sw = c.volume ? new VolumeView($('#sw'), c.volume) : c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : c.hov ? new SectionView($('#sw'), c.hov.view) : null;
+    this.sec = new (c.iso ? IsoView : SectionView)($('#sec'), this.m.view, $('.view .tip')); // iso: 어두운 바탕의 평행 투영 그림 (빌딩풍) this.sw = c.volume ? new VolumeView($('#sw'), c.volume) : c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : c.hov ? new SectionView($('#sw'), c.hov.view) : null;
     this.charts = c.charts.map(s => { const d = document.createElement('div'); $('#charts').append(d); return new Chart(d, s, this.tMax(), this.T); });
     if (c.spectrum) { const d = document.createElement('div'); $('#charts').append(d); this.spec = new Spectrum(d, c.spectrum); }
     this.ro = new ResizeObserver(() => { this.sec.size(); this.sw?.size(); this.draw(); }); this.ro.observe($('.views')); this.controls();
@@ -102,7 +103,7 @@ class Lab {
     const on = id => $('#' + id)?.checked;
     const o = { field: f, max, contour: on('contour') ? { ...this.c.contour, step: num(this.c.contour.step, this.active) } : null, particles: on('particles'), arrows: on('arrows'), vscale: this.c.vscale(this.active), pins: this.c.pins?.(this.active) }; this.sec.draw(this.fr, o); const v = this.c.hov; this.sw?.draw(this.fr, v ? { field: { key: v.key }, max: v.max, contour: v.contour } : o);
     const k = f.key + max; if (this.lgk !== k) { this.lgk = k; const x = $('#lg').getContext('2d'), L = lut(f.kind), n = L.length / 3; for (let i = 0; i < 220; i++) { const j = 3 * Math.floor(i / 220 * n); x.fillStyle = `rgb(${L[j]},${L[j + 1]},${L[j + 2]})`; x.fillRect(i, 0, 1, 12); }
-      const sc = f.scale || 1; $('#lo').textContent = f.kind === 'seq' ? '0' : fmt(-max * sc); $('#hi').textContent = `${fmt(max * sc)} ${f.unit}`; $('#say').textContent = f.say; inline($('#say')); }
+      const sc = f.scale || 1; $('#lo').textContent = f.kind === 'seq' || f.kind === 'wind' ? '0' : fmt(-max * sc); $('#hi').textContent = `${fmt(max * sc)} ${f.unit}`; $('#say').textContent = f.say; inline($('#say')); }
   }
   say(t) { $('#msg').textContent = t; inline($('#msg')); }
   csv() {
