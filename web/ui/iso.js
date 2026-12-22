@@ -4,10 +4,11 @@
 import { lut, css } from './colors.js';
 import { axisPx } from './view.js';
 
+const YAW0 = -0.62, PITCH0 = 0.72, TOP = 120; // 처음 시점 [rad], 캔버스 높이를 정할 때 쓰는 건물 높이 [m]
 const Q = 5, LIFE = [90, 240], STEP = 0.3; // 평면도 캔버스의 칸당 픽셀 수, 입자의 수명 (장면 수), 한 장면에 진행하는 모델 시간 [s]
 export class IsoView {
   constructor(cv, view, tip) {
-    Object.assign(this, { cv, view, tip, ctx: cv.getContext('2d'), yaw: -0.62, pitch: 0.72, gc: document.createElement('canvas'), parts: [], still: matchMedia('(prefers-reduced-motion:reduce)').matches });
+    Object.assign(this, { cv, view, tip, ctx: cv.getContext('2d'), yaw: YAW0, pitch: PITCH0, gc: document.createElement('canvas'), parts: [], still: matchMedia('(prefers-reduced-motion:reduce)').matches });
     let x0 = 0, y0 = 0, on = false; const turn = (a, b) => { this.yaw += a; this.pitch = Math.min(Math.PI / 2, Math.max(0.3, this.pitch + b)); if (this.still) this.render(); };
     cv.addEventListener('pointerdown', e => { on = true; x0 = e.clientX; y0 = e.clientY; cv.setPointerCapture(e.pointerId); });
     cv.addEventListener('pointermove', e => { if (on) { turn((e.clientX - x0) * 0.008, (e.clientY - y0) * 0.008); x0 = e.clientX; y0 = e.clientY; } else this.probe(e); });
@@ -19,7 +20,11 @@ export class IsoView {
     this.g = g; const h = g.xc[1] - g.xc[0]; this.h = h; this.box = [g.xc[0] - h / 2, g.xc[g.nx - 1] + h / 2, g.zc[0] - h / 2, g.zc[g.nz - 1] + h / 2];
     this.gc.width = g.nx * Q; this.gc.height = g.nz * Q; this.parts = []; this.fr = null; this.size();
   }
-  size() { const dpr = Math.min(devicePixelRatio || 1, 2); this.W = this.cv.parentElement.clientWidth; this.HH = Math.round(Math.min(this.W * 0.62, innerHeight * 0.78)); this.cv.width = this.W * dpr; this.cv.height = this.HH * dpr; this.cv.style.height = this.HH + 'px'; this.dpr = dpr; if (this.still && this.fr) this.render(); }
+  /** 캔버스의 높이는 처음 시점에서 바닥과 가장 높은 건물(TOP)이 폭에 꼭 맞게 들어가는 값으로 둔다 (돌려도, 건물을 바꿔도 변하지 않게) */
+  size() {
+    const dpr = Math.min(devicePixelRatio || 1, 2); this.W = this.cv.parentElement.clientWidth; let fit = this.W * 0.62;
+    if (this.g) { const [x0, x1, y0, y1] = this.box, hx = (x1 - x0) / 2, hy = (y1 - y0) / 2, a = YAW0, b = PITCH0, ex = Math.abs(hx * Math.cos(a)) + Math.abs(hy * Math.sin(a)), ey = Math.sin(b) * (Math.abs(hx * Math.sin(a)) + Math.abs(hy * Math.cos(a))), pad = axisPx() * 1.2; fit = (2 * ey + TOP * Math.cos(b)) / (2 * ex) * (this.W - 2 * pad) + 2 * pad + axisPx() * 2; }
+    this.HH = Math.round(Math.min(fit, innerHeight * 0.78)); this.cv.width = this.W * dpr; this.cv.height = this.HH * dpr; this.cv.style.height = this.HH + 'px'; this.dpr = dpr; if (this.still && this.fr) this.render(); }
   draw(fr, o) {
     const [ku, kv] = this.view.wind; if (!fr.f[ku] || !this.g) return;
     const fresh = this.fr?.f[ku] !== fr.f[ku]; this.fr = fr; this.o = o; const k = o.field.kind + css('--map-mid'); if (this.lk !== k) { this.lk = k; this.L = lut(o.field.kind); }
