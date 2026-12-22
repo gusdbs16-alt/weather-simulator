@@ -181,6 +181,8 @@ export async function run(dir, np, logU = null) {
     if (logU) await step(`setExprFields -field U -expression "${logU}"`, 'setExprFields');
     await step('decomposePar', 'decomposePar');
   }
-  await step(`mpirun -np ${np} pimpleFoam -parallel`, 'pimpleFoam');
+  // conda의 OpenFOAM은 MPI용 libPstream을 찾지 못하고 병렬 기능이 없는 것을 읽으므로, 풀이 프로그램에만 MPI용을 먼저 읽힌다
+  const mpi = '$(find "$FOAM_LIBBIN" -mindepth 2 -name libPstream.so ! -path "*/dummy/*" | head -1)';
+  await step(`mpirun -np ${np} env LD_PRELOAD="${mpi}" pimpleFoam -parallel`, 'pimpleFoam');
   fs.writeFileSync(`${dir}/done`, new Date().toISOString() + '\n');
 }
