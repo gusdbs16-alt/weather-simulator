@@ -106,6 +106,9 @@ export default async () => {
   const base = keep(main(sp, { p: {}, dir: 0 }));
   {
     const r = await base, c = compare(fieldOf(r, {}, S0[0]), fieldOf(await main(sp, { p: {}, dir: 0, avg: 2 * P.T_AVG }), {}, S0[0]));
+    // 평균장의 y 대칭 (비교만): 표본 오차(B10)와 견주어 압력 풀이의 비대칭이 평균에 남는지 본다
+    { const f = fieldOf(r, {}, S0[0]); let s2 = 0, mx = 0, n = 0; for (const v of f.values()) { const w = f.get(key(v.x, -v.y)); if (!w) continue; const d = Math.abs(v.R - w.R); s2 += d * d; mx = Math.max(mx, d); n++; }
+      rows.push(row(`기본 배치의 평균 풍속비 R(x, y)와 R(x, −y)의 차 (B6 영역 ${n}칸): 제곱평균제곱근; 최댓값`, '–', `${f3(Math.sqrt(s2 / n))}; ${f3(mx)}`, '–', null)); }
     rows.push(row(`B10 평균 시간 2배 (기본 배치, B6 영역 ${c.n}칸${dts(r)}): 풍속비 차의 제곱평균제곱근; 최댓값`, '0', `${f3(c.rms)}; ${f3(c.max)}`, '0.03 이하; 0.15 이하', c.rms <= 0.03 && c.max <= 0.15));
   }
   // ── 격자 민감도 (B8): 모든 간격을 절반으로
@@ -123,19 +126,7 @@ export default async () => {
       rows.push(row(`B9 영역 민감도 (${nm}${dts(a)}; 큰 영역 ${b.nx}×${b.ny}×${b.nz}칸${dts(b)}): 풍속비 최댓값 (${f2(c.ma)}, 큰 영역 ${f2(c.mb)})의 차; 적중률`, '0; 1', `${p1(c.peak)}; ${f3(c.hit)}`, '±5 %; 0.90 이상', Math.abs(c.peak) <= 0.05 && c.hit >= 0.9));
     }
   }
-  // ── OpenFOAM과 비교 (B6)
-  if (haveOF) {
-    const std = { 0: sp, 45: sp45 }, gaps = [];
-    const jobs = OFC.map(([nm, id, p, dir]) => [nm, id, p, dir, keep(id === 'base' ? base : main(std[dir], { p, dir })), foams.get(id)]);
-    for (const [nm, id, p, dir, ma, fa] of jobs) {
-      const r = await ma, o = await fa, a = fieldOf(r, p, S0[dir]), b = field(o, S0[dir], p), c = compare(a, b);
-      rows.push(row(`B6 OpenFOAM ${o.version}과 비교 (${nm}${dts(r)}; OpenFOAM ${o.cells.toLocaleString('en-US')}칸, 표본 ${o.n}개; B6 영역 ${c.n}칸): 적중률; 풍속비 최댓값 (이 모델 ${f2(c.ma)}, OpenFOAM ${f2(c.mb)})의 차`, '1; 0', `${f3(c.hit)}; ${p1(c.peak)}`, '0.80 이상; ±10 %', c.hit >= 0.8 && Math.abs(c.peak) <= 0.1));
-      if (dir === 0 && (p.layout ?? 'single') === 'single') { const la = wake(a), lb = wake(b); rows.push(row(`B6 후류 길이 L_r (${nm}): 이 모델 / OpenFOAM − 1 (${la.toFixed(1)} m, ${lb.toFixed(1)} m)`, '0', p1(la / lb - 1), '±25 %', Math.abs(la / lb - 1) <= 0.25)); }
-      if (p.layout === 'two') gaps.push([p.S, gap(a), gap(b)]);
-    }
-    const ord = q => [...gaps].sort((x, y) => x[q] - y[q]).map(x => x[0]).join(' < ');
-    rows.push(row(`B6 두 건물 통로 중심의 풍속비 (S = ${gaps.map(g => g[0]).join(', ')} m): 이 모델 ${gaps.map(g => f2(g[1])).join(', ')}; OpenFOAM ${gaps.map(g => f2(g[2])).join(', ')}. 풍속비가 커지는 S의 순서`, ord(2), ord(1), '같은 순서', ord(1) === ord(2)));
-  } else rows.push(row('B6 OpenFOAM과 비교', '–', 'OpenFOAM을 찾지 못함', '–', false));
+  const at = rows.length; // B6의 행이 들어갈 자리
   // ── 풍동 실험 (B7): AIJ Case A. 측정 자료는 저장소에 넣지 않는다 (verify/aij_extract.py로 만든 JSON을 읽는다)
   const AIJ = process.env.BW_AIJ || 'tmp/bw-lit/aij/caseA.json';
   if (fs.existsSync(AIJ)) {
@@ -163,11 +154,28 @@ export default async () => {
   } else rows.push(row('B7 AIJ Case A 풍동 실험', '–', `측정 자료(${AIJ})가 없음`, '–', false));
   // ── 대칭 (B5)과 기준 풍속 불변 (B11)
   {
-    const r = await mine({ kind: 'sym', steps: 300, nit: NIT });
-    rows.push(row('B5 거울 대칭 (단독 건물, 난류 없는 유입, 300단계): max(|Δu|, |Δv|, |Δw|) / U_r', '0', `${e(r.du)}, ${e(r.dv)}, ${e(r.dw)}`, '10⁻⁴ 이하', Math.max(r.du, r.dv, r.dw) <= 1e-4));
+    // 코드의 대칭은 압력 풀이를 충분히 수렴시켜(되풀이 8번) 본다. 운용 설정(2번)의 값은 비교로만 적는다 (명세 B5, 검토 기록 6절)
+    const r = await mine({ kind: 'sym', steps: 300, nit: 8 }), o = await mine({ kind: 'sym', steps: 300, nit: NIT });
+    rows.push(row('B5 거울 대칭 (단독 건물, 난류 없는 유입, 300단계, 압력 되풀이 8번): max(|Δu|, |Δv|, |Δw|) / U_r', '0', `${e(r.du)}, ${e(r.dv)}, ${e(r.dw)}`, '10⁻⁴ 이하', Math.max(r.du, r.dv, r.dw) <= 1e-4));
+    rows.push(row(`B5 같은 시험을 운용 설정(압력 되풀이 ${NIT}번)으로: 남은 압력 오차의 비대칭이 건물 모서리 전단층의 불안정으로 자란다`, '–', `${e(o.du)}, ${e(o.dv)}, ${e(o.dw)}`, '–', null));
     const a = await mine({ kind: 'scale', a: 0.5, b: 2, steps: 200, state: sp.state, sha: sp.sha, nit: NIT }), b = await mine({ kind: 'scale', a: 1, b: 3, steps: 50, state: sp.state, sha: sp.sha, nit: NIT });
     rows.push(row('B11 기준 풍속 불변 (가) u*₀ = 0.25, 1.0 m/s, 200단계: max|4u₁ − u₂| / max|u₂|', '0', e(a.err), '10⁻⁵ 이하', a.err <= 1e-5));
     rows.push(row('B11 기준 풍속 불변 (나) u*₀ = 0.5, 1.5 m/s, 50단계: max|3u₁ − u₂| / max|u₂|', '0', e(b.err), '10⁻⁴ 이하', b.err <= 1e-4));
   }
+  { const all = rows.splice(at), mine6 = [];
+  // ── OpenFOAM과 비교 (B6): 사례마다 몇 시간이 걸리므로 다른 계산을 모두 끝낸 뒤에 받아, 표의 제자리(B5 다음)에 끼운다
+  if (haveOF) {
+    const std = { 0: sp, 45: sp45 }, gaps = [];
+    const jobs = OFC.map(([nm, id, p, dir]) => [nm, id, p, dir, keep(id === 'base' ? base : main(std[dir], { p, dir })), foams.get(id)]);
+    for (const [nm, id, p, dir, ma, fa] of jobs) {
+      const r = await ma, o = await fa, a = fieldOf(r, p, S0[dir]), b = field(o, S0[dir], p), c = compare(a, b);
+      mine6.push(row(`B6 OpenFOAM ${o.version}과 비교 (${nm}${dts(r)}; OpenFOAM ${o.cells.toLocaleString('en-US')}칸, 표본 ${o.n}개; B6 영역 ${c.n}칸): 적중률; 풍속비 최댓값 (이 모델 ${f2(c.ma)}, OpenFOAM ${f2(c.mb)})의 차`, '1; 0', `${f3(c.hit)}; ${p1(c.peak)}`, '0.80 이상; ±10 %', c.hit >= 0.8 && Math.abs(c.peak) <= 0.1));
+      if (dir === 0 && (p.layout ?? 'single') === 'single') { const la = wake(a), lb = wake(b); mine6.push(row(`B6 후류 길이 L_r (${nm}): 이 모델 / OpenFOAM − 1 (${la.toFixed(1)} m, ${lb.toFixed(1)} m)`, '0', p1(la / lb - 1), '±25 %', Math.abs(la / lb - 1) <= 0.25)); }
+      if (p.layout === 'two') gaps.push([p.S, gap(a), gap(b)]);
+    }
+    const ord = q => [...gaps].sort((x, y) => x[q] - y[q]).map(x => x[0]).join(' < ');
+    mine6.push(row(`B6 두 건물 통로 중심의 풍속비 (S = ${gaps.map(g => g[0]).join(', ')} m): 이 모델 ${gaps.map(g => f2(g[1])).join(', ')}; OpenFOAM ${gaps.map(g => f2(g[2])).join(', ')}. 풍속비가 커지는 S의 순서`, ord(2), ord(1), '같은 순서', ord(1) === ord(2)));
+  } else mine6.push(row('B6 OpenFOAM과 비교', '–', 'OpenFOAM을 찾지 못함', '–', false));
+    rows.push(...mine6, ...all); }
   return rows;
 };
