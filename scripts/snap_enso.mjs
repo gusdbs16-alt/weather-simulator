@@ -1,6 +1,6 @@
 // 엘니뇨의 첫 화면 그림을 계산한다 (scripts/snapshots.mjs가 부른다).
-// 해양 장은 대양 밖이 NaN이다. 공통 snapshot_one.mjs의 pack은 최대 절댓값을 척도로 쓰므로 NaN이 있으면 척도가 1이 되어 1 K를 넘는 값이 Int16 범위를 넘는다.
-// 그래서 저장할 열을 대양(첫 화면 그림의 표시 범위와 같음)으로 잘라 NaN을 남기지 않는다. 계산은 snapshot_one.mjs와 같다.
+// 해양 장은 대양 밖이 NaN이고, 첫 화면 그림은 대양만 보여 준다. 저장할 열을 대양으로 잘라 파일을 줄인다 (적도 한 바퀴 400열 → 174열, 약 380 KB → 165 KB).
+// 계산은 snapshot_one.mjs와 같다.
 const r = x => +x.toPrecision(7);
 const pack16 = a => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); m = +m.toPrecision(6) * (1 + 1e-5) || 1; return { m, b: 16, d: Buffer.from(Int16Array.from(a, v => Math.round(v / m * 32767)).buffer).toString('base64') }; };
 export function snapshot(m, w) {
