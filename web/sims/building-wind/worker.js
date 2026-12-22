@@ -2,7 +2,7 @@
 // 처음 장면은 서버에서 화면과 같은 코드로 미리 계산한 시간 평균 바람장이다 (조합마다 하나, web/data/bw/).
 // 시작을 누르면 방문자의 그래픽카드(WebGPU)로 선행 영역과 본 영역을 함께 적분해 순간 바람을 보인다. 검증 계산과 같은 코드, 같은 설정이다
 import { combo, boxesOf } from './model.js';
-import { fileOf, unpack, unpackState, VIEW } from './frame.js';
+import { fileOf, unpack, unpackSection, unpackState, VIEW } from './frame.js';
 import { Flow, device, advance } from './gpu.js';
 import * as P from './physics.js';
 const NIT = 2, MAXN = 4, K0 = 2; // 압력 풀이의 되풀이 횟수(검증과 같음), 한 장면에 진행하는 최대 단계 수, 평가 고도의 층
@@ -11,12 +11,14 @@ const url = f => new URL(`../../data/bw/${f}`, import.meta.url);
 const json = async f => { const r = await fetch(url(f)); if (!r.ok) throw new Error(`${f}을 불러오지 못했습니다`); return r.json(); };
 const stop = () => { live?.drv.destroy(); live?.mn.destroy(); live = null; };
 const send = (f, msg) => postMessage({ type: 'frame', t: 0, f, P: new Float32Array(0), diag: {}, health: { ok: true, cfl: cur.cfl }, note: cur.note, run, ...msg }, Object.values(f).map(a => a.buffer));
-const mean = msg => send({ R: cur.g.R.slice(), u: cur.g.u.slice(), v: cur.g.v.slice() }, msg);
+const sect = () => ({ su: cur.s.su.slice(), sw: cur.s.sw.slice(), sW: cur.s.sW.slice() }); // y = 0 연직 단면의 시간 평균 바람 (순간 계산 중에도 평균을 보인다)
+const mean = msg => send({ R: cur.g.R.slice(), u: cur.g.u.slice(), v: cur.g.v.slice(), ...sect() }, msg);
 
 async function init(d) {
   run = d.run; stop(); const c = combo(d.params), j = await json(`${fileOf(c)}.json`), g = unpack(j);
-  cur = { c, j, g, cfl: j.cfl, note: `서버에서 ${j.avg} s 동안 평균한 바람장 (시간 간격 ${j.dt} s)` };
-  postMessage({ type: 'grid', run, nx: g.nx, nz: g.ny, xc: g.xc, zc: g.yc, dt: j.dt, boxes: boxesOf(d.params) }); mean({});
+  const bx = boxesOf(d.params), e = unpackSection(j), blocks = bx.filter(b => b.y0 < 0 && b.y1 > 0).map(b => ({ x0: b.x0, x1: b.x1, h: b.h })); // 단면(y = 0)이 지나는 건물
+  cur = { c, j, g, cfl: j.cfl, note: `서버에서 ${j.avg} s 동안 평균한 바람장 (시간 간격 ${j.dt} s)`, s: { su: e.u.map(a => a / j.s0), sw: e.w.map(a => a / j.s0), sW: e.w.map(a => a / j.s0) } };
+  postMessage({ type: 'grid', run, nx: g.nx, nz: g.ny, xc: g.xc, zc: g.yc, dt: j.dt, boxes: bx, sec: { nx: e.nx, nz: e.nz, xc: e.xc, zc: e.zc, blocks } }); mean({});
 }
 
 /** 순간 계산을 준비한다. 할 수 없으면 까닭을 돌려준다 */
@@ -42,7 +44,7 @@ async function instant(msg) {
   for (const j of J) for (const i of I) { const c = i + nx * j, a = 0.5 * (U[c] + U[c + 1]), b = 0.5 * (V[c] + V[i + nx * ((j + 1) % ny)]), s = Math.hypot(a, b) / s0; if (!Number.isFinite(s)) ok = false; u[o] = a; v[o] = b; R[o++] = s; if (s > rmax) rmax = s; }
   if (live.n++ % 8 === 0) { const d = await mn.diag(); live.cfl = Math.max(live.cfl, d.cfl, d.diff); }
   const dead = !ok ? '수치해가 발산하여 적분을 중단했습니다. 이 설정의 결과는 유효하지 않습니다.' : live.cfl > 1 ? `쿠랑 수 또는 확산 수가 ${live.cfl.toFixed(2)}로 안정 한계 1을 넘어 적분을 중단했습니다.` : null;
-  send({ R, u, v }, { t: mn.t, diag: { rmax }, health: { ok: ok && live.cfl <= 1, cfl: live.cfl }, note: `이 기기에서 계산한 순간 바람 (시간 간격 ${mn.dt} s)`, ...(dead ? { dead } : {}), ...msg });
+  send({ R, u, v, ...sect() }, { t: mn.t, diag: { rmax }, health: { ok: ok && live.cfl <= 1, cfl: live.cfl }, note: `이 기기에서 계산한 순간 바람 (시간 간격 ${mn.dt} s)`, ...(dead ? { dead } : {}), ...msg });
 }
 
 async function step(d) {
