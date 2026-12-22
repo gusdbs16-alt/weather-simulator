@@ -108,8 +108,9 @@ export async function pressure(s, kind = 'smooth', nmax = 15, opt = {}) {
 }
 
 // ── 난류 경계층: 선행 영역과 본 영역 ─────────────────────────────────────────────────
-const rad = d => d * Math.PI / 180, force = (s, dir, us) => { const f = us * us / s.zf[s.nz]; return { fx: f * Math.cos(rad(dir)), fy: f * Math.sin(rad(dir)) }; };
-export const driver = (g, opt = {}) => P.setup(P.driverGrid(g), { perx: true, shift: g.dy.length / 3, ...opt });
+const rad = d => d * Math.PI / 180, { force, fillMain, bulk, profileAt } = P;
+export const driver = P.driverSetup;
+export { fillMain, bulk, profileAt };
 /** 수평 평균 (층마다) */
 const layers = (a, s) => { const nh = s.nx * s.ny, o = new Float64Array(s.nz); for (let k = 0; k < s.nz; k++) { let m = 0; for (let q = 0; q < nh; q++) m += a[q + nh * k]; o[k] = m / nh; } return o; };
 /** 초기조건: 풍향 dir의 로그 법칙 분포에 풍속의 amp배 크기의 무작위 섭동 */
@@ -168,23 +169,6 @@ export async function planes({ dir = 0, state, T = P.T_ADJ + P.T_AVG, every = 5,
   for (let i = 0; i < n; i++) { f.step(every); const a = await f.readBuf('X', f.o.EM, 3 * NP); fs.writeSync(fd, Buffer.from(a.buffer, a.byteOffset, a.byteLength)); if (i % 200 === 199) await guard(f, {}, '선행 영역'); }
   fs.closeSync(fd); f.destroy(); return { n: n + 1, dt: every * P.DT };
 }
-
-/** 선행 영역의 상태를 x 방향으로 되풀이해 본 영역을 채운다 (x 주기 경계를 넘을 때마다 y로 shift칸 어긋남). 닫힌 면은 0. m: 본 영역의 간격이 선행 영역의 1/m (고운 칸은 자기를 품은 거친 칸의 값) */
-export function fillMain(sm, sd, st, emit = 0, m = 1) {
-  const { nx, ny, nz, N } = sm, out = [0, 1, 2].map(() => new Float32Array(N)), h = sd.dx[0];
-  for (let a = 0; a < 3; a++) for (let i = 0; i < nx; i++) {
-    const idx = emit + (a === 0 ? Math.round((sm.xf[i] - sm.xf[0]) / h) : Math.floor((sm.xc[i] - sm.xf[0]) / h)), n = Math.floor(idx / sd.nx), ii = idx - n * sd.nx;
-    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) {
-      const c = i + nx * (j + ny * k), fl = sm.flags[c], open = a === 0 && i === 0 ? (fl >> 18) & 1 : (fl >> (19 + a)) & 1;
-      if (open) out[a][c] = st[a][ii + sd.nx * (((Math.floor(j / m) + n * sd.shift) % sd.ny + sd.ny) % sd.ny + sd.ny * Math.floor(k / m))];
-    }
-  }
-  return out;
-}
-/** 분포 (zs, Us)의 고도 z 값: 사이는 선형 보간, 가장 낮은 점 아래는 로그 법칙(z₀), 가장 높은 점 위는 일정 */
-export const profileAt = (zs, Us, z, z0) => { const n = zs.length; if (z <= zs[0]) return Us[0] * Math.log(z / z0) / Math.log(zs[0] / z0); if (z >= zs[n - 1]) return Us[n - 1]; const i = zs.findIndex(x => x > z); return Us[i - 1] + (Us[i] - Us[i - 1]) * (z - zs[i - 1]) / (zs[i] - zs[i - 1]); };
-/** 영역 평균 풍속의 x 성분 (유출면의 대류 속도 U_c) */
-export const bulk = (u, s) => { const m = layers(u, s); let q = 0; for (let k = 0; k < s.nz; k++) q += m[k] * s.dz[k]; return q / s.zf[s.nz]; };
 
 /**
  * 선행 영역과 본 영역을 함께 적분한다. p: 건물 배치 ({ layout, H, W, S }, null이면 건물 없음), state: 선행 영역의 저장된 상태.

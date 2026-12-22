@@ -191,3 +191,28 @@ export function multigrid(L0, maxLevels = 12) {
 
 /** 중립 로그 법칙의 풍속 [m/s] */
 export const logwind = (z, us = US0, z0 = Z0G) => us / KAPPA * Math.log(z / z0);
+
+// ── 선행 영역과 본 영역의 결합 (검증 계산과 브라우저의 순간 계산이 함께 쓴다) ───────────────────
+/** 구동력 [m/s²]: 크기 u*²/L_z, 풍향 dir [도] */
+export const force = (s, dir, us = US0) => { const f = us * us / s.zf[s.nz], a = dir * Math.PI / 180; return { fx: f * Math.cos(a), fy: f * Math.sin(a) }; };
+/** 선행 영역의 표: 본 영역 격자 g와 같은 y, z. x는 주기이고, 주기 경계를 넘을 때마다 y로 영역 폭의 1/3만큼 어긋난다 */
+export const driverSetup = (g, opt = {}) => setup(driverGrid(g), { perx: true, shift: g.dy.length / 3, ...opt });
+/** 수평 평균 (층마다) */
+const layers = (a, s) => { const nh = s.nx * s.ny, o = new Float64Array(s.nz); for (let k = 0; k < s.nz; k++) { let m = 0; for (let q = 0; q < nh; q++) m += a[q + nh * k]; o[k] = m / nh; } return o; };
+/** 선행 영역의 상태를 x 방향으로 되풀이해 본 영역을 채운다 (x 주기 경계를 넘을 때마다 y로 shift칸 어긋남). 닫힌 면은 0. m: 본 영역의 간격이 선행 영역의 1/m (고운 칸은 자기를 품은 거친 칸의 값) */
+export function fillMain(sm, sd, st, emit = 0, m = 1) {
+  const { nx, ny, nz, N } = sm, out = [0, 1, 2].map(() => new Float32Array(N)), h = sd.dx[0];
+  for (let a = 0; a < 3; a++) for (let i = 0; i < nx; i++) {
+    const idx = emit + (a === 0 ? Math.round((sm.xf[i] - sm.xf[0]) / h) : Math.floor((sm.xc[i] - sm.xf[0]) / h)), n = Math.floor(idx / sd.nx), ii = idx - n * sd.nx;
+    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) {
+      const c = i + nx * (j + ny * k), fl = sm.flags[c], open = a === 0 && i === 0 ? (fl >> 18) & 1 : (fl >> (19 + a)) & 1;
+      if (open) out[a][c] = st[a][ii + sd.nx * (((Math.floor(j / m) + n * sd.shift) % sd.ny + sd.ny) % sd.ny + sd.ny * Math.floor(k / m))];
+    }
+  }
+  return out;
+}
+/** 분포 (zs, Us)의 고도 z 값: 사이는 선형 보간, 가장 낮은 점 아래는 로그 법칙(z₀), 가장 높은 점 위는 일정 */
+export const profileAt = (zs, Us, z, z0) => { const n = zs.length; if (z <= zs[0]) return Us[0] * Math.log(z / z0) / Math.log(zs[0] / z0); if (z >= zs[n - 1]) return Us[n - 1]; const i = zs.findIndex(x => x > z); return Us[i - 1] + (Us[i] - Us[i - 1]) * (z - zs[i - 1]) / (zs[i] - zs[i - 1]); };
+/** 영역 평균 풍속의 x 성분 (유출면의 대류 속도 U_c) */
+export const bulk = (u, s) => { const m = layers(u, s); let q = 0; for (let k = 0; k < s.nz; k++) q += m[k] * s.dz[k]; return q / s.zf[s.nz]; };
+

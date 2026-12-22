@@ -429,7 +429,8 @@ export class Flow {
    * dev: GPUDevice. s: physics.js setup()의 결과.
    * opt: { dt, nu (일정한 점성, 해석해 시험), les (false면 ν_t = ν), fx, fy (구동력 m/s²), uc (유출면의 대류 속도 m/s),
    *        gwall (지면의 벽 종류, 주지 않으면 건물과 같음), nit (압력 풀이의 되풀이 횟수), emit (내보낼 면의 x 칸 번호), refine (유입을 주는 선행 영역보다 간격이 몇 분의 1인가. 기본 1),
-   *        mix ({ U: 층별 평균 풍속 [m/s], s }: 유입을 U + s × 변동으로 합성, B7), sweeps (가장 거친 단계의 평활 횟수), smooth (단계마다 보간 앞뒤의 평활 횟수) }
+   *        mix ({ U: 층별 평균 풍속 [m/s], s }: 유입을 U + s × 변동으로 합성, B7),
+   *        stats (false면 시간 평균을 쌓을 자리를 잡지 않는다: 브라우저의 순간 계산), sweeps (가장 거친 단계의 평활 횟수), smooth (단계마다 보간 앞뒤의 평활 횟수) }
    */
   constructor(dev, s, opt = {}) {
     const { nx, ny, nz, N } = s, NH = nx * ny, NP = ny * nz, G = GPUBufferUsage, ST = G.STORAGE | G.COPY_SRC | G.COPY_DST;
@@ -437,7 +438,7 @@ export class Flow {
     const rm = opt.refine ?? 1, o = layout(s, rm), need = 4 * 12 * N; if (need > dev.limits.maxStorageBufferBindingSize) throw new Error(`저장 버퍼 한도 ${dev.limits.maxStorageBufferBindingSize} < ${need}`);
     Object.assign(this, { dev, s, o, rm, mix: !!opt.mix, N, NH, NP, n: 0, t: 0, dt: opt.dt ?? 0.1, nit: opt.nit ?? 4, sweeps: opt.sweeps ?? 8, nsm: opt.smooth ?? 2, inflow: !s.perx, nstat: 0 });
     const buf = (floats, use = ST) => dev.createBuffer({ size: 4 * floats, usage: use });
-    this.b = { P: buf(12, G.UNIFORM | G.COPY_DST), U: buf(6 * N), F: buf(12 * N), A: buf(7 * N), K: buf(2 * N), R: buf(N), Z: buf(N), X: buf(o.size), S: buf(NS * N) };
+    this.b = { P: buf(12, G.UNIFORM | G.COPY_DST), U: buf(6 * N), F: buf(12 * N), A: buf(7 * N), K: buf(2 * N), R: buf(N), Z: buf(N), X: buf(o.size), S: buf(opt.stats === false ? 4 : NS * N) };
     this.par = { nu: opt.nu ?? 0, fx: opt.fx ?? 0, fy: opt.fy ?? 0, z0g: s.z0g, z0b: s.z0b, uc: opt.uc ?? 0, les: opt.les === false ? 0 : 1, wall: s.wall, gwall: opt.gwall ?? s.wall, emit: opt.emit ?? 0, refc: s.mask.indexOf(1) };
     this.setPar();
     // 표
