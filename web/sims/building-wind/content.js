@@ -1,0 +1,15 @@
+// 빌딩풍 탭의 설명. 명세 docs/specs/22-building-wind.md. 숫자는 검증 보고서(docs/verification/building-wind.md)의 이 모델 결과만 쓴다.
+export default {
+  title: '빌딩풍', worker: true, iso: true, particles: null, arrowLabel: '유선',
+  figcap: '보행자 고도(2.5 m)의 시간 평균 바람',
+  figsub: '유선은 평균 바람을 따라 움직이는 입자의 자취입니다. 바람은 왼쪽(−x)에서 불어 들어옵니다.',
+  lead: '중립 대기경계층의 바람이 건물을 만나 지면 부근에서 강해지거나 약해지는 과정을 3차원 큰에디모사(LES)로 모의합니다. 건물의 높이, 폭, 간격과 풍향을 바꾸어 보행자 고도의 풍속비를 비교합니다.',
+  time: 'min', rates: [1], rate0: 0, vscale: () => 1,
+  fields: [{ key: 'R', label: '풍속비 R (건물이 없을 때의 같은 고도 풍속에 대한 비)', unit: '', kind: 'wind', group: '바람', max: 2, say: '' }],
+  charts: [],
+  lessons: [],
+  why: [],
+  limits: [],
+  refs: [],
+  trust: '',
+};
