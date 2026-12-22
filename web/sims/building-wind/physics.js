@@ -18,8 +18,8 @@ export function mainGrid({ m = 1, far = 1, up = 48 } = {}) {
   const dz = [1, 1, 1, 1.1, 1.3, 1.5, 1.8, 2.2, 2.6, 3.0, 3.5, ...fill(29, 4), ...geo(Math.round(24 * far), 1.1, 16)];
   return { dx: split([...us, ...fill(104, 4), ...dn], m), dy: fill(ny * m, 4 / m), dz: split(dz, m), x0: -160 - sum(us), y0: -2 * ny };
 }
-/** 선행 영역: x는 8 m 균일 64칸, y와 z는 본 영역과 같다 */
-export function driverGrid(main) { return { dx: fill(64, 8), dy: main.dy, dz: main.dz, x0: 0, y0: main.y0 }; }
+/** 선행 영역: x는 ddx [m] 균일 (길이 512 m), y와 z는 본 영역과 같다 */
+export function driverGrid(main, ddx = 8) { return { dx: fill(512 / ddx, ddx), dy: main.dy, dz: main.dz, x0: 0, y0: main.y0 }; }
 
 /** 건물 상자 목록 [{ x0, x1, y0, y1, h }]. p: { layout: 'single' | 'two' | 'podium' | 'array', H, W, S } */
 export function boxes(p) {
@@ -196,7 +196,7 @@ export const logwind = (z, us = US0, z0 = Z0G) => us / KAPPA * Math.log(z / z0);
 /** 구동력 [m/s²]: 크기 u*²/L_z, 풍향 dir [도] */
 export const force = (s, dir, us = US0) => { const f = us * us / s.zf[s.nz], a = dir * Math.PI / 180; return { fx: f * Math.cos(a), fy: f * Math.sin(a) }; };
 /** 선행 영역의 표: 본 영역 격자 g와 같은 y, z. x는 주기이고, 주기 경계를 넘을 때마다 y로 영역 폭의 1/3만큼 어긋난다 */
-export const driverSetup = (g, opt = {}) => setup(driverGrid(g), { perx: true, shift: g.dy.length / 3, ...opt });
+export const driverSetup = (g, { ddx, ...opt } = {}) => setup(driverGrid(g, ddx), { perx: true, shift: g.dy.length / 3, ...opt });
 /** 수평 평균 (층마다) */
 const layers = (a, s) => { const nh = s.nx * s.ny, o = new Float64Array(s.nz); for (let k = 0; k < s.nz; k++) { let m = 0; for (let q = 0; q < nh; q++) m += a[q + nh * k]; o[k] = m / nh; } return o; };
 /** 선행 영역의 상태를 x 방향으로 되풀이해 본 영역을 채운다 (x 주기 경계를 넘을 때마다 y로 shift칸 어긋남). 닫힌 면은 0. m: 본 영역의 간격이 선행 영역의 1/m (고운 칸은 자기를 품은 거친 칸의 값) */

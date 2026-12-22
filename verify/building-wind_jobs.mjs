@@ -24,12 +24,12 @@ async function withFile(name, q, file) {
 }
 /** B3b: 저장된 평형 상태에서 이어 적분한 12,000 s의 평균 (평형의 판정에만 쓴다. 다른 통계와 유입은 spin의 1,200 s 평균과 상태를 쓴다) */
 export const T_EQ = 12000;
-export const equilibrium = (sp, dir) => mine({ kind: 'spin', dir, from: sp.state, sha: sp.sha, T: 0, avg: T_EQ, nit: NIT });
+export const equilibrium = (sp, dir, ddx = 8) => mine({ kind: 'spin', dir, from: sp.state, sha: sp.sha, T: 0, avg: T_EQ, nit: NIT, ...(ddx === 8 ? {} : { ddx }) });
 const tmpf = name => path.relative('.', path.join(DIR, name));
 /** 선행 영역의 평형 상태 (30,000 s)와 그 뒤 1,200 s의 평균. far: 영역의 배수 (B9) */
-export async function spin(dir, far = 1) {
-  const state = tmpf(`bw-state-${dir}${far === 1 ? '' : `-far${far}`}.bin`);
-  return { ...await withFile('bw-spin', { kind: 'spin', dir, T: 30000, avg: P.T_AVG, nit: NIT, state, ...(far === 1 ? {} : { far }) }, state), state };
+export async function spin(dir, far = 1, ddx = 8) {
+  const state = tmpf(`bw-state-${dir}${far === 1 ? '' : `-far${far}`}${ddx === 8 ? '' : `-ddx${ddx}`}.bin`);
+  return { ...await withFile('bw-spin', { kind: 'spin', dir, T: 30000, avg: P.T_AVG, nit: NIT, state, ...(far === 1 ? {} : { far }), ...(ddx === 8 ? {} : { ddx }) }, state), state };
 }
 /** 선행 영역이 내보내는 면의 시간열 (0.5 s마다, 1,500 s): OpenFOAM의 유입 */
 export async function planes(sp, dir) {

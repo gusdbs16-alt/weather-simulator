@@ -133,8 +133,8 @@ async function guard(f, worst, what, limit = 1) {
  * 반환: 층별 평균 { z, zf, U, V (m/s), res (분해된 응력 −⟨u_s w⟩, 셀 중심), sgs (아격자·벽 응력, 아랫면), su, sv, sw (표준편차) }, s는 풍향 성분,
  *       wall (평균 지면 응력 ÷ u*₀²), first (첫 칸 풍속 ÷ 로그 법칙), ymax (고도 40 m 평균 풍속의 y 방향 최대 편차 비), 감시값 worst, 단계당 시간 ms
  */
-export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = null, from = null, far = 1, us = P.US0, dt = P.DT, nit, sgs = {}, note = () => {} } = {}) {
-  const g = P.mainGrid({ far }), s = driver(g, sgs), { nx, ny, nz, N } = s, f = await flow(s, { dt, ...force(s, dir, us), nit }), worst = {}, c0 = Math.cos(rad(dir)), s0 = Math.sin(rad(dir));
+export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = null, from = null, far = 1, us = P.US0, dt = P.DT, nit, sgs = {}, ddx, note = () => {} } = {}) {
+  const g = P.mainGrid({ far }), s = driver(g, { ddx, ...sgs }), { nx, ny, nz, N } = s, f = await flow(s, { dt, ...force(s, dir, us), nit }), worst = {}, c0 = Math.cos(rad(dir)), s0 = Math.sin(rad(dir));
   f.load(...(from ? readState(from, N) : logInit(s, dir, us)));
   const t0 = Date.now(), run = async (sec, stat) => {
     const n = Math.round(sec / dt);
@@ -176,8 +176,8 @@ export async function planes({ dir = 0, state, T = P.T_ADJ + P.T_AVG, every = 5,
  * 풍동 실험 비교(B7): up (상류의 칸 수), z0g (지면 거칠기), mix ({ z, U (측정한 평균 풍속 분포), s }: 유입 = U(z) + s × 선행 영역의 변동, 구동력 0).
  * 반환: { s (본 영역의 표), mean (시간 평균, avg > 0일 때), vel (마지막 순간 속도, keep일 때), worst, ms, uc }
  */
-export async function coupled({ p = null, dir = 0, state, adj = P.T_ADJ, avg = P.T_AVG, far = 1, m = 1, up = null, z0g = null, mix = null, nit, scale = 1, dt0 = P.DT, steps = null, keep = false, emit = 0, every = 100, limit = 1, note = () => {} } = {}) {
-  const g = P.mainGrid({ far }), sd = driver(g), sm = P.setup(m > 1 || up != null ? P.mainGrid({ far, m, ...(up != null ? { up } : {}) }) : g, { boxes: p ? P.boxes(p) : [], ...(z0g != null ? { z0g } : {}) }), us = P.US0 * scale, dt = dt0 / scale / m;
+export async function coupled({ p = null, dir = 0, state, adj = P.T_ADJ, avg = P.T_AVG, far = 1, m = 1, up = null, z0g = null, mix = null, nit, scale = 1, dt0 = P.DT, steps = null, keep = false, emit = 0, every = 100, limit = 1, ddx, note = () => {} } = {}) {
+  const g = P.mainGrid({ far }), sd = driver(g, { ddx }), sm = P.setup(m > 1 || up != null ? P.mainGrid({ far, m, ...(up != null ? { up } : {}) }) : g, { boxes: p ? P.boxes(p) : [], ...(z0g != null ? { z0g } : {}) }), us = P.US0 * scale, dt = dt0 / scale / m;
   const st = readState(state, sd.N).map(a => scale === 1 ? a : a.map(x => x * scale));
   // 유입 합성(B7): 평균 풍속은 주어진 분포, 구동력 0, 처음에는 그 분포로 채운다
   const mU = mix ? Float32Array.from(sm.zc, z => profileAt(mix.z, mix.U, z, sm.z0g)) : null, uc = mix ? mU.reduce((a, x, k) => a + x * sm.dz[k], 0) / sm.zf[sm.nz] : bulk(st[0], sd);
