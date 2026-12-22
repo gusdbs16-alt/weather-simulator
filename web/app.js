@@ -13,7 +13,7 @@ const num = (v, p) => typeof v === 'function' ? v(p) : v, show = (q, v) => q.fmt
 const $ = (q, r = document) => r.querySelector(q), main = $('#main');
 let lab = null, leave = null;
 
-const tabs = cur => { $('#tabs').innerHTML = SCALES.map(g => `<a href="#${g.id}" ${g.id === cur ? 'aria-current="true"' : ''}>${g.title}</a>`).join(''); };
+const tabs = cur => { $('#tabs').innerHTML = SCALES.map(g => `<a href="#${g.id}" ${g.id === cur ? 'aria-current="true"' : ''}>${g.title}</a>`).join('') + '<a href="radar/">레이더</a>'; }; // 레이더는 따로 만든 페이지다 (web/radar/index.html)
 /** 같은 규모의 현상 목록 */
 function siblings(sim) {
   const g = SCALES.find(g => g.id === sim.scale), q = SIMS.filter(s => s.scale === sim.scale).sort((a, b) => b.ready - a.ready);

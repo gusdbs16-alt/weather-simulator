@@ -18,6 +18,7 @@ web/sims/<id>/content.js  설명, 색 필드, 그래프, 실험 과제, 한계, 
 web/ui/               첫 화면과 그리기 (색, 단면·지도, 지구본, 등치선, 시계열, 3차원 볼륨, 스펙트럼)
 web/css/tokens.css    색·글꼴·간격. 다른 파일에는 값을 직접 쓰지 않는다 (docs/design.md)
 web/app.js            화면 전환과 실험 화면
+web/radar/index.html  강수 레이더 모의 관측. 다른 프로젝트(81.PAR_MAKE)의 sim/build_web.py --site가 만든다. 여기서 고치지 않는다. 디자인은 web/css를 그대로 쓴다
 web/data/<id>.json    검증 결과. scripts/verify.mjs가 만든다. 손으로 고치지 않는다
 web/data/snap/        첫 화면 그림에 쓰는 계산 결과. scripts/snapshots.mjs가 만든다
 tests/*.mjs           검증 사례. 빠른 시험과 보고서가 함께 쓴다 (단면 모델은 cases.mjs, 지도형은 현상마다 하나)
