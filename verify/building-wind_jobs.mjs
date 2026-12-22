@@ -50,5 +50,10 @@ export const main = async (sp, q) => {
 export const keep = q => { q.catch(() => {}); return q; };
 /** S₀ [m/s]: 건물이 없는 본 영역 계산의 평가 고도 평균 수평 풍속을 중심부(−160 ≤ x ≤ 256 m, 모든 y)에서 수평 평균한 값 */
 export const s0of = r => { const { spd, x } = r.plane, n = x.length; let s = 0, m = 0; spd.forEach((v, c) => { const xx = x[c % n]; if (xx >= -160 && xx <= 256) { s += v; m++; } }); return s / m; };
+/**
+ * 계산 r의 풍속비 분모 S₀: r과 같은 Δt로 적분한 건물 없는 계산에서 구한다. 선행 영역도 본 영역과 같은 Δt로 적분하므로, Δt가 같아야 유입 바람의 시간열이 같다.
+ * base: Δt = P.DT인 건물 없는 계산의 S₀ (이미 구한 값), q: 그 계산의 인자 ({ p: null, dir, far? })
+ */
+export const s0for = async (sp, r, base, q) => r.dt > 0.99 * P.DT ? base : s0of(await main(sp, { ...q, dt0: r.dt }));
 /** 건물 배치의 인자를 한 가지 꼴로: 기본값(단독, H 80 m, W 40 m, S 24 m)과 쓰이지 않는 S는 뺀다 (같은 배치가 같은 계산으로 저장되게) */
 export const canon = ({ layout = 'single', H = 80, W = 40, S = 24 }) => ({ ...(layout !== 'single' ? { layout } : {}), ...(H !== 80 ? { H } : {}), ...(W !== 40 ? { W } : {}), ...((layout === 'two' || layout === 'array') && S !== 24 ? { S } : {}) });

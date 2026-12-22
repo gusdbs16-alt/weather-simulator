@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { LAYOUTS, combo } from '../web/sims/building-wind/model.js';
 import { pack, packSection, packState, fileOf, VIEW } from '../web/sims/building-wind/frame.js';
 import { H_LIST, W_LIST, S_LIST, ZE, boxes } from '../web/sims/building-wind/physics.js';
-import { adapter, spin, main, s0of, keep, canon } from '../verify/building-wind_jobs.mjs';
+import { adapter, spin, main, s0of, s0for, keep, canon } from '../verify/building-wind_jobs.mjs';
 const r = x => +x.toPrecision(5);
 const pack16 = a => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); m = +m.toPrecision(6) * (1 + 1e-5) || 1; return { m, b: 16, d: Buffer.from(Int16Array.from(a, v => Math.round(v / m * 32767)).buffer).toString('base64') }; };
 /** 조절값이 만들 수 있는 모든 조합 (중복 없이) */
@@ -26,7 +26,7 @@ export async function snapshot(m, w) {
   const jobs = [...list].map(([name, c]) => [name, c, keep(main(sp[c.dir], { p: canon(c), dir: c.dir }))]);
   const p0 = combo({ ...Object.fromEntries(m.params.map(q => [q.key, q.def])), ...w.set }), home = fileOf(p0); let fig = null;
   for (const [name, c, job] of jobs) {
-    const q = await job, { nx, nz, xc, zc } = q, s0 = S0[c.dir];
+    const q = await job, { nx, nz, xc, zc } = q, s0 = await s0for(sp[c.dir], q, S0[c.dir], { p: null, dir: c.dir }); // 같은 Δt의 건물 없는 계산
     // y = 0 단면: 면의 값을 셀 중심으로
     const u = new Float32Array(nx * nz), ww = new Float32Array(nx * nz);
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const a = i + nx * k; u[a] = 0.5 * (q.section.u[a] + q.section.u[i < nx - 1 ? a + 1 : a]); ww[a] = 0.5 * (q.section.w[a] + (k < nz - 1 ? q.section.w[a + nx] : 0)); }

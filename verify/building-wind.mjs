@@ -1,7 +1,7 @@
 // 빌딩풍 검증 표. 기준은 docs/specs/22-building-wind.md
 import fs from 'node:fs';
 import * as OF from './openfoam.mjs';
-import { NIT, adapter, mine, spin, planes, foam, setFoam, main, keep, s0of } from './building-wind_jobs.mjs';
+import { NIT, adapter, mine, spin, planes, foam, setFoam, main, keep, s0of, s0for } from './building-wind_jobs.mjs';
 import { row } from './util.mjs';
 import * as P from '../web/sims/building-wind/physics.js';
 export const title = '빌딩풍';
@@ -66,17 +66,18 @@ export default async () => {
     ['저층부 위 고층', 'podium', { layout: 'podium' }, 0], ['블록 배열', 'array', { layout: 'array' }, 0], ['기본 배치, 풍향 45°', 'base45', {}, 45]];
   const startOF = (s0, dir) => { if (!haveOF) return; const pl = keep(planes(s0, dir)); for (const [, id, p, d] of OFC) if (d === dir) foams.set(id, keep(pl.then(f => foam(id, p, dir, f)))); };
   startOF(sp, 0);
-  {
+  const equil = (sp, dir) => {
     const tot = k => sp.sgs[k] + (k ? (sp.res[k - 1] * (z[k] - zf[k]) + sp.res[k] * (zf[k] - z[k - 1])) / (z[k] - z[k - 1]) : 0); // 면 k를 지나는 응력: 아격자·벽 + 분해된 것 (셀 중심 값을 면으로 보간)
     let dmax = 0, at = 0; for (let k = 1; k < nz; k++) if (zf[k] >= 20 && zf[k] <= 300) { const d = Math.abs(tot(k) / US2 - (1 - zf[k] / Lz)); if (d > dmax) { dmax = d; at = zf[k]; } }
-    rows.push(row(`B3b 선행 영역의 평형 (30,000 s 뒤 ${P.T_AVG} s 평균): 평균 지면 응력 / u*₀²`, '1', f3(sp.wall), '±3 %', Math.abs(sp.wall - 1) <= 0.03));
-    rows.push(row('B3b 분해된 응력 + 아격자 응력과 u*₀²(1 − z/L_z)의 차 / u*₀² (z = 20~300 m의 최댓값, 그 고도)', '0', `${f3(dmax)} (${at.toFixed(0)} m)`, '0.1 이하', dmax <= 0.1));
-    rows.push(row('B3b 첫 칸(0.5 m)의 평균 풍속 / 로그 법칙', '1', f3(sp.first), '±10 %', Math.abs(sp.first - 1) <= 0.1));
+    rows.push(row(`B3b 선행 영역의 평형 (풍향 ${dir}°, 30,000 s 뒤 ${P.T_AVG} s 평균): 평균 지면 응력 / u*₀²`, '1', f3(sp.wall), '±3 %', Math.abs(sp.wall - 1) <= 0.03));
+    rows.push(row(`B3b 분해된 응력 + 아격자 응력과 u*₀²(1 − z/L_z)의 차 / u*₀² (풍향 ${dir}°, z = 20~300 m의 최댓값, 그 고도)`, '0', `${f3(dmax)} (${at.toFixed(0)} m)`, '0.1 이하', dmax <= 0.1));
+    rows.push(row(`B3b 첫 칸(0.5 m)의 평균 풍속 / 로그 법칙 (풍향 ${dir}°)`, '1', f3(sp.first), '±10 %', Math.abs(sp.first - 1) <= 0.1));
     let rmax = 0, zr = 0; for (let k = 0; k < nz; k++) if (z[k] >= 2.5 - 1e-9 && z[k] <= 60) { const r = sp.Us[k] / P.logwind(z[k]) - 1; if (Math.abs(r) > Math.abs(rmax)) { rmax = r; zr = z[k]; } }
-    rows.push(row(`B3c 평균 풍속 / 로그 법칙 − 1 (z = 2.5~60 m에서 가장 큰 값, 그 고도). 고도 2.5, 10, 40, 100 m의 풍속 ${[2, 7, 16, 31].map(k => f2(sp.Us[k])).join(', ')} m/s (z = ${[2, 7, 16, 31].map(k => z[k].toFixed(1)).join(', ')} m)`, '0', `${p1(rmax)} (${zr.toFixed(1)} m)`, '±15 %', Math.abs(rmax) <= 0.15));
-    rows.push(row('B3c 고도 40 m 평균 풍속의 y 방향 편차 (최대)', '0', p1(sp.ymax), '±5 %', sp.ymax <= 0.05));
-    rows.push(row('선행 영역의 쿠랑 수, 확산 수 (최댓값)', '–', `${f2(sp.worst.cfl)}, ${f2(sp.worst.diff)}`, '1 이하', sp.worst.cfl <= 1 && sp.worst.diff <= 1));
-  }
+    rows.push(row(`B3c 평균 풍속 / 로그 법칙 − 1 (풍향 ${dir}°, z = 2.5~60 m에서 가장 큰 값, 그 고도). 고도 2.5, 10, 40, 100 m의 풍속 ${[2, 7, 16, 31].map(k => f2(sp.Us[k])).join(', ')} m/s (z = ${[2, 7, 16, 31].map(k => z[k].toFixed(1)).join(', ')} m)`, '0', `${p1(rmax)} (${zr.toFixed(1)} m)`, '±15 %', Math.abs(rmax) <= 0.15));
+    rows.push(row(`B3c 고도 40 m 평균 풍속의 y 방향 편차 (풍향 ${dir}°, 최대)`, '0', p1(sp.ymax), '±5 %', sp.ymax <= 0.05));
+    rows.push(row(`선행 영역의 쿠랑 수, 확산 수 (풍향 ${dir}°, 최댓값)`, '–', `${f2(sp.worst.cfl)}, ${f2(sp.worst.diff)}`, '1 이하', sp.worst.cfl <= 1 && sp.worst.diff <= 1));
+  };
+  equil(sp, 0);
   // ── 압력 풀이 (B2b)와 발산 (B2)
   const pr = []; for (const grid of ['drv', 'base', 'two']) for (const rhs of ['smooth', 'op']) pr.push([grid, rhs, mine({ kind: 'pr', grid, rhs, ...(rhs === 'op' ? { state: sp.state, sha: sp.sha } : {}) })]);
   const names = { drv: '선행 영역', base: '기본 배치', two: '두 건물 (H 120 m, W 72 m, S 16 m)' };
@@ -87,8 +88,9 @@ export default async () => {
   const b2 = [['기본 배치', {}], ['두 건물 (H 120 m, W 72 m, S 16 m)', { layout: 'two', H: 120, W: 72, S: 16 }]].map(([nm, p]) => [nm, mine({ kind: 'main', p, state: sp.state, sha: sp.sha, steps: 1000, every: 100, nit: NIT, limit: 9 })]);
   for (const [nm, a] of b2) { const r = await a; rows.push(row(`B2 투영 뒤의 발산 (${nm}, 난류 유입, 1,000단계): max|Σ A u|Δt/V (쿠랑 수 최대 ${f2(r.worst.cfl)})`, '0', e(r.worst.div), '10⁻⁴ 이하', r.worst.div <= 1e-4)); }
   // ── 건물이 없는 본 영역 (B4): 풍향 0°와 45°
-  const sp45 = await spin(45); startOF(sp45, 45);
-  const empty = [[0, keep(main(sp, { p: null, dir: 0 }))], [45, keep(main(sp45, { p: null, dir: 45 }))]], S0 = {}; // S0[풍향]: 풍속비의 분모
+  const sp45 = await spin(45); startOF(sp45, 45); equil(sp45, 45); // 풍향 45°의 선행 영역도 같은 기준으로 본다 (2026-12-22 덧붙임)
+  const empty = [[0, keep(main(sp, { p: null, dir: 0 }))], [45, keep(main(sp45, { p: null, dir: 45 }))]], S0 = {}, SP = { 0: sp, 45: sp45 }; // S0[풍향]: 풍속비의 분모 (Δt = 0.1 s의 건물 없는 계산)
+  const s0m = (dir, r) => s0for(SP[dir], r, S0[dir], { p: null, dir }); // 계산 r과 같은 Δt의 건물 없는 계산에서 구한 분모 (유입 바람의 시간열이 같다)
   for (const [dir, a] of empty) {
     const r = await a, { nx, zc } = r, ur = r.ur; S0[dir] = s0of(r);
     const kz = [...zc.keys()].filter(k => zc[k] >= 2.5 - 1e-9 && zc[k] <= 200); let du = 0, dv = 0;
@@ -105,15 +107,16 @@ export default async () => {
   // ── 평균 시간 (B10): 기본 배치의 1,200 s 평균과 2,400 s 평균
   const base = keep(main(sp, { p: {}, dir: 0 }));
   {
-    const r = await base, c = compare(fieldOf(r, {}, S0[0]), fieldOf(await main(sp, { p: {}, dir: 0, avg: 2 * P.T_AVG }), {}, S0[0]));
+    const r = await base, sb = await s0m(0, r), r2 = await main(sp, { p: {}, dir: 0, avg: 2 * P.T_AVG }), c = compare(fieldOf(r, {}, sb), fieldOf(r2, {}, await s0m(0, r2)));
+    if (sb !== S0[0]) rows.push(row(`풍속비의 분모 S₀ (풍향 0°): Δt = ${P.DT} s와 ${+r.dt.toFixed(4)} s로 적분한 건물 없는 계산 (선행 영역의 시간열이 달라 표본이 다르다)`, '–', `${f3(S0[0])}, ${f3(sb)} m/s (${p1(sb / S0[0] - 1)})`, '–', null));
     // 평균장의 y 대칭 (비교만): 표본 오차(B10)와 견주어 압력 풀이의 비대칭이 평균에 남는지 본다
-    { const f = fieldOf(r, {}, S0[0]); let s2 = 0, mx = 0, n = 0; for (const v of f.values()) { const w = f.get(key(v.x, -v.y)); if (!w) continue; const d = Math.abs(v.R - w.R); s2 += d * d; mx = Math.max(mx, d); n++; }
+    { const f = fieldOf(r, {}, sb); let s2 = 0, mx = 0, n = 0; for (const v of f.values()) { const w = f.get(key(v.x, -v.y)); if (!w) continue; const d = Math.abs(v.R - w.R); s2 += d * d; mx = Math.max(mx, d); n++; }
       rows.push(row(`기본 배치의 평균 풍속비 R(x, y)와 R(x, −y)의 차 (B6 영역 ${n}칸): 제곱평균제곱근; 최댓값`, '–', `${f3(Math.sqrt(s2 / n))}; ${f3(mx)}`, '–', null)); }
     rows.push(row(`B10 평균 시간 2배 (기본 배치, B6 영역 ${c.n}칸${dts(r)}): 풍속비 차의 제곱평균제곱근; 최댓값`, '0', `${f3(c.rms)}; ${f3(c.max)}`, '0.03 이하; 0.15 이하', c.rms <= 0.03 && c.max <= 0.15));
   }
   // ── 격자 민감도 (B8): 모든 간격을 절반으로
   {
-    const r = await base, fine = await main(sp, { p: {}, dir: 0, m: 2 }), c = compare(fieldOf(r, {}, S0[0]), fieldOf(fine, {}, S0[0]));
+    const r = await base, fine = await main(sp, { p: {}, dir: 0, m: 2 }), c = compare(fieldOf(r, {}, await s0m(0, r)), fieldOf(fine, {}, await s0m(0, fine)));
     rows.push(row(`B8 격자 민감도 (기본 배치, 간격 절반 ${fine.nx}×${fine.ny}×${fine.nz}칸, Δt = ${+fine.dt.toFixed(4)} s; B6 영역 ${c.n}칸): 적중률; 풍속비 최댓값 (4 m 격자 ${f2(c.ma)}, 2 m 격자 ${f2(c.mb)})의 차`, '1; 0', `${f3(c.hit)}; ${p1(c.peak)}`, '0.80 이상; ±10 %', c.hit >= 0.8 && Math.abs(c.peak) <= 0.1));
   }
   // ── 영역 민감도 (B9): 옆·위·하류 거리 1.5배. 선행 영역도 같은 단면으로 새로 평형까지 계산한다
@@ -122,7 +125,7 @@ export default async () => {
     for (const dir of [0, 45]) bigS0[dir] = s0of(await main(await big[dir], { p: null, dir, far: 1.5 })); // 큰 영역의 풍속비는 큰 영역의 건물 없는 계산으로 나눈다
     const cases = [['두 건물 (H 120 m, W 72 m, S 16 m)', { layout: 'two', H: 120, W: 72, S: 16 }, 0], ['기본 배치', {}, 0], ['블록 배열 (W 56 m, S 40 m), 풍향 45°', { layout: 'array', W: 56, S: 40 }, 45]];
     for (const [nm, p, dir] of cases) {
-      const a = await (nm === '기본 배치' ? base : main(std[dir], { p, dir })), b = await main(await big[dir], { p, dir, far: 1.5 }), c = compare(fieldOf(a, p, S0[dir]), fieldOf(b, p, bigS0[dir]));
+      const a = await (nm === '기본 배치' ? base : main(std[dir], { p, dir })), b = await main(await big[dir], { p, dir, far: 1.5 }), c = compare(fieldOf(a, p, await s0m(dir, a)), fieldOf(b, p, await s0for(await big[dir], b, bigS0[dir], { p: null, dir, far: 1.5 })));
       rows.push(row(`B9 영역 민감도 (${nm}${dts(a)}; 큰 영역 ${b.nx}×${b.ny}×${b.nz}칸${dts(b)}): 풍속비 최댓값 (${f2(c.ma)}, 큰 영역 ${f2(c.mb)})의 차; 적중률`, '0; 1', `${p1(c.peak)}; ${f3(c.hit)}`, '±5 %; 0.90 이상', Math.abs(c.peak) <= 0.05 && c.hit >= 0.9));
     }
   }
@@ -134,7 +137,7 @@ export default async () => {
     // 속도 척도: 측정 분포에 일정한 수 c를 곱해 z = 2b의 풍속을 선행 영역과 같게 한다 (M은 비이므로 c에 무관). 변동의 배수 s: z = 2b에서 σ_u/U = 0.180
     const i2 = A.inflow.zb.findIndex(x => Math.abs(x - 2) < 1e-9), Ud = lin(sp.Us, 2 * b), c = Ud / A.inflow.U[i2], s = 0.180 * Ud / lin(sp.su, 2 * b);
     const q = { dir: 0, up: 10, z0g: +(5.3e-5 * b).toFixed(5), mix: { z: A.inflow.zb.map(x => x * b), U: A.inflow.U.map(u => +(u * c).toFixed(4)), s: +s.toFixed(4) }, level: 0.125 * b };
-    const full = await main(sp, { p: {}, ...q }), emp = await main(sp, { p: null, ...q });
+    const full = await main(sp, { p: {}, ...q }), emp = await main(sp, { p: null, ...q, ...(full.dt > 0.99 * P.DT ? {} : { dt0: full.dt }) }); // 건물 없는 계산도 같은 Δt로
     // 수평면 값의 이중 선형 보간 (셀 중심 값), 평균 속도 벡터의 크기
     const mag = (r, x, y) => {
       const { xc, yc, nx } = r, i = Math.max(1, xc.findIndex(v => v > x)), j = Math.max(1, yc.findIndex(v => v > y)), wx = (x - xc[i - 1]) / (xc[i] - xc[i - 1]), wy = (y - yc[j - 1]) / (yc[j] - yc[j - 1]);
@@ -168,7 +171,7 @@ export default async () => {
     const std = { 0: sp, 45: sp45 }, gaps = [];
     const jobs = OFC.map(([nm, id, p, dir]) => [nm, id, p, dir, keep(id === 'base' ? base : main(std[dir], { p, dir })), foams.get(id)]);
     for (const [nm, id, p, dir, ma, fa] of jobs) {
-      const r = await ma, o = await fa, a = fieldOf(r, p, S0[dir]), b = field(o, S0[dir], p), c = compare(a, b);
+      const r = await ma, o = await fa, a = fieldOf(r, p, await s0m(dir, r)), b = field(o, S0[dir], p), c = compare(a, b); // OpenFOAM의 유입은 Δt = 0.1 s 선행 영역의 면이므로 분모도 그 계산의 S₀
       mine6.push(row(`B6 OpenFOAM ${o.version}과 비교 (${nm}${dts(r)}; OpenFOAM ${o.cells.toLocaleString('en-US')}칸, 표본 ${o.n}개; B6 영역 ${c.n}칸): 적중률; 풍속비 최댓값 (이 모델 ${f2(c.ma)}, OpenFOAM ${f2(c.mb)})의 차`, '1; 0', `${f3(c.hit)}; ${p1(c.peak)}`, '0.80 이상; ±10 %', c.hit >= 0.8 && Math.abs(c.peak) <= 0.1));
       if (dir === 0 && (p.layout ?? 'single') === 'single') { const la = wake(a), lb = wake(b); mine6.push(row(`B6 후류 길이 L_r (${nm}): 이 모델 / OpenFOAM − 1 (${la.toFixed(1)} m, ${lb.toFixed(1)} m)`, '0', p1(la / lb - 1), '±25 %', Math.abs(la / lb - 1) <= 0.25)); }
       if (p.layout === 'two') gaps.push([p.S, gap(a), gap(b)]);
