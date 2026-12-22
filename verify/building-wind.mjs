@@ -100,6 +100,12 @@ export default async () => {
   }
   // ── 선행 영역의 평형 (B3b, B3c)
   const sp = await spin(0), { z, zf } = sp, nz = z.length, Lz = zf[nz];
+  // OpenFOAM 사례는 CPU로 오래 걸리므로(사례마다 몇 시간) 유입면이 준비되는 대로 걸어 두고, 그동안 GPU 계산을 한다. 결과는 B6에서 받는다
+  const keep = q => { q.catch(() => {}); return q; }, haveOF = await OF.have(), foams = new Map(); if (haveOF) ofVer = await OF.version();
+  const OFC = [['기본 배치', 'base', {}, 0], ['단독, H 120 m', 'h120', { H: 120 }, 0], ['두 건물, S 16 m', 'two16', { layout: 'two', S: 16 }, 0], ['두 건물, S 24 m', 'two24', { layout: 'two', S: 24 }, 0], ['두 건물, S 64 m', 'two64', { layout: 'two', S: 64 }, 0],
+    ['저층부 위 고층', 'podium', { layout: 'podium' }, 0], ['블록 배열', 'array', { layout: 'array' }, 0], ['기본 배치, 풍향 45°', 'base45', {}, 45]];
+  const startOF = (s0, dir) => { if (!haveOF) return; const pl = keep(planes(s0, dir)); for (const [, id, p, d] of OFC) if (d === dir) foams.set(id, keep(pl.then(f => foam(id, p, dir, f)))); };
+  startOF(sp, 0);
   {
     const tot = k => sp.sgs[k] + (k ? (sp.res[k - 1] * (z[k] - zf[k]) + sp.res[k] * (zf[k] - z[k - 1])) / (z[k] - z[k - 1]) : 0); // 면 k를 지나는 응력: 아격자·벽 + 분해된 것 (셀 중심 값을 면으로 보간)
     let dmax = 0, at = 0; for (let k = 1; k < nz; k++) if (zf[k] >= 20 && zf[k] <= 300) { const d = Math.abs(tot(k) / US2 - (1 - zf[k] / Lz)); if (d > dmax) { dmax = d; at = zf[k]; } }
@@ -121,7 +127,8 @@ export default async () => {
   const b2 = [['기본 배치', {}], ['두 건물 (H 120 m, W 72 m, S 16 m)', { layout: 'two', H: 120, W: 72, S: 16 }]].map(([nm, p]) => [nm, mine({ kind: 'main', p, state: sp.state, sha: sp.sha, steps: 1000, every: 100, nit: NIT, limit: 9 })]);
   for (const [nm, a] of b2) { const r = await a; rows.push(row(`B2 투영 뒤의 발산 (${nm}, 난류 유입, 1,000단계): max|Σ A u|Δt/V (쿠랑 수 최대 ${f2(r.worst.cfl)})`, '0', e(r.worst.div), '10⁻⁴ 이하', r.worst.div <= 1e-4)); }
   // ── 건물이 없는 본 영역 (B4): 풍향 0°와 45°
-  const sp45 = await spin(45), empty = [[0, main(sp, { p: null, dir: 0 })], [45, main(sp45, { p: null, dir: 45 })]];
+  const sp45 = await spin(45); startOF(sp45, 45);
+  const empty = [[0, main(sp, { p: null, dir: 0 })], [45, main(sp45, { p: null, dir: 45 })]];
   for (const [dir, a] of empty) {
     const r = await a, { nx, zc } = r, ur = r.ur, kz = [...zc.keys()].filter(k => zc[k] >= 2.5 - 1e-9 && zc[k] <= 200); let du = 0, dv = 0;
     for (const k of kz) for (let i = 0; i < nx; i++) {
@@ -135,7 +142,7 @@ export default async () => {
     rows.push(row(`B4 고도 40 m, x = 0의 ⟨u⟩(y)의 편차 (풍향 ${dir}°, 최대)`, '0', p1(dy), '±5 %', dy <= 0.05));
   }
   // ── 평균 시간 (B10): 기본 배치의 1,200 s 평균과 2,400 s 평균
-  const base = main(sp, { p: {}, dir: 0 });
+  const base = keep(main(sp, { p: {}, dir: 0 }));
   {
     const r = await base, c = compare(fieldOf(r, {}), fieldOf(await main(sp, { p: {}, dir: 0, avg: 2 * P.T_AVG }), {}));
     rows.push(row(`B10 평균 시간 2배 (기본 배치, B6 영역 ${c.n}칸${dts(r)}): 풍속비 차의 제곱평균제곱근; 최댓값`, '0', `${f3(c.rms)}; ${f3(c.max)}`, '0.03 이하; 0.15 이하', c.rms <= 0.03 && c.max <= 0.15));
@@ -147,7 +154,7 @@ export default async () => {
   }
   // ── 영역 민감도 (B9): 옆·위·하류 거리 1.5배. 선행 영역도 같은 단면으로 새로 평형까지 계산한다
   {
-    const big = { 0: spin(0, 1.5), 45: spin(45, 1.5) }, std = { 0: sp, 45: sp45 };
+    const big = { 0: keep(spin(0, 1.5)), 45: keep(spin(45, 1.5)) }, std = { 0: sp, 45: sp45 };
     const cases = [['두 건물 (H 120 m, W 72 m, S 16 m)', { layout: 'two', H: 120, W: 72, S: 16 }, 0], ['기본 배치', {}, 0], ['블록 배열 (W 56 m, S 40 m), 풍향 45°', { layout: 'array', W: 56, S: 40 }, 45]];
     for (const [nm, p, dir] of cases) {
       const a = await (nm === '기본 배치' ? base : main(std[dir], { p, dir })), b = await main(await big[dir], { p, dir, far: 1.5 }), c = compare(fieldOf(a, p), fieldOf(b, p));
@@ -155,11 +162,9 @@ export default async () => {
     }
   }
   // ── OpenFOAM과 비교 (B6)
-  if (await OF.have()) {
-    ofVer = await OF.version(); const pl = { 0: await planes(sp, 0), 45: await planes(sp45, 45) }, std = { 0: sp, 45: sp45 }, gaps = [];
-    const cases = [['기본 배치', 'base', {}, 0], ['단독, H 120 m', 'h120', { H: 120 }, 0], ['두 건물, S 16 m', 'two16', { layout: 'two', S: 16 }, 0], ['두 건물, S 24 m', 'two24', { layout: 'two', S: 24 }, 0], ['두 건물, S 64 m', 'two64', { layout: 'two', S: 64 }, 0],
-      ['저층부 위 고층', 'podium', { layout: 'podium' }, 0], ['블록 배열', 'array', { layout: 'array' }, 0], ['기본 배치, 풍향 45°', 'base45', {}, 45]];
-    const jobs = cases.map(([nm, id, p, dir]) => [nm, id, p, dir, id === 'base' ? base : main(std[dir], { p, dir }), foam(id, p, dir, pl[dir])]);
+  if (haveOF) {
+    const std = { 0: sp, 45: sp45 }, gaps = [];
+    const jobs = OFC.map(([nm, id, p, dir]) => [nm, id, p, dir, keep(id === 'base' ? base : main(std[dir], { p, dir })), foams.get(id)]);
     for (const [nm, id, p, dir, ma, fa] of jobs) {
       const r = await ma, o = await fa, a = fieldOf(r, p), b = field(o, r.ur, p), c = compare(a, b);
       rows.push(row(`B6 OpenFOAM ${o.version}과 비교 (${nm}${dts(r)}; OpenFOAM ${o.cells.toLocaleString('en-US')}칸, 표본 ${o.n}개; B6 영역 ${c.n}칸): 적중률; 풍속비 최댓값 (이 모델 ${f2(c.ma)}, OpenFOAM ${f2(c.mb)})의 차`, '1; 0', `${f3(c.hit)}; ${p1(c.peak)}`, '0.80 이상; ±10 %', c.hit >= 0.8 && Math.abs(c.peak) <= 0.1));
