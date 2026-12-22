@@ -1,5 +1,6 @@
 // 빌딩풍(명세 22) 시험 사례. 빠른 시험(building-wind.test.mjs)과 검증 표(verify/building-wind.mjs)가 함께 쓴다.
 // 웹과 같은 WGSL 코드를 Node의 WebGPU(Dawn)로 돌린다.
+import fs from 'node:fs';
 import { create, globals } from 'webgpu';
 import { Flow, device, advance } from '../web/sims/building-wind/gpu.js';
 import * as P from '../web/sims/building-wind/physics.js';
@@ -101,5 +102,114 @@ export async function pressure(s, kind = 'smooth', nmax = 15, opt = {}) {
     rr += a * a; bb += b[c] * b[c]; aa += m * m;
   }
   return { r, rate: (r[15] / r[5]) ** 0.1, first: r[1] / r[0], fin: Math.sqrt(rr / bb), back: Math.sqrt(rr / aa) };
+}
+
+// ── 난류 경계층: 선행 영역과 본 영역 ─────────────────────────────────────────────────
+const rad = d => d * Math.PI / 180, force = (s, dir, us) => { const f = us * us / s.zf[s.nz]; return { fx: f * Math.cos(rad(dir)), fy: f * Math.sin(rad(dir)) }; };
+const driver = g => P.setup(P.driverGrid(g), { perx: true, shift: g.dy.length / 3 });
+/** 수평 평균 (층마다) */
+const layers = (a, s) => { const nh = s.nx * s.ny, o = new Float64Array(s.nz); for (let k = 0; k < s.nz; k++) { let m = 0; for (let q = 0; q < nh; q++) m += a[q + nh * k]; o[k] = m / nh; } return o; };
+/** 초기조건: 풍향 dir의 로그 법칙 분포에 풍속의 amp배 크기의 무작위 섭동 */
+export function logInit(s, dir = 0, us = P.US0, amp = 0.03, seed = 3) {
+  const { nx, ny, nz, N } = s, u = new Float32Array(N), v = new Float32Array(N), w = new Float32Array(N), rnd = rng(seed), c0 = Math.cos(rad(dir)), s0 = Math.sin(rad(dir));
+  for (let k = 0; k < nz; k++) { const U = P.logwind(s.zc[k], us, s.z0g); for (let q = 0; q < nx * ny; q++) { const c = q + nx * ny * k; u[c] = U * (c0 + amp * (2 * rnd() - 1)); v[c] = U * (s0 + amp * (2 * rnd() - 1)); w[c] = k > 0 ? U * amp * (2 * rnd() - 1) : 0; } }
+  return [u, v, w];
+}
+export const readState = (file, N) => { const b = fs.readFileSync(file), a = new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); if (a.length !== 3 * N) throw new Error(`${file}: 길이 ${a.length} ≠ ${3 * N}`); return [0, 1, 2].map(q => a.slice(q * N, (q + 1) * N)); };
+const writeState = (file, uvw) => { const N = uvw[0].length, a = new Float32Array(3 * N); uvw.forEach((x, q) => a.set(x, q * N)); fs.writeFileSync(file, Buffer.from(a.buffer)); };
+/** 쿠랑 수나 확산 수가 1을 넘으면 멈춘다 (명세의 설정 표) */
+async function guard(f, worst, what, limit = 1) {
+  await check(); const d = await f.diag(); for (const k of ['cfl', 'diff', 'div']) worst[k] = Math.max(worst[k] ?? 0, d[k]);
+  if (!(d.cfl <= limit) || !(d.diff <= limit)) throw new Error(`${what}: t = ${f.t.toFixed(1)} s에서 쿠랑 수 ${d.cfl}, 확산 수 ${d.diff}`);
+  return d;
+}
+
+/**
+ * 선행 영역 (B3b, B3c). T초 적분한 상태를 state에 저장하고(from이 있으면 거기서 이어서), 이어서 avg초 동안 평균한다.
+ * 반환: 층별 평균 { z, zf, U, V (m/s), res (분해된 응력 −⟨u_s w⟩, 셀 중심), sgs (아격자·벽 응력, 아랫면), su, sv, sw (표준편차) }, s는 풍향 성분,
+ *       wall (평균 지면 응력 ÷ u*₀²), first (첫 칸 풍속 ÷ 로그 법칙), ymax (고도 40 m 평균 풍속의 y 방향 최대 편차 비), 감시값 worst, 단계당 시간 ms
+ */
+export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = null, from = null, far = 1, us = P.US0, dt = P.DT, nit, note = () => {} } = {}) {
+  const g = P.mainGrid({ far }), s = driver(g), { nx, ny, nz, N } = s, f = await flow(s, { dt, ...force(s, dir, us), nit }), worst = {}, c0 = Math.cos(rad(dir)), s0 = Math.sin(rad(dir));
+  f.load(...(from ? readState(from, N) : logInit(s, dir, us)));
+  const t0 = Date.now(), run = async (sec, stat) => {
+    const n = Math.round(sec / dt);
+    for (let i = 0; i < n; i += 200) { f.step(Math.min(200, n - i), stat); if ((i / 200) % 5 === 4 || i + 200 >= n) { const d = await guard(f, worst, '선행 영역'); if ((i / 200) % 50 === 49) note(`t ${f.t.toFixed(0)} s cfl ${d.cfl.toFixed(2)} diff ${d.diff.toFixed(2)} ${((Date.now() - t0) / f.n).toFixed(1)} ms/단계`); } }
+  };
+  await run(T, false); const ms = (Date.now() - t0) / Math.max(f.n, 1);
+  if (state) writeState(state, await f.velocity());
+  let out = { ms, worst, t: f.t };
+  if (avg > 0) {
+    f.resetStats(); await run(avg, true); const m = await f.mean(), L = k => layers(m[k], s), U = L('u'), V = L('v'), W = L('w');
+    const al = (a, b) => a.map((x, k) => c0 * x + s0 * b[k]), Us = al(U, V), uw = L('uw'), vw = L('vw'), tx = L('tx'), ty = L('ty'), uu = L('uu'), vv = L('vv'), ww = L('ww');
+    const res = al(uw, vw).map((x, k) => -(x - Us[k] * 0.5 * (W[k] + (W[k + 1] ?? 0)))), sgs = al(tx, ty), sd = (q, mean) => Array.from(q, (x, k) => Math.sqrt(Math.max(x - mean[k] ** 2, 0)));
+    // 고도 40 m (38 m와 42 m 칸의 평균)의 시간·x 평균 풍속의 y 분포
+    const ks = [...s.zc.keys()].sort((a, b) => Math.abs(s.zc[a] - 40) - Math.abs(s.zc[b] - 40)).slice(0, 2), uy = new Float64Array(ny);
+    for (const k of ks) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const c = i + nx * (j + ny * k); uy[j] += (c0 * m.u[c] + s0 * m.v[c]) / (2 * nx); }
+    const ym = uy.reduce((a, b) => a + b) / ny;
+    out = { ...out, z: s.zc, zf: s.zf, U: [...U], V: [...V], Us: [...Us], res: [...res], sgs: [...sgs], su: sd(uu, U), sv: sd(vv, V), sw: sd(ww, W.map(() => 0)),
+      wall: sgs[0] / us ** 2, first: Us[0] / P.logwind(s.zc[0], us, s.z0g), ymax: Math.max(...uy.map(x => Math.abs(x / ym - 1))), uy: [...uy] };
+  }
+  f.destroy(); return out;
+}
+
+/** 선행 영역의 상태를 x 방향으로 되풀이해 본 영역을 채운다 (x 주기 경계를 넘을 때마다 y로 shift칸 어긋남). 닫힌 면은 0 */
+export function fillMain(sm, sd, st, emit = 0) {
+  const { nx, ny, nz, N } = sm, out = [0, 1, 2].map(() => new Float32Array(N)), h = sd.dx[0];
+  for (let a = 0; a < 3; a++) for (let i = 0; i < nx; i++) {
+    const idx = emit + (a === 0 ? Math.round((sm.xf[i] - sm.xf[0]) / h) : Math.floor((sm.xc[i] - sm.xf[0]) / h)), n = Math.floor(idx / sd.nx), ii = idx - n * sd.nx;
+    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) {
+      const c = i + nx * (j + ny * k), fl = sm.flags[c], open = a === 0 && i === 0 ? (fl >> 18) & 1 : (fl >> (19 + a)) & 1;
+      if (open) out[a][c] = st[a][ii + sd.nx * ((((j + n * sd.shift) % ny) + ny) % ny + ny * k)];
+    }
+  }
+  return out;
+}
+/** 영역 평균 풍속의 x 성분 (유출면의 대류 속도 U_c) */
+const bulk = (u, s) => { const m = layers(u, s); let q = 0; for (let k = 0; k < s.nz; k++) q += m[k] * s.dz[k]; return q / s.zf[s.nz]; };
+
+/**
+ * 선행 영역과 본 영역을 함께 적분한다. p: 건물 배치 ({ layout, H, W, S }, null이면 건물 없음), state: 선행 영역의 저장된 상태.
+ * adj초 뒤 avg초 동안 본 영역을 평균한다. steps를 주면 그 단계만 적분한다 (every 단계마다 감시값을 잰다). scale: 속도의 배수 (B11; Δt는 1/scale배, 구동력은 scale²배).
+ * 반환: { s (본 영역의 표), mean (시간 평균, avg > 0일 때), vel (마지막 순간 속도, keep일 때), worst, ms, uc }
+ */
+export async function coupled({ p = null, dir = 0, state, adj = P.T_ADJ, avg = P.T_AVG, far = 1, nit, scale = 1, steps = null, keep = false, emit = 0, every = 100, limit = 1, note = () => {} } = {}) {
+  const g = P.mainGrid({ far }), sd = driver(g), sm = P.setup(g, { boxes: p ? P.boxes(p) : [] }), us = P.US0 * scale, dt = P.DT / scale;
+  const st = readState(state, sd.N).map(a => scale === 1 ? a : a.map(x => x * scale)), uc = bulk(st[0], sd);
+  const drv = await flow(sd, { dt, ...force(sd, dir, us), nit, emit }), mn = await flow(sm, { dt, ...force(sm, dir, us), nit, uc }), worst = {};
+  drv.load(...st); mn.load(...fillMain(sm, sd, st, emit));
+  const t0 = Date.now(), run = async (n, stat) => {
+    for (let i = 0; i < n; i += 100) { advance(drv, mn, Math.min(100, n - i), stat); if ((i + 100) % every === 0 || i + 100 >= n) { const d = await guard(mn, worst, '본 영역', limit); await guard(drv, {}, '선행 영역', limit); if ((i + 100) % 5000 === 0) note(`t ${mn.t.toFixed(0)} s cfl ${d.cfl.toFixed(2)} diff ${d.diff.toFixed(2)} div ${d.div.toExponential(1)} ${((Date.now() - t0) / mn.n).toFixed(1)} ms/단계`); } }
+  };
+  if (steps != null) await run(steps, false); else { await run(Math.round(adj / dt), false); worst.div = 0; if (avg > 0) { mn.resetStats(); await run(Math.round(avg / dt), true); } }
+  const out = { s: sm, sd, worst, ms: (Date.now() - t0) / Math.max(mn.n, 1), uc, t: mn.t };
+  if (steps == null && avg > 0) out.mean = await mn.mean();
+  if (keep) out.vel = await mn.velocity();
+  drv.destroy(); mn.destroy(); return out;
+}
+
+/**
+ * B5: 거울 대칭. 단독 건물, 난류 없는 로그 분포 유입(시간에 일정), steps 단계. 반환: 세 성분의 비대칭 최댓값 ÷ U_r (고도 100 m의 유입 풍속)
+ */
+export async function symmetry({ p = {}, steps = 300, nit, far = 1 } = {}) {
+  const g = P.mainGrid({ far }), s = P.setup(g, { boxes: P.boxes(p) }), { nx, ny, nz, N } = s, init = [0, 1, 2].map(() => new Float32Array(N));
+  for (let c = 0; c < N; c++) { const i = c % nx, k = Math.floor(c / (nx * ny)); if (i === 0 ? (s.flags[c] >> 18) & 1 : (s.flags[c] >> 19) & 1) init[0][c] = P.logwind(s.zc[k]); }
+  let uc = 0; for (let k = 0; k < nz; k++) uc += P.logwind(s.zc[k]) * s.dz[k] / s.zf[nz];
+  const f = await flow(s, { dt: P.DT, ...force(s, 0, P.US0), nit, uc }), worst = {};
+  f.load(...init); for (let i = 0; i < steps; i += 100) { f.step(Math.min(100, steps - i)); await guard(f, worst, '대칭 시험'); }
+  const [u, v, w] = await f.velocity(), d = [0, 0, 0]; f.destroy();
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const c = i + nx * (j + ny * k), m = i + nx * ((ny - 1 - j) + ny * k), mv = i + nx * (((ny - j) % ny) + ny * k);
+    d[0] = Math.max(d[0], Math.abs(u[c] - u[m])); d[1] = Math.max(d[1], Math.abs(v[c] + v[mv])); d[2] = Math.max(d[2], Math.abs(w[c] - w[m]));
+  }
+  const ur = P.logwind(100); let vmax = 0; for (let c = 0; c < N; c++) vmax = Math.max(vmax, Math.abs(v[c]));
+  return { du: d[0] / ur, dv: d[1] / ur, dw: d[2] / ur, vmax: vmax / ur, worst };
+}
+
+/** B11: 기준 풍속 불변. 같은 상태의 a배와 b배에서 시작해 steps 단계 뒤 본 영역 속도를 견준다. 반환: max|(b/a)u_a − u_b| / max|u_b| */
+export async function scaling({ a, b, steps, state, p = {}, nit }) {
+  const ra = await coupled({ p, state, scale: a, steps, keep: true, nit }), rb = await coupled({ p, state, scale: b, steps, keep: true, nit }); let d = 0, m = 0;
+  for (let q = 0; q < 3; q++) for (let c = 0; c < ra.vel[q].length; c++) { d = Math.max(d, Math.abs(b / a * ra.vel[q][c] - rb.vel[q][c])); m = Math.max(m, Math.abs(rb.vel[q][c])); }
+  return { err: d / m, max: m };
 }
 export { P, advance };

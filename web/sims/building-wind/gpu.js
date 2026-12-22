@@ -30,7 +30,7 @@ struct Par { dt: f32, nu: f32, fx: f32, fy: f32, z0g: f32, z0b: f32, uc: f32, le
 @group(0) @binding(5) var<storage, read_write> R: array<f32>; // 잔차
 @group(0) @binding(6) var<storage, read_write> Z: array<f32>; // 전처리한 잔차
 @group(0) @binding(7) var<storage, read_write> X: array<f32>; // 작은 표: 0~63 스칼라, 격자 간격, 경계면, 부분합, 재구성 가중값
-@group(0) @binding(8) var<storage, read_write> S: array<f32>; // 시간 합: u, v, w (면), 수평 풍속, u², v², w², uw (셀 중심)
+@group(0) @binding(8) var<storage, read_write> S: array<f32>; // 시간 합: u, v, w (면), 수평 풍속, u², v², w², uw (셀 중심), vw, u·v 검사체적 아랫면의 아격자·벽 응력
 override STG: u32 = 0u; override FIRST: bool = false;
 fn cdt() -> f32 { return P.dt * select(select(1.0, 0.5, STG == 1u), 1.0 / 3.0, STG == 0u); }
 fn e(a: i32) -> vec3i { return vec3i(i32(a == 0), i32(a == 1), i32(a == 2)); }
@@ -288,11 +288,20 @@ fn psum() -> f32 { var s = 0.0; for (var h = 0; h < NH; h++) { s += X[OPS + h]; 
   var m = vec3f(0.0); for (var h = 0; h < NH; h++) { m = max(m, vec3f(X[OPS + h], X[OPS + NH + h], X[OPS + 2 * NH + h])); }
   X[8] = m.x; X[9] = m.y; X[10] = m.z;
 }
+// 수평 성분 u_a (a = 0, 1) 검사체적의 아랫면을 지나는 아격자 응력 ν_t(∂u_a/∂z + ∂w/∂x_a) 또는 벽 응력 (stress의 tlo와 같은 식). 아래로 가는 운동량 플럭스가 +
+fn tlow(a: i32, p: vec3i) -> f32 {
+  if (fstate(a, p) != 1u) { return 0.0; }
+  let ea = e(a); let et = e(1 - a); let ez = e(2); let ua = U[a * N + cid(p)];
+  let ut = sqrt(sq(ua) + sq(0.25 * (vel(1 - a, p) + vel(1 - a, p + et) + vel(1 - a, p - ea) + vel(1 - a, p - ea + et))));
+  let n = 0.5 * (sol(p - ez) + sol(p - ea - ez));
+  return (1.0 - n) * nue(a, 2, p) * (grad(a, 2, p) + grad(2, a, p)) + n * wcoef(ut, 0.5 * dw(2, p), p.z == 0) * ua;
+}
 @compute @workgroup_size(256) fn stats(@builtin(global_invocation_id) g: vec3u) {
   let c = i32(g.x); if (c >= N) { return; } let p = pos(c);
   let u = 0.5 * (vel(0, p) + vel(0, p + e(0))); let v = 0.5 * (vel(1, p) + vel(1, p + e(1))); let w = 0.5 * (vel(2, p) + vel(2, p + e(2)));
   S[c] += U[c]; S[N + c] += U[N + c]; S[2 * N + c] += U[2 * N + c]; S[3 * N + c] += sqrt(u * u + v * v);
-  S[4 * N + c] += u * u; S[5 * N + c] += v * v; S[6 * N + c] += w * w; S[7 * N + c] += u * w;
+  S[4 * N + c] += u * u; S[5 * N + c] += v * v; S[6 * N + c] += w * w; S[7 * N + c] += u * w; S[8 * N + c] += v * w;
+  S[9 * N + c] += tlow(0, p); S[10 * N + c] += tlow(1, p);
 }
 // x = emit번째 칸의 면을 내보낸다 (본 영역의 유입면으로 복사된다)
 @compute @workgroup_size(64) fn emit(@builtin(global_invocation_id) g: vec3u) {
@@ -390,7 +399,7 @@ export async function device(gpu) {
   return ad.requestDevice({ requiredLimits: req });
 }
 
-const STAGES = [0, 1, 2];
+const STAGES = [0, 1, 2], NS = 11; // NS: 시간 합의 칸 수
 
 export class Flow {
   /**
@@ -404,7 +413,7 @@ export class Flow {
     const o = layout(s), need = 4 * 12 * N; if (need > dev.limits.maxStorageBufferBindingSize) throw new Error(`저장 버퍼 한도 ${dev.limits.maxStorageBufferBindingSize} < ${need}`);
     Object.assign(this, { dev, s, o, N, NH, NP, n: 0, t: 0, dt: opt.dt ?? 0.1, nit: opt.nit ?? 4, sweeps: opt.sweeps ?? 8, nsm: opt.smooth ?? 2, inflow: !s.perx, nstat: 0 });
     const buf = (floats, use = ST) => dev.createBuffer({ size: 4 * floats, usage: use });
-    this.b = { P: buf(12, G.UNIFORM | G.COPY_DST), U: buf(6 * N), F: buf(12 * N), A: buf(7 * N), K: buf(2 * N), R: buf(N), Z: buf(N), X: buf(o.size), S: buf(8 * N) };
+    this.b = { P: buf(12, G.UNIFORM | G.COPY_DST), U: buf(6 * N), F: buf(12 * N), A: buf(7 * N), K: buf(2 * N), R: buf(N), Z: buf(N), X: buf(o.size), S: buf(NS * N) };
     this.par = { nu: opt.nu ?? 0, fx: opt.fx ?? 0, fy: opt.fy ?? 0, z0g: s.z0g, z0b: s.z0b, uc: opt.uc ?? 0, les: opt.les === false ? 0 : 1, wall: s.wall, gwall: opt.gwall ?? s.wall, emit: opt.emit ?? 0, refc: s.mask.indexOf(1) };
     this.setPar();
     // 표
@@ -532,13 +541,13 @@ export class Flow {
   async field(k, slot) { return this.readBuf(k, slot * this.N, this.N); }
   /** 쿠랑 수의 합, 확산 수, 발산 × Δt의 최댓값 */
   async diag() { this.pass(c => { this.run(c, 'diag'); this.run(c, 'diag2'); }); const a = await this.readBuf('X', 0, 16); return { cfl: a[8], diff: a[9], div: a[10], qin: a[4], qout: a[5], r2: a[11] }; }
-  /** 시간 평균 (stat으로 쌓은 것): { u, v, w (면), spd, uu, vv, ww, uw (셀 중심) } */
+  /** 시간 평균 (stat으로 쌓은 것): { u, v, w (면), spd, uu, vv, ww, uw, vw (셀 중심), tx, ty (u·v 검사체적 아랫면의 아격자·벽 응력) } */
   async mean() {
-    const a = await this.readBuf('S', 0, 8 * this.N), n = this.nstat || 1, out = {};
-    ['u', 'v', 'w', 'spd', 'uu', 'vv', 'ww', 'uw'].forEach((k, q) => { const f = a.subarray(q * this.N, (q + 1) * this.N); for (let c = 0; c < f.length; c++) f[c] /= n; out[k] = f; });
+    const a = await this.readBuf('S', 0, NS * this.N), n = this.nstat || 1, out = {};
+    ['u', 'v', 'w', 'spd', 'uu', 'vv', 'ww', 'uw', 'vw', 'tx', 'ty'].forEach((k, q) => { const f = a.subarray(q * this.N, (q + 1) * this.N); for (let c = 0; c < f.length; c++) f[c] /= n; out[k] = f; });
     return out;
   }
-  resetStats() { this.dev.queue.writeBuffer(this.b.S, 0, new Float32Array(8 * this.N)); this.nstat = 0; }
+  resetStats() { this.dev.queue.writeBuffer(this.b.S, 0, new Float32Array(NS * this.N)); this.nstat = 0; }
   destroy() { for (const b of Object.values(this.b)) b.destroy(); for (const b of this.mb) b.destroy(); }
 }
 
