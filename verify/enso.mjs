@@ -1,4 +1,4 @@
-// 엘니뇨·라니냐 검증 표. 기준은 docs/specs/09-enso.md (2026-12-21 개정). E는 통계 대기, G는 Gill 대기
+// 엘니뇨·라니냐 검증 표. 기준은 docs/specs/09-enso.md (2026-12-22 개정 초안 3). E는 통계 대기, G는 Gill 대기
 import * as E from '../tests/enso.mjs';
 import { P } from '../web/sims/enso/physics.js';
 import { row, pct, python } from './util.mjs';
@@ -21,6 +21,7 @@ export default async () => {
   const g = E.gill(), names = ['u′', 'v′', '하층 수렴 ε_a p′ + F_aD₀'];
   g.f.forEach((h, k) => h.forEach((a, w) => { const b = gq.f[k][w], top = Math.max(...b.map(Math.abs)); let d = 0; a.forEach((v, i) => { d = Math.max(d, Math.abs(v - b[i])); });
     rows.push(row(`G: Gill 정상해 ${names[w]} (${k ? '1 K 일정' : 'cos²'} 가열, 독립 그린 함수)`, `최대 크기 ${top.toFixed(4)}`, `최대 차이 ${(d / top).toExponential(1)}`, '10⁻⁹ 이하', d / top <= 1e-9)); }));
+  const sm = E.seam(); for (const [k, n] of [['c', '하층 수렴 ε_a p′ + F_aD₀'], ['v', 'v′']]) rows.push(row(`G: 해안에서 이어짐: ${n} (1 K 일정 가열, 모든 줄)`, '평활 전 ' + (k === 'c' ? '120 %' : '74 %'), `이웃 칸 차이 최대 / 화면 최대 ${(sm[k] * 100).toFixed(1)} %`, '20 % 이하', sm[k] <= 0.2));
   const dp = Math.max(...g.ga.map((v, m) => Math.abs(v - gq.ga[m])), ...g.gb.map((v, m) => Math.abs(v - gq.gb[m]))) / Math.abs(gq.gb[0]);
   rows.push(row('G: 해양 강제의 사영 계수 a_m, b_m (m = 0~60, 닫힌 꼴)', `a₀ = ${gq.ga[0].toFixed(6)}, b₀ = ${gq.gb[0].toFixed(6)}`, `${g.ga[0].toFixed(6)}, ${g.gb[0].toFixed(6)} (최대 차이 ${dp.toExponential(1)})`, '|b₀|의 10⁻⁶ 이하', dp <= 1e-6));
   coupled('G', 'gill', mg); finite('G', 'gill'); mirror('G', 'gill');
