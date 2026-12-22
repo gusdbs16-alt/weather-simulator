@@ -32,6 +32,12 @@ export function gill() {
   }
   return { f: out, ga: [...s.ga], gb: [...s.gb] };
 }
+/** G7: T = 1 K 일정 가열에서 모든 줄의 동서 이웃 칸 차이 최댓값 ÷ 화면 전체 최대 크기 (하층 수렴 c, v′). 동서는 주기 */
+export function seam(o = {}) {
+  const s = new Enso({ atm: 'gill', ...o }), out = {}; s.solveGill(s.xc.map(() => 1));
+  for (const w of ['c', 'v']) { let d = 0, m = 0; for (let j = 0; j < s.yc.length; j++) for (let c = 0; c < s.na; c++) { const v = s.gillAt(w, c, j); d = Math.max(d, Math.abs(s.gillAt(w, (c + 1) % s.na, j) - v)); m = Math.max(m, Math.abs(v)); } out[w] = d / m; }
+  let sum = 0; for (const v of s.Fa) sum += v; return { ...out, sum, ocean: s.nx };
+}
 /** G6(b): 기본 실험 4년의 h(x, y)를 N = 30과 45로 계산해 |y| ≤ 3,000 km에서 비교한 상대 L2 차이 */
 export function truncation() {
   const run = N => { const s = new Enso({ atm: 'gill', mu: P.muG, tb: 0.03, N }); to(s, 4 * YEAR); return { h: s.field('h'), s }; }, a = run(30), b = run(45), { na, yc } = a.s; let d = 0, n = 0;

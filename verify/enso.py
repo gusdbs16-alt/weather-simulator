@@ -1,11 +1,12 @@
-"""엘니뇨·라니냐 결합 모델(명세 09, 2026-12-21 개정)의 선형 성장률과 주기, Gill 대기의 정상해. 웹 솔버와 독립된 계산.
+"""엘니뇨·라니냐 결합 모델(명세 09, 2026-12-22 개정 초안 3)의 선형 성장률과 주기, Gill 대기의 정상해. 웹 솔버와 독립된 계산.
 
 웹 솔버는 시간 적분으로 답을 얻는다. 여기서는 해가 exp(λt)에 비례한다고 두고, 장파 근사의 켈빈파·로스비파 식을
 x에 대해 특성선 위에서 정확히 적분한다. 격자나 시간 간격이 만든 감쇠가 없다.
 - 통계 대기: 바람이 T_E 하나에 비례하므로 특성방정식 1 = μ G(λ)를 복소 뉴턴법으로 푼다.
 - Gill 대기: 바람이 T(x) 전체에 따라 달라지므로 T(x)를 미지수로 두고 M(λ)T = T (M은 해양 칸 수의 정방 행렬)가
   고윳값 1을 갖는 λ를 뉴턴법으로 찾는다. 대기의 응답은 주기 그린 함수를 칸마다 해석적으로 적분해 직접 더한다
-  (웹 솔버는 지수 적분으로 한 바퀴 도는 방법을 쓴다).
+  (웹 솔버는 지수 적분으로 한 바퀴 도는 방법을 쓴다). 가열은 칸 안에 일정한 T를 자르지 않은 연속 가우스 함수로 평활한 값을
+  적도 한 바퀴 4,000칸의 중심에서 잰 것이다 (웹 솔버는 400칸의 이산 가중 평균).
 사용: python verify/enso.py <명령> [인자 …]   → JSON 출력
   modes <stat|gill> <μ …>      성장률이 가장 큰 모드의 [성장률 1/년, 주기 년]
   calib <stat|gill>            성장률 +0.30/년이 되는 μ
@@ -26,6 +27,21 @@ P = dict(H=150.0, c=2.5, beta=BETA, rho=1025.0, r=1 / (2.5 * YR), L=NX * DXA, ep
          x0=0.5, Lx=0.15, Ly=9e5, yav=2e5, N=30)
 CA, ALPHA, = 30.0, 1 / (2 * DAY)                              # Gill 대기
 LS = np.sqrt(CA / (2 * BETA)); TS = 1 / np.sqrt(2 * BETA * CA); EPSA = ALPHA * TS; LXA = 2 * np.pi * A_E / LS
+LH, NR = 5e5, 4000                                            # 가열의 동서 평활 e-배 반폭 [m], 고유값 계산의 대기 칸 수
+
+
+def smooth_cells(t, dx):
+    """G1: 웹과 같은 이산 평활. 주기 격자 칸 값 t, 칸 너비 dx [m] → Σ w_m t_{i−m} / Σ w_m, w_m = exp(−(mΔx/L_h)²), |m| ≤ ⌈3L_h/Δx⌉"""
+    M = int(np.ceil(3 * LH / dx)); m = np.arange(-M, M + 1); w = np.exp(-(m * dx / LH) ** 2); w /= w.sum()
+    return sum(wk * np.roll(t, k) for k, wk in zip(m, w))
+
+
+def smooth_erf(xc, xe, L):
+    """고유값 계산: 칸 [xe_j, xe_j+1] [m]에서 1인 함수를 연속 가우스 함수 exp(−(x/L_h)²)/(√π L_h)로 평활해 점 xc에서 잰 값의 행렬
+    (주기 L, 가장 가까운 상만 더함: 다른 상은 erfc(L/2L_h) 이하)"""
+    from scipy.special import erf
+    c, h = 0.5 * (xe[1:] + xe[:-1]), xe[1:] - xe[:-1]; d = (xc[:, None] - c[None] + L / 2) % L - L / 2
+    return 0.5 * (erf((d + h / 2) / LH) - erf((d - h / 2) / LH))
 
 
 def hermite(M, y):
@@ -51,10 +67,10 @@ def green(xe, xo, w, kind):
 
 def gill_test():
     """G1: 시험 가열 (cos², 1 K 일정)에 대한 화면 격자(400칸 × 179줄)의 u′, v′, ε_a p′ + F_aD₀. G2: 사영 계수의 닫힌 꼴"""
-    L = P['L']; x = (np.arange(NX) + 0.5) * DXA; xe = (I0 + np.arange(NX + 1)) * DXA / LS; xo = (np.arange(NA) + 0.5) * DXA / LS
+    L = P['L']; x = (np.arange(NX) + 0.5) * DXA; xe = np.arange(NA + 1) * DXA / LS; xo = (np.arange(NA) + 0.5) * DXA / LS
     G0, G2 = green(xe, xo, None, 0), green(xe, xo, None, 2); Y = (-4.45e6 + 5e4 * np.arange(179))[:, None] / LS; e = np.exp(-Y * Y / 4); out = []
     for T in (np.where(abs(x - 0.7 * L) < 0.3 * L, np.cos(np.pi * (x - 0.7 * L) / (0.6 * L)) ** 2, 0), np.ones(NX)):
-        q0, q2 = (G0 @ T)[None], (G2 @ T)[None]; F = np.zeros(NA); F[I0:I0 + NX] = T; F = F[None]
+        F = np.zeros(NA); F[I0:I0 + NX] = T; F = smooth_cells(F, DXA); q0, q2 = (G0 @ F)[None], (G2 @ F)[None]; F = F[None]
         u = 0.5 * q0 * e + 0.5 * q2 * (Y * Y - 3) * e; v = (F + 4 * EPSA * q2) * Y * e; p = 0.5 * q0 * e + 0.5 * q2 * (Y * Y + 1) * e
         out.append([a.ravel().tolist() for a in (u, v, EPSA * p + F * e)])
     lam = P['c'] / CA; rho = (1 - lam) / (1 + lam); ga, gb = np.zeros(61), np.zeros(61)
@@ -81,9 +97,9 @@ class Model:
         s.nx = nx; s.dx = p['L'] / nx; s.x = (np.arange(nx) + 0.5) * s.dx; X = s.x / p['L']
         s.A = np.exp(-((X - p['x0']) / p['Lx']) ** 2); s.gam = p['eps'] * p['gE'] * 0.5 * (1 + np.tanh((X - 0.5) / 0.1))
         s.box = (X > 0.6) & (X < 0.9)
-        if atm == 'gill':                                                           # T(x)의 칸 → 대양 칸 중심의 q₀, q₂
-            xe = (I0 * DXA + np.arange(nx + 1) * s.dx) / LS; xo = (I0 * DXA + s.x) / LS
-            s.G0 = s._green_fast(xe, xo, 0); s.G2 = s._green_fast(xe, xo, 2)
+        if atm == 'gill':                                                           # T(x)의 칸 → 평활한 가열 (대기 NR칸) → 대양 칸 중심의 q₀, q₂
+            Lr = 2 * np.pi * A_E; re = np.arange(NR + 1) * Lr / NR; S = smooth_erf(0.5 * (re[1:] + re[:-1]), I0 * DXA + np.arange(nx + 1) * s.dx, Lr)
+            xo = (I0 * DXA + s.x) / LS; s.G0 = s._green_fast(re / LS, xo, 0) @ S; s.G2 = s._green_fast(re / LS, xo, 2) @ S
 
     @staticmethod
     def _green_fast(xe, xo, kind):

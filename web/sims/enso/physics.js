@@ -1,5 +1,5 @@
 // 엘니뇨·라니냐: 적도 β평면 1.5층 해양(장파 근사, 켈빈파와 로스비파로 전개) + 적도 해수면 온도 + 대기(통계 대기 또는 Gill 대기).
-// 명세 docs/specs/09-enso.md (2026-12-21 개정). 단위 SI
+// 명세 docs/specs/09-enso.md (2026-12-22 개정 초안 3). 단위 SI
 export const DAY = 86400, YEAR = 365 * DAY;
 const AE = 6.371e6, OM = 7.292e-5;
 export const BETA = 2 * OM / AE;                     // β = 2Ω/a [m⁻¹ s⁻¹] (해양과 대기에 같은 값)
@@ -9,6 +9,7 @@ export const DEG = AE * Math.PI / 180;               // 경도·위도 1°의 �
 export const P = {
   H: 150, c: 2.5, beta: BETA, rho: 1025, r: 1 / (2.5 * YEAR), L: NX * DXA, eps: 1 / (60 * DAY), gE: 0.15, hs: 40, x0: 0.5, Lx: 0.15, Ly: 9e5, yav: 2e5, kick: 60 * DAY,
   ca: 30, alpha: 1 / (2 * DAY), kappa: 0.0187,       // Gill 대기: 중력파 속도 [m/s], 감쇠율 [s⁻¹], 선형 항력 2ρ_aC_D|ū| [N m⁻² (m/s)⁻¹]
+  Lh: 5e5,                                           // Gill 가열의 동서 평활 e-배 반폭 [m] (명세 '가열의 동서 평활')
   muS: 0.0187, muG: 0.00622,                         // 기준 결합 세기 [N/m²/K] (명세 '기준 결합 세기': 독립 고유값에서 성장률 0.30/년)
 };
 export const RE = Math.sqrt(P.c / P.beta);           // 해양 변형반경 [m]
@@ -38,16 +39,18 @@ export class Enso {
     const A = () => Array.from({ length: N + 2 }, () => new Float64Array(nx)); this.s = A(); this.k = A(); this.w = A(); // [q₀, R₁, R₃, …, T]
     this.tr = Array.from({ length: M }, () => new Float64Array(nx)); this.Fm = Array.from({ length: N + 1 }, () => new Float64Array(nx)); // 응력의 ψ_m 성분(×k), 모드별 강제
     const na = this.na; this.Fa = new Float64Array(na); this.q0 = new Float64Array(na); this.q2 = new Float64Array(na); this.c0 = new Float64Array(na); this.c2 = new Float64Array(na);
+    const Mh = Math.ceil(3 * P.Lh / this.dx), w = Float64Array.from({ length: 2 * Mh + 1 }, (_, k) => Math.exp(-(((k - Mh) * this.dx / P.Lh) ** 2))), sw = w.reduce((a, b) => a + b); this.wh = w.map(v => v / sw); this.Tt = new Float64Array(na); // 평활 가중치 w_{−M} … w_M
     this.gx = Float64Array.from({ length: na }, (_, i) => (i + 0.5) * this.dx); // 칸 중심의 동쪽 거리 (경도 0°에서) [m]
     this.f = new Float64Array(nx + 1); this.he = new Float64Array(nx); this.yc = Float64Array.from({ length: 2 * YMAX / DY + 1 }, (_, j) => -YMAX + j * DY); this.psi = Array.from(this.yc, y => hermite(M, y / RE)); this.hist = []; this.log();
   }
   TE(T = this.s.at(-1)) { let a = 0; for (const i of this.box) a += T[i]; return a / this.box.length; }
   /** 초기 바람과 계속 부는 바람 [N/m²] (통계 대기의 모양) */
   kick(t = this.t) { return (t < P.kick ? this.q.tb : 0) + this.q.steady; }
-  /** Gill 정상해: 대양 칸의 F = T [K]에 대한 400칸(격자를 줄이면 그 배수) 중심의 q₀, q₂. ints면 칸 적분 ∫q dX도 c0, c2에 둔다 (명세 G1, G2)
+  /** Gill 정상해: 대양 칸의 T [K]를 동서로 평활한 가열 F_a에 대한 400칸(격자를 줄이면 그 배수) 중심의 q₀, q₂. ints면 칸 적분 ∫q dX도 c0, c2에 둔다 (명세 G1, G2)
    *  켈빈파 dq₀/dX + εq₀ = −F는 동쪽으로, 로스비파 dq₂/dX − 3εq₂ = F는 서쪽으로 칸마다 정확히 적분하고 주기 조건으로 시작값을 정한다 */
   solveGill(T, ints = false) {
-    const { na, i0, nx, Fa: F, q0, q2, c0, c2 } = this, d = this.dx / LS; F.fill(0); for (let i = 0; i < nx; i++) F[i0 + i] = T[i];
+    const { na, i0, nx, Fa: F, q0, q2, c0, c2, Tt, wh } = this, d = this.dx / LS, M = (wh.length - 1) / 2; Tt.fill(0); for (let i = 0; i < nx; i++) Tt[i0 + i] = T[i];
+    for (let c = 0; c < na; c++) { let a = 0; for (let k = -M; k <= M; k++) a += wh[k + M] * Tt[(c - k + na) % na]; F[c] = a; } // F_a,c = Σ w_k T̃_{c−k} (주기)
     for (const [k, out, ci, dir] of [[EPSA, q0, c0, 1], [3 * EPSA, q2, c2, -1]]) {
       const E = Math.exp(-k * d), Eh = Math.exp(-k * d / 2), at = j => dir > 0 ? j : na - 1 - j; let q = 0;
       for (let j = 0; j < na; j++) { const f = F[at(j)] / k; q = (q + f) * E - f; }            // 시작값 0에서 한 바퀴 돈 값
