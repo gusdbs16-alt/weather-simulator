@@ -519,12 +519,13 @@ export class Flow {
 
   /**
    * 압력 풀이의 수렴 (B2b). rhs: 우변 (길이 N, 주지 않으면 지금 상태에서 RK 첫 단계의 예측까지 계산해 얻은 우변).
-   * 반환: 되풀이마다의 잔차 2-노름 (처음 값 포함). 상태를 바꾸므로 시험 끝에만 쓴다
+   * 반환: 되풀이마다의 잔차 2-노름 (처음 값 포함). 풀기 전의 우변은 this.rhs0에 남긴다. 상태를 바꾸므로 시험 끝에만 쓴다
    */
   async convergence(nmax = 15, rhs = null) {
     const run = (c, k, q) => this.run(c, k, q);
     if (rhs) { this.dev.queue.writeBuffer(this.b.R, 0, rhs); this.dev.queue.writeBuffer(this.b.A, 8 * this.N, new Float32Array(this.N)); }
     else this.pass(c => { run(c, 'save'); run(c, 'strain'); run(c, 'nut'); run(c, 'stress'); run(c, 'flux'); if (this.inflow) run(c, 'outflow', 0); run(c, 'pred', 0); if (this.inflow) { run(c, 'qsum'); run(c, 'qfix'); } run(c, 'rhs', 0); });
+    this.rhs0 = await this.readBuf('R', 0, this.N);
     const out = [], r2 = async () => Math.sqrt((await this.readBuf('X', 11, 1))[0]);
     this.pass(c => { this.vcycle(c); run(c, 'dotrz'); run(c, 'scal2f'); run(c, 'pupdf'); }); out.push(await r2());
     for (let i = 0; i < nmax; i++) { this.pass(c => { run(c, 'ap'); run(c, 'scal1'); run(c, 'xr'); this.vcycle(c); run(c, 'dotrz'); run(c, 'scal2'); run(c, 'pupd'); }); out.push(await r2()); }

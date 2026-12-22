@@ -12,6 +12,7 @@ export async function open() {
   return dev;
 }
 export async function close() { if (dev) { await dev.queue.onSubmittedWorkDone(); dev.destroy(); dev = undefined; await new Promise(ok => setTimeout(ok, 100)); } }
+export const adapter = async () => { const a = await retry(g => g.requestAdapter({ powerPreference: 'high-performance' })); if (!a) throw new Error('WebGPU 어댑터가 없습니다'); return `${a.info.vendor} ${a.info.description || a.info.architecture}`.trim(); };
 export const check = async () => { await dev.queue.onSubmittedWorkDone(); if (failed) throw new Error('WebGPU 오류: ' + failed); };
 export async function flow(s, opt) { const f = new Flow(await open(), s, opt); await check(); return f; }
 const fill = (n, v) => Array(n).fill(v);
@@ -73,20 +74,22 @@ export async function poiseuille(normal = 'y', dn = fill(16, 4)) {
 export function rng(seed = 1) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 /**
- * B2b: 압력 풀이의 수렴. s: setup()의 결과, kind: 'smooth' (cos(πx/L_x)) | 'random'. 우변은 부피 적분 꼴이고 유체 셀 합이 0이다.
+ * B2b: 압력 풀이의 수렴. s: setup()의 결과, kind: 'smooth' (cos(πx/L_x)) | 'random' | { init: [u, v, w], uc } (이 상태에서 RK 첫 단계의 예측까지 계산해 얻은 운용 중의 우변).
+ * 시험용 우변은 부피 적분 꼴이고 유체 셀 합이 0이다.
  * 반환: 되풀이마다의 잔차 2-노름(켤레기울기법이 갱신해 가는 잔차), 5~15번째 되풀이의 감소 비의 기하평균 rate,
  * 마지막 해로 배정밀도에서 다시 계산한 잔차 ‖b − Aφ‖/‖b‖ (fin)와 후방 오차 ‖b − Aφ‖/‖|A||φ|‖ (back; 단정밀도 해가 실제로 닿은 정확도)
  */
 export async function pressure(s, kind = 'smooth', nmax = 15, opt = {}) {
-  const f = await flow(s, { nit: 1, ...opt }), { N, nx, ny, nz } = s, b = new Float32Array(N), rnd = rng(7), Lx = s.xf[nx] - s.xf[0]; let sum = 0, cnt = 0;
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+  const op = typeof kind === 'object', f = await flow(s, { nit: 1, ...(op ? { dt: P.DT, ...force(s, 0, P.US0), uc: kind.uc } : {}), ...opt }), { N, nx, ny, nz } = s, rnd = rng(7), Lx = s.xf[nx] - s.xf[0]; let sum = 0, cnt = 0, b = new Float32Array(N);
+  if (!op) for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const c = i + nx * (j + ny * k); if (!s.mask[c]) continue;
     b[c] = s.dx[i] * s.dy[j] * s.dz[k] * (kind === 'smooth' ? Math.cos(Math.PI * (s.xc[i] - s.xf[0]) / Lx) : rnd() - 0.5); sum += b[c]; cnt++;
   }
-  let vol = 0; for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (s.mask[i + nx * (j + ny * k)]) vol += s.dx[i] * s.dy[j] * s.dz[k];
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const c = i + nx * (j + ny * k); if (s.mask[c]) b[c] -= sum * s.dx[i] * s.dy[j] * s.dz[k] / vol; }
-  f.load(new Float32Array(N), new Float32Array(N), new Float32Array(N));
-  const r = await f.convergence(nmax, b), ph = await f.readBuf('A', 2 * N, N); await check(); f.destroy();
+  let vol = 0; if (!op) for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (s.mask[i + nx * (j + ny * k)]) vol += s.dx[i] * s.dy[j] * s.dz[k];
+  if (!op) for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const c = i + nx * (j + ny * k); if (s.mask[c]) b[c] -= sum * s.dx[i] * s.dy[j] * s.dz[k] / vol; }
+  if (op) f.load(...kind.init); else f.load(new Float32Array(N), new Float32Array(N), new Float32Array(N));
+  const r = await f.convergence(nmax, op ? null : b); if (op) b = f.rhs0;
+  const ph = await f.readBuf('A', 2 * N, N); await check(); f.destroy();
   const [cx, cy, cz] = s.levels[0].c, sh = s.levels[0].shift || 0, nb = (i, j, k) => {
     if (k < 0 || k >= nz) return -1; if (i < 0) { if (!s.perx) return -1; i += nx; j -= sh; } else if (i >= nx) { if (!s.perx) return -1; i -= nx; j += sh; }
     return i + nx * (((j % ny) + ny) % ny + ny * k);
@@ -106,7 +109,7 @@ export async function pressure(s, kind = 'smooth', nmax = 15, opt = {}) {
 
 // ── 난류 경계층: 선행 영역과 본 영역 ─────────────────────────────────────────────────
 const rad = d => d * Math.PI / 180, force = (s, dir, us) => { const f = us * us / s.zf[s.nz]; return { fx: f * Math.cos(rad(dir)), fy: f * Math.sin(rad(dir)) }; };
-const driver = g => P.setup(P.driverGrid(g), { perx: true, shift: g.dy.length / 3 });
+export const driver = g => P.setup(P.driverGrid(g), { perx: true, shift: g.dy.length / 3 });
 /** 수평 평균 (층마다) */
 const layers = (a, s) => { const nh = s.nx * s.ny, o = new Float64Array(s.nz); for (let k = 0; k < s.nz; k++) { let m = 0; for (let q = 0; q < nh; q++) m += a[q + nh * k]; o[k] = m / nh; } return o; };
 /** 초기조건: 풍향 dir의 로그 법칙 분포에 풍속의 amp배 크기의 무작위 섭동 */
@@ -153,6 +156,19 @@ export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = nul
   f.destroy(); return out;
 }
 
+/**
+ * 선행 영역이 내보내는 면(본 영역의 유입)의 시간열을 파일에 쓴다 (OpenFOAM 비교의 유입, B6). 결합 계산과 같은 상태·같은 코드이므로 같은 값이다.
+ * every 단계마다 한 번, u, v, w 각 NY·NZ개 (Float32). 처음(t = 0) 값도 쓴다. 반환: 표본 수
+ */
+export async function planes({ dir = 0, state, T = P.T_ADJ + P.T_AVG, every = 5, file, far = 1, nit, emit = 0 }) {
+  const g = P.mainGrid({ far }), s = driver(g), f = await flow(s, { dt: P.DT, ...force(s, dir, P.US0), nit, emit }), NP = s.ny * s.nz, n = Math.round(T / P.DT / every), fd = fs.openSync(file, 'w');
+  const st = readState(state, s.N); f.load(...st); f.par.emitOn = true;
+  const first = new Float32Array(3 * NP); for (let q = 0; q < NP; q++) for (let a = 0; a < 3; a++) first[a * NP + q] = st[a][emit + s.nx * q];
+  fs.writeSync(fd, Buffer.from(first.buffer));
+  for (let i = 0; i < n; i++) { f.step(every); const a = await f.readBuf('X', f.o.EM, 3 * NP); fs.writeSync(fd, Buffer.from(a.buffer, a.byteOffset, a.byteLength)); if (i % 200 === 199) await guard(f, {}, '선행 영역'); }
+  fs.closeSync(fd); f.destroy(); return { n: n + 1, dt: every * P.DT };
+}
+
 /** 선행 영역의 상태를 x 방향으로 되풀이해 본 영역을 채운다 (x 주기 경계를 넘을 때마다 y로 shift칸 어긋남). 닫힌 면은 0 */
 export function fillMain(sm, sd, st, emit = 0) {
   const { nx, ny, nz, N } = sm, out = [0, 1, 2].map(() => new Float32Array(N)), h = sd.dx[0];
@@ -166,7 +182,7 @@ export function fillMain(sm, sd, st, emit = 0) {
   return out;
 }
 /** 영역 평균 풍속의 x 성분 (유출면의 대류 속도 U_c) */
-const bulk = (u, s) => { const m = layers(u, s); let q = 0; for (let k = 0; k < s.nz; k++) q += m[k] * s.dz[k]; return q / s.zf[s.nz]; };
+export const bulk = (u, s) => { const m = layers(u, s); let q = 0; for (let k = 0; k < s.nz; k++) q += m[k] * s.dz[k]; return q / s.zf[s.nz]; };
 
 /**
  * 선행 영역과 본 영역을 함께 적분한다. p: 건물 배치 ({ layout, H, W, S }, null이면 건물 없음), state: 선행 영역의 저장된 상태.

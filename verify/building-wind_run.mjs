@@ -1,5 +1,5 @@
 // 빌딩풍 계산 하나를 돌려 결과를 JSON으로 내보낸다 (그래픽카드를 쓰는 프로세스). 사용: node verify/building-wind_run.mjs '{"kind":"tg",...}'
-// kind: tg (B1, B1b) | po (B3) | pr (B2b) | spin (선행 영역: B3b, B3c) | main (본 영역) | sym (B5) | scale (B11)
+// kind: adapter | tg (B1, B1b) | po (B3) | pr (B2b) | spin (선행 영역: B3b, B3c) | planes (유입면 시간열) | main (본 영역) | sym (B5) | scale (B11)
 import * as T from '../tests/building-wind.mjs';
 const q = JSON.parse(process.argv[2]), P = T.P, note = m => process.stderr.write(m + '\n'), r4 = a => Array.from(a, x => +x.toPrecision(5));
 const VAR = [2, 2, 2, 3, 3, 4, 4, 5, 6, 6, 5, 4, 4, 3, 3, 2, 2, 2, 2]; // B3의 2~6 m 격자 (합 64 m)
@@ -7,8 +7,14 @@ const layout = name => name === 'drv' ? P.setup(P.driverGrid(P.mainGrid()), { pe
 let out;
 if (q.kind === 'tg') { const S = T.STRETCH, g = k => k ? S[k] : null; out = await T.taylorGreen(q.plane, q.n, g(q.da), g(q.db), q.dtf ?? 1); }
 else if (q.kind === 'po') out = await T.poiseuille(q.normal, q.vary ? VAR : undefined);
-else if (q.kind === 'pr') { const r = await T.pressure(layout(q.grid), q.rhs); out = { rate: r.rate, back: r.back, fin: r.fin, r: r.r }; }
+else if (q.kind === 'adapter') out = await T.adapter();
+else if (q.kind === 'pr') { // rhs: 'smooth' | 'op' (state에서 시작한 운용 중의 우변)
+  const s = layout(q.grid); let kind = q.rhs;
+  if (q.rhs === 'op') { const sd = T.driver(P.mainGrid()), st = T.readState(q.state, sd.N); kind = q.grid === 'drv' ? { init: st } : { init: T.fillMain(s, sd, st), uc: T.bulk(st[0], sd) }; }
+  const r = await T.pressure(s, kind); out = { rate: r.rate, back: r.back, fin: r.fin, r: r.r };
+}
 else if (q.kind === 'spin') out = await T.precursor({ ...q, note });
+else if (q.kind === 'planes') out = await T.planes(q);
 else if (q.kind === 'sym') out = await T.symmetry(q);
 else if (q.kind === 'scale') out = await T.scaling(q);
 else if (q.kind === 'main') {
