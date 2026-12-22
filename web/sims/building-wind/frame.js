@@ -19,3 +19,21 @@ export function unpack(j) {
   for (let i = 0; i < n; i++) { R[i] = a[i] / 255 * RMAX; u[i] = (b[i] / 255 - 0.5) * 2 * RMAX * j.s0; v[i] = (c[i] / 255 - 0.5) * 2 * RMAX * j.s0; }
   return { nx: j.nx, ny: j.ny, xc: Float64Array.from({ length: j.nx }, (_, i) => j.x0 + i * j.h), yc: Float64Array.from({ length: j.ny }, (_, i) => j.y0 + i * j.h), R, u, v };
 }
+/** 연직 단면의 높이 한계 [m]와 풍속의 한계 (S₀의 배수) */
+export const ZTOP = 200, SMAX = 3;
+/**
+ * y = 0 연직 단면의 평균 바람을 화면용으로 줄여 담는다. u, w: 셀 중심 값 (nx0 × nz0, m/s), xc, zc: 셀 중심, s0: 풍속비의 분모.
+ * x는 VIEW의 범위, z는 ZTOP 아래만. u/s0, w/s0은 ±SMAX를 8비트로 (간격 0.024)
+ */
+export function packSection(u, w, xc, zc, s0) {
+  const I = [...xc.keys()].filter(i => xc[i] > VIEW.x[0] && xc[i] < VIEW.x[1]), K = [...zc.keys()].filter(k => zc[k] < ZTOP), nx = I.length, nz = K.length, n0 = xc.length;
+  const a = new Uint8Array(nx * nz), b = new Uint8Array(nx * nz), q = x => Math.round(Math.min(Math.max(x / s0 / (2 * SMAX) + 0.5, 0), 1) * 255);
+  K.forEach((k, d) => I.forEach((i, c) => { a[c + nx * d] = q(u[i + n0 * k]); b[c + nx * d] = q(w[i + n0 * k]); }));
+  return { nz, z: K.map(k => +zc[k].toFixed(2)), u: b64(a), w: b64(b) };
+}
+/** packSection()의 결과(j.sec)와 평면의 격자 → { nx, nz, xc, zc, u, w (m/s) } */
+export function unpackSection(j) {
+  const s = j.sec, n = j.nx * s.nz, u = new Float32Array(n), w = new Float32Array(n), a = raw(s.u), b = raw(s.w);
+  for (let i = 0; i < n; i++) { u[i] = (a[i] / 255 - 0.5) * 2 * SMAX * j.s0; w[i] = (b[i] / 255 - 0.5) * 2 * SMAX * j.s0; }
+  return { nx: j.nx, nz: s.nz, xc: Float64Array.from({ length: j.nx }, (_, i) => j.x0 + i * j.h), zc: Float64Array.from(s.z), u, w };
+}
