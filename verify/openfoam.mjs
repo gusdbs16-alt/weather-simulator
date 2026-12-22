@@ -32,6 +32,7 @@ export function grading(d) {
  * 유입 자료(constant/boundaryData/inlet)는 inflow()가 따로 쓴다
  */
 export function writeCase(dir, s, q) {
+  const ck = +((s.cs ** 2 * Math.sqrt(1.048)) ** (2 / 3)).toFixed(6); // c_s² = Ck (Ck/Ce)^½, Ce = 1.048
   const { nx, ny, nz } = s, x0 = s.xf[0], x1 = s.xf[nx], y0 = s.yf[0], y1 = s.yf[ny], z1 = s.zf[nz], W = (f, t) => { fs.mkdirSync(path.dirname(`${dir}/${f}`), { recursive: true }); fs.writeFileSync(`${dir}/${f}`, t); };
   W('system/blockMeshDict', `${head('dictionary', 'blockMeshDict')}
 scale 1;
@@ -102,7 +103,15 @@ boundaryField {
   W('constant/transportProperties', `${head('dictionary', 'transportProperties')}\ntransportModel Newtonian;\nnu 1.5e-05;\n`);
   W('constant/turbulenceProperties', `${head('dictionary', 'turbulenceProperties')}
 simulationType LES;
-LES { LESModel Smagorinsky; turbulence on; printCoeffs on; delta cubeRootVol; cubeRootVolCoeffs { deltaCoeff 1; } }
+// 아격자 모형을 이 모델과 맞춘다: ν_t = (c_s Δ)²|S|에서 c_s² = Ck (Ck/Ce)^½, Δ = min(셀의 가장 긴 변, (κ/c_s) × 벽 거리).
+// maxDeltaxyz는 셀 중심에서 면 중심까지의 가장 먼 거리이므로 계수 2를 곱해 변의 길이로 만든다
+LES {
+  LESModel Smagorinsky; turbulence on; printCoeffs on;
+  SmagorinskyCoeffs { Ck ${ck}; Ce 1.048; }
+  kappa 0.4;
+  delta Prandtl;
+  PrandtlCoeffs { delta maxDeltaxyz; maxDeltaxyzCoeffs { deltaCoeff 2; } Cdelta ${s.cs}; }
+}
 `);
   W('constant/fvOptions', `${head('dictionary', 'fvOptions')}
 drive { type vectorSemiImplicitSource; selectionMode all; volumeMode specific; sources { U ((${q.fx} ${q.fy} 0) 0); } }
@@ -114,6 +123,7 @@ divSchemes { default none; div(phi,U) Gauss LUST grad(U); div((nuEff*dev2(T(grad
 laplacianSchemes { default Gauss linear corrected; }
 interpolationSchemes { default linear; }
 snGradSchemes { default corrected; }
+wallDist { method meshWave; }
 `);
   W('system/fvSolution', `${head('dictionary', 'fvSolution')}
 solvers {
