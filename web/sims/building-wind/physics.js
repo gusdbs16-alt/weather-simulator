@@ -1,0 +1,153 @@
+// 빌딩풍(명세 docs/specs/22-building-wind.md)의 격자, 건물 배치, 막힌 셀, 혼합 길이, 이류 차수, 다중격자 단계.
+// 계산은 gpu.js (그래픽카드)가 한다. 이 파일은 계산에 쓸 표를 배정밀도로 만든다.
+// 셀 번호 c = i + nx (j + ny k). 속도 u, v, w는 셀의 서쪽·남쪽·아래 면의 값이다.
+
+export const KAPPA = 0.4, CS = 0.1, Z0G = 0.03, Z0B = 0.01, US0 = 0.5, DT = 0.1, D = 40, ZE = 2.5, T_ADJ = 300, T_AVG = 1200;
+export const H_LIST = [20, 40, 60, 80, 100, 120], W_LIST = [40, 56, 72], S_LIST = [16, 24, 40, 64];
+
+const geo = (n, r, cap, d0 = 4) => { const a = []; let d = d0; for (let i = 0; i < n; i++) { d = Math.min(d * r, cap); a.push(d); } return a; };
+const sum = a => a.reduce((s, x) => s + x, 0), fill = (n, v) => Array(n).fill(v);
+const split = (d, m) => d.flatMap(x => fill(m, x / m));
+
+/**
+ * 본 영역의 격자 간격 [m]. m: 모든 간격을 1/m로 (B8), far: 옆·위·하류의 칸 수를 늘리는 배수 (B9), up: 상류의 칸 수 (B7은 줄인다)
+ * 반환: { dx, dy, dz, x0, y0 } — x0, y0는 영역의 서쪽·남쪽 끝 좌표. 건물 중심이 (0, 0)
+ */
+export function mainGrid({ m = 1, far = 1, up = 48 } = {}) {
+  const us = geo(up, 1.08, 8).reverse(), dn = geo(Math.round(40 * far), 1.08, 16), ny = 2 * Math.round(96 * far);
+  const dz = [1, 1, 1, 1.1, 1.3, 1.5, 1.8, 2.2, 2.6, 3.0, 3.5, ...fill(29, 4), ...geo(Math.round(24 * far), 1.1, 16)];
+  return { dx: split([...us, ...fill(104, 4), ...dn], m), dy: fill(ny * m, 4 / m), dz: split(dz, m), x0: -160 - sum(us), y0: -2 * ny };
+}
+/** 선행 영역: x는 8 m 균일 64칸, y와 z는 본 영역과 같다 */
+export function driverGrid(main) { return { dx: fill(64, 8), dy: main.dy, dz: main.dz, x0: 0, y0: main.y0 }; }
+
+/** 건물 상자 목록 [{ x0, x1, y0, y1, h }]. p: { layout: 'single' | 'two' | 'podium' | 'array', H, W, S } */
+export function boxes(p) {
+  const { layout = 'single', H = 80, W = 40, S = 24 } = p, b = (xc, yc, wx, wy, h) => ({ x0: xc - wx / 2, x1: xc + wx / 2, y0: yc - wy / 2, y1: yc + wy / 2, h });
+  if (layout === 'none') return [];
+  if (layout === 'single') return [b(0, 0, D, W, H)];
+  if (layout === 'two') return [b(0, (S + W) / 2, D, W, H), b(0, -(S + W) / 2, D, W, H)];
+  if (layout === 'podium') return [b(0, 0, D + 40, W + 40, 20), b(0, 0, D, W, H)];
+  if (layout === 'array') { const a = []; for (const m of [-1, 0, 1]) for (const n of [-1, 0, 1]) a.push(b(32 + m * (W + S), n * (W + S), W, W, H)); return a; }
+  throw new Error(`배치 ${layout}`);
+}
+
+const faces = (d, o) => { const f = [o]; for (const x of d) f.push(f[f.length - 1] + x); return f; };
+
+/**
+ * 계산에 쓸 표를 만든다.
+ * g: { dx, dy, dz, x0, y0 }, opt: { boxes, perx (x 주기), wall: 0 미끄럼 | 1 점착 | 2 로그 법칙, cs, z0g, z0b, solid(i, j, k) (시험용 막힌 셀) }
+ * 반환: { nx, ny, nz, dx, dy, dz, xf, yf, zf, xc, yc, zc, perx, mask (Uint8Array, 1 = 유체), l2 (혼합 길이², Float32Array), flags (Uint32Array), levels }
+ */
+export function setup(g, opt = {}) {
+  const { dx, dy, dz } = g, nx = dx.length, ny = dy.length, nz = dz.length, N = nx * ny * nz, perx = !!opt.perx, bx = opt.boxes || [];
+  const xf = faces(dx, g.x0 || 0), yf = faces(dy, g.y0 || 0), zf = faces(dz, 0), mid = f => f.slice(1).map((x, i) => 0.5 * (x + f[i]));
+  const xc = mid(xf), yc = mid(yf), zc = mid(zf), cs = opt.cs ?? CS, z0g = opt.z0g ?? Z0G, z0b = opt.z0b ?? Z0B, wall = opt.wall ?? 2;
+  const mask = new Uint8Array(N).fill(1), id = (i, j, k) => i + nx * (j + ny * k);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    if (bx.some(b => xc[i] > b.x0 && xc[i] < b.x1 && yc[j] > b.y0 && yc[j] < b.y1 && zc[k] < b.h) || opt.solid?.(i, j, k)) mask[id(i, j, k)] = 0;
+  }
+  for (const b of bx) for (const [f, v] of [[xf, b.x0], [xf, b.x1], [yf, b.y0], [yf, b.y1], [zf, b.h]]) if (!f.some(x => Math.abs(x - v) < 1e-6)) throw new Error(`건물 면 ${v} m가 격자 면과 맞지 않습니다`);
+  // 셀이 유체인가. 영역 밖: z는 벽(막힘), y는 주기, x는 주기이거나 열린 경계(밖 = 2)
+  const cell = (i, j, k) => {
+    if (k < 0 || k >= nz) return 0;
+    if (i < 0 || i >= nx) { if (!perx) return 2; i = (i + nx) % nx; }
+    return mask[id(i, (j + ny) % ny, k)];
+  };
+  // 혼합 길이: 1/l² = 1/(c_s Δ)² + 1/[κ(d + z₀)]². 미끄럼 벽(wall 0)과 해석해 시험에서는 벽 거리를 쓰지 않는다
+  const l2 = new Float32Array(N);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const c = id(i, j, k); if (!mask[c]) continue;
+    const del = Math.cbrt(dx[i] * dy[j] * dz[k]); let inv = 1 / (cs * del) ** 2;
+    if (wall === 2) {
+      let d = zc[k], z0 = z0g;
+      for (const b of bx) { const e = Math.hypot(Math.max(b.x0 - xc[i], 0, xc[i] - b.x1), Math.max(b.y0 - yc[j], 0, yc[j] - b.y1), Math.max(zc[k] - b.h, 0)); if (e < d) { d = e; z0 = z0b; } }
+      inv += 1 / (KAPPA * (d + z0)) ** 2;
+    }
+    l2[c] = cs > 0 ? 1 / inv : 0;
+  }
+  // 면의 상태. 0: 닫힘(법선 속도 0), 1: 열림, 2: 경계에서 주어지는 값. a: 방향 (0 x, 1 y, 2 z). 셀 (i, j, k)의 낮은 쪽 면
+  const E = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const face = (a, i, j, k) => { const p = cell(i - E[a][0], j - E[a][1], k - E[a][2]), q = cell(i, j, k); return p === 2 ? (q === 1 ? 2 : 0) : q === 2 ? (p === 1 ? 2 : 0) : p && q ? 1 : 0; };
+  // 보간에 쓸 수 있는 값인가: 양쪽 셀이 모두 막혔거나 영역 밖이면 쓰지 않는다
+  const valid = (a, i, j, k) => { const p = cell(i - E[a][0], j - E[a][1], k - E[a][2]), q = cell(i, j, k); return (p === 1 || q === 1); };
+  // flags: 비트 0~17 이류 플럭스의 차수, 18 유체 셀, 19~21 낮은 쪽 x·y·z면이 열림 (2²⁴보다 작아 단정밀도 실수로 정확히 담긴다)
+  // 이류 플럭스의 차수 (0 없음, 1 두 점, 2 네 점, 3 여섯 점). 성분 a를 방향 b로 나르는 플럭스 번호 3a + b, 2비트씩.
+  // b = a: 셀 중심 (q0 = 셀의 낮은 쪽 면, q1 = 높은 쪽 면). b ≠ a: 셀의 낮은 쪽 모서리 (q0 = b 방향 앞 셀의 값, q1 = 이 셀의 값)
+  const flags = new Uint32Array(N);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let f = mask[id(i, j, k)] << 18;
+    for (let a = 0; a < 3; a++) {
+      f |= (face(a, i, j, k) === 1 ? 1 : 0) << (19 + a);
+      for (let b = 0; b < 3; b++) {
+        const e = E[b], o = a === b ? 1 : 0, at = m => [a, i + (m + o) * e[0], j + (m + o) * e[1], k + (m + o) * e[2]]; // m = −1이 q0, 0이 q1
+        // 나르는 속도가 구조적으로 0이면 플럭스가 없다
+        let mov;
+        if (a === b) mov = face(a, i, j, k) || face(a, i + e[0], j + e[1], k + e[2]);
+        else mov = face(b, i, j, k) || face(b, i - E[a][0], j - E[a][1], k - E[a][2]);
+        let ord = 0;
+        if (mov && valid(...at(-1)) && valid(...at(0))) {
+          ord = 1;
+          if (valid(...at(-2)) && valid(...at(1))) { ord = 2; if (valid(...at(-3)) && valid(...at(2))) ord = 3; }
+        }
+        f |= ord << (2 * (3 * a + b));
+      }
+    }
+    flags[id(i, j, k)] = f;
+  }
+  // 압력 연산자: 낮은 쪽 면의 열린 넓이. 주어지는 경계면(유입·유출)은 노이만이므로 0
+  const ar = [0, 1, 2].map(() => new Float64Array(N)), dd = [dx, dy, dz];
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const c = id(i, j, k), A = [dy[j] * dz[k], dx[i] * dz[k], dx[i] * dy[j]];
+    for (let a = 0; a < 3; a++) if (face(a, i, j, k) === 1) ar[a][c] = A[a];
+  }
+  const levels = multigrid({ n: [nx, ny, nz], d: dd, ar, per: [perx, true, false] });
+  return { nx, ny, nz, N, dx, dy, dz, xf, yf, zf, xc, yc, zc, perx, wall, cs, z0g, z0b, mask, l2, flags, levels, boxes: bx };
+}
+
+/**
+ * 다중격자 단계. 각 방향에서 이웃 두 칸의 폭 합이 그 단계의 목표 간격(가장 고운 수평 간격 × 2^단계)의 1.3배 이하인 곳만 합친다.
+ * 단계마다 { n, d, per, c: [cx, cy, cz] (낮은 쪽 면의 전도도 = 열린 넓이 ÷ 중심 거리, Float32Array), par: [px, py, pz] (부모 번호), st: [sx, sy, sz] (자식의 시작 번호) }
+ */
+export function multigrid(L0, maxLevels = 12) {
+  const out = [], h0 = Math.min(...L0.d[0], ...L0.d[1]); let L = L0;
+  for (let lev = 0; lev < maxLevels; lev++) {
+    const { n, d, ar, per } = L, [nx, ny, nz] = n, N = nx * ny * nz;
+    const dist = a => d[a].map((x, i) => i > 0 ? 0.5 * (x + d[a][i - 1]) : per[a] ? 0.5 * (x + d[a][n[a] - 1]) : x);
+    const ds = [0, 1, 2].map(dist), c = [0, 1, 2].map(() => new Float32Array(N));
+    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const q = i + nx * (j + ny * k); c[0][q] = ar[0][q] / ds[0][i]; c[1][q] = ar[1][q] / ds[1][j]; c[2][q] = ar[2][q] / ds[2][k];
+    }
+    const lv = { n, d, per, c }; out.push(lv);
+    if (N <= 512) break;
+    const target = h0 * 2 ** (lev + 1);
+    const merge = a => { // 부모 번호와 자식의 시작 번호. 주기 방향은 칸 수를 짝수로 유지한다 (평활의 두 색 나눔)
+      const m = n[a], grp = [];
+      if (per[a] && (m % 2 || m <= 2)) for (let i = 0; i < m; i++) grp.push(1);
+      else {
+        for (let i = 0; i < m;) { const two = i + 1 < m && d[a][i] + d[a][i + 1] <= 1.3 * target; grp.push(two ? 2 : 1); i += two ? 2 : 1; }
+        if (per[a] && grp.length % 2) {
+          let best = -1, w = Infinity;
+          for (let q = 0, i = 0; q + 1 < grp.length; i += grp[q++]) if (grp[q] === 1 && grp[q + 1] === 1 && d[a][i] + d[a][i + 1] < w) { w = d[a][i] + d[a][i + 1]; best = q; }
+          if (best >= 0) grp.splice(best, 2, 2); else grp.splice(grp.indexOf(2), 1, 1, 1);
+        }
+      }
+      const par = new Int32Array(m), st = []; let i = 0;
+      grp.forEach((len, I) => { st.push(i); for (let q = 0; q < len; q++) par[i++] = I; });
+      st.push(m); return { par, st };
+    };
+    const mg = [0, 1, 2].map(merge), nc = mg.map(x => x.st.length - 1);
+    if (nc[0] === nx && nc[1] === ny && nc[2] === nz) break;
+    lv.par = mg.map(x => x.par); lv.st = mg.map(x => Int32Array.from(x.st)); lv.nc = nc;
+    const Nc = nc[0] * nc[1] * nc[2], arc = [0, 1, 2].map(() => new Float64Array(Nc)), dc = mg.map((x, a) => Array.from({ length: nc[a] }, (_, I) => { let s = 0; for (let i = x.st[I]; i < x.st[I + 1]; i++) s += d[a][i]; return s; }));
+    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const q = i + nx * (j + ny * k), I = lv.par[0][i], J = lv.par[1][j], K = lv.par[2][k], Q = I + nc[0] * (J + nc[1] * K);
+      if (i === lv.st[0][I]) arc[0][Q] += ar[0][q]; if (j === lv.st[1][J]) arc[1][Q] += ar[1][q]; if (k === lv.st[2][K]) arc[2][Q] += ar[2][q];
+    }
+    L = { n: nc, d: dc, ar: arc, per };
+  }
+  return out;
+}
+
+/** 중립 로그 법칙의 풍속 [m/s] */
+export const logwind = (z, us = US0, z0 = Z0G) => us / KAPPA * Math.log(z / z0);
