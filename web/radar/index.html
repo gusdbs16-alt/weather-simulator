@@ -40,15 +40,15 @@
     <div><p class="cap">관측된 도플러 속도</p><canvas id="c-vel" role="img" aria-label="레이더가 관측한 도플러 속도 연직 단면"></canvas><canvas class="cb" data-v="vel"></canvas></div>
   </div>
   <div class="pair" id="dual" data-k="S"></div>
-  <p class="figsub" data-k="S">고도각 9개의 관측으로 만든 연직 단면입니다. 검은 실선은 입력한 셀에서 추가 강도가 중심의 절반인 윤곽입니다. 고도는 수평 거리보다 크게 늘려 그렸습니다. 흰색 띠는 빔이 지나지 않는 고도이고, 회색은 신호가 검출 기준보다 약한 영역입니다. 점선은 아래 그래프의 고도각이며, 그림을 누르면 바뀝니다.</p>
+  <p class="figsub" data-k="S">고도각 9개의 관측으로 만든 연직 단면입니다.<br>검은 실선은 입력한 셀에서 추가 강도가 중심의 절반인 윤곽입니다.<br>고도는 수평 거리보다 크게 늘려 그렸습니다.<br>흰색 띠는 빔이 지나지 않는 고도이고, 회색은 신호가 검출 기준보다 약한 영역입니다.<br>점선은 아래 그래프의 고도각이며, 그림을 누르면 바뀝니다.</p>
   <div class="fanv" data-k="K"><div><p class="cap">고도각 2°의 수평 단면</p><canvas id="c-ppi" role="img" aria-label="고도각 2도의 관측과 다섯 연직 단면의 방향"></canvas><p class="cap" style="margin-top:var(--space-lg)">단면별 셀의 최대 반사도</p><canvas id="c-peak" role="img" aria-label="다섯 연직 단면에서 입력한 셀과 관측된 셀의 최대 반사도"></canvas><div class="keys"><span><i style="border-color:var(--series-prev)"></i>입력</span><span><i style="border-color:var(--series-1)"></i>관측</span></div></div><div><p class="cap">연직 단면 5개 (5-RHI): <span id="k-name"></span></p><canvas id="c-rhi" role="img" aria-label="방위각이 다른 연직 단면 다섯 개"></canvas><canvas class="cb" id="k-cb" data-v="ze"></canvas></div></div>
-  <p class="figsub" data-k="K">하나의 강수 셀을 3° 간격의 연직 단면 5개로 나누어 관측한 결과입니다. 검은 실선은 입력한 셀에서 추가 강도가 중심의 절반인 윤곽이므로, 색과 비교하면 관측이 셀의 구조를 얼마나 재현하는지 알 수 있습니다. 윤곽이 없는 단면은 셀의 가장자리를 지납니다. 회색은 신호가 약하여 검출되지 않은 영역, 흰색은 관측하지 않는 영역입니다. 단면을 누르면 아래 그래프의 단면과 고도각(점선)이 바뀝니다.</p>
-  <p class="figsub" data-k="AB">회색은 신호가 검출 기준보다 약하여 관측되지 않은 영역입니다. 도플러 속도는 레이더에서 멀어지는 방향이 양(빨간색)입니다. 점선은 아래 그래프의 고도각이며, 그림을 누르면 바뀝니다.</p>
+  <p class="figsub" data-k="K">하나의 강수 셀을 3° 간격의 연직 단면 5개로 나누어 관측한 결과입니다.<br>검은 실선은 입력한 셀에서 추가 강도가 중심의 절반인 윤곽이므로, 색과 비교하면 관측이 셀의 구조를 얼마나 재현하는지 알 수 있습니다.<br>윤곽이 없는 단면은 셀의 가장자리를 지납니다.<br>회색은 신호가 약하여 검출되지 않은 영역, 흰색은 관측하지 않는 영역입니다.<br>단면을 누르면 아래 그래프의 단면과 고도각(점선)이 바뀝니다.</p>
+  <p class="figsub" data-k="AB">회색은 신호가 검출 기준보다 약하여 관측되지 않은 영역입니다.<br>점선은 아래 그래프의 고도각이며, 그림을 누르면 바뀝니다.</p>
   <section class="reason"><p class="cap">거리에 따른 수신 신호와 검출 기준</p>
     <div class="bar"><label for="beam">고도각</label><input type="range" id="beam" min="0" max="19" step="1" value="9"><output id="o-beam"></output></div>
     <canvas id="c-line" role="img" aria-label="거리에 따른 수신 신호와 검출 기준"></canvas>
     <div class="keys"><span><i style="border-color:var(--series-1)"></i>수신 신호</span><span><i class="dash" style="border-color:var(--series-1)"></i>감쇠와 레이돔 손실이 없을 때의 신호</span><span><i style="border-color:var(--series-2)"></i>검출 기준</span></div>
-    <p class="figsub">수신 신호가 검출 기준보다 큰 거리(옅은 바탕)에서만 강수가 관측됩니다. 검출 기준은 거리가 2배가 될 때마다 약 6 dB 커집니다.</p>
+    <p class="figsub">수신 신호가 검출 기준보다 큰 거리(옅은 바탕)에서만 강수가 관측됩니다.<br>검출 기준은 거리가 2배가 될 때마다 약 6 dB 커집니다.</p>
   </section>
 </section>
 <aside class="side"><h2>실험 변수</h2>
