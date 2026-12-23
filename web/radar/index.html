@@ -52,7 +52,7 @@
   </section>
 </section>
 <aside class="side"><h2>실험 변수</h2>
-  <div class="ctl"><div><label for="radar">레이더</label></div><select id="radar"><option value="A">77 GHz MIMO FMCW</option><option value="B">10.5 GHz 16열 위상배열</option><option value="S">현업 S밴드 이중편파</option><option value="K">SKYLER-2 5-RHI (X밴드)</option></select><small><span id="radar-note"></span> <a href="#radars">레이더의 비교</a></small></div>
+  <div class="ctl"><div><label for="radar">레이더</label></div><select id="radar"><option value="A">W밴드 MIMO FMCW</option><option value="B">X밴드 16열 위상배열</option><option value="S">현업 S밴드 이중편파</option><option value="K">SKYLER-2 5-RHI</option></select><small><span id="radar-note"></span> <a href="#radars">레이더의 비교</a></small></div>
   <div class="ctl" data-k="K"><div><label for="view">표시할 변수</label></div><select id="view"><option value="ze">관측된 반사도</option><option value="vel">관측된 도플러 속도</option><option value="truth">입력한 강수의 반사도</option></select></div>
   <div class="ctl" data-k="A"><div><label for="res">거리 분해능</label></div><select id="res"><option value="A">10 m</option><option value="A25">25 m</option></select></div>
   <div class="ctl" data-k="AB"><div><label for="time">관측 시간</label></div><select id="time"><option value="1">1초</option><option value="10">10초</option><option value="60" selected>1분</option><option value="300">5분</option></select></div>
@@ -68,8 +68,9 @@
   <div class="row"><button type="button" class="btn" id="def">기본값</button></div></aside></div>
 <section class="part" id="radars"><h2>레이더의 비교</h2>
   <p class="lead">앞의 두 레이더는 공개된 사양을 바탕으로 가정한 것이고, 뒤의 두 레이더는 실제로 운용되는 장비를 공개된 제원으로 모의한 것입니다. 네 레이더 모두 계산 결과이며, 실제 관측자료는 사용하지 않았습니다.</p>
-  <div class="tw spec"><table><thead><tr><th>항목</th><th>77 GHz MIMO FMCW</th><th>10.5 GHz 16열 위상배열</th><th>현업 S밴드 이중편파</th><th>SKYLER-2 5-RHI</th></tr></thead><tbody>
+  <div class="tw spec"><table><thead><tr><th>항목</th><th>W밴드 MIMO FMCW</th><th>X밴드 16열 위상배열</th><th>현업 S밴드 이중편파</th><th>SKYLER-2 5-RHI</th></tr></thead><tbody>
     <tr><td>종류</td><td>시판 평가 보드 <a href="https://www.ti.com/tool/IWR1843BOOST">IWR1843BOOST</a>를 참고한 가정</td><td>공개 설계 <a href="https://github.com/NawfalMotii79/PLFM_RADAR">AERIS-10</a>을 참고한 가정</td><td>기상청 현업 레이더망의 공개된 제원</td><td>미국 스토니브룩대학교의 연구용 레이더. 일부 제원은 같은 계열인 SKYLER-1의 값</td></tr>
+    <tr><td>주파수 대역</td><td>W밴드 (77 GHz)</td><td>X밴드 (10.5 GHz)</td><td>S밴드 (2.7 GHz)</td><td>X밴드 (9.25 GHz)</td></tr>
     <tr><td>파장</td><td>3.9 mm</td><td>28.6 mm</td><td>110 mm</td><td>32.4 mm</td></tr>
     <tr><td>송신 출력</td><td>채널당 약 16 mW</td><td>약 5 W (펄스 송신 중)</td><td>약 670 kW (펄스 송신 중)</td><td>약 125 W (펄스 송신 중)</td></tr>
     <tr><td>빔의 이동</td><td>수신한 신호를 계산으로 합성</td><td>한 축으로 전자 조향</td><td>접시형 안테나를 회전</td><td>두 축으로 전자 조향</td></tr>
@@ -80,18 +81,21 @@
     <tr><td>강수 감쇠 (10 mm/h, 편도)</td><td>약 7.3 dB/km</td><td>약 0.2 dB/km</td><td>약 0.004 dB/km</td><td>약 0.15 dB/km</td></tr>
     <tr><td>계산 범위</td><td>680 m</td><td>5 km</td><td>120 km</td><td>30 km</td></tr></tbody></table></div>
   <div class="two">
-    <details class="proof fold"><summary><b>77 GHz MIMO FMCW 레이더</b><span class="more"></span></summary><ul>
+    <details class="proof fold"><summary><b>W밴드 MIMO FMCW 레이더</b><span class="more"></span></summary><ul>
+      <li>주파수 77 GHz로, W밴드(75–110 GHz)에 속합니다.</li>
       <li>FMCW(주파수 변조 연속파)는 주파수를 시간에 따라 바꾸며 송신하고, 송신 신호와 수신 신호의 주파수 차이로 거리를 구하는 방식입니다.</li>
       <li>MIMO(다중 입출력)는 여러 송신 안테나와 수신 안테나를 조합하여 배열을 크게 만드는 방식입니다. 이 모의에서는 송신 2개와 수신 4개로 소자 8개의 배열을 구성합니다.</li>
       <li>송신 빔을 조향하지 않고 넓게 송신한 후, 수신 신호를 합성하여 고도각별 신호를 구합니다. 배열을 연직으로 세우면 안테나를 움직이지 않고 연직 단면을 얻습니다.</li>
       <li>장비가 작고 거리 분해능이 높습니다. 송신 출력이 작고 강수에 의한 감쇠가 크므로 관측 거리는 수백 m로 제한됩니다.</li></ul></details>
-    <details class="proof fold"><summary><b>10.5 GHz 16열 위상배열 레이더</b><span class="more"></span></summary><ul>
+    <details class="proof fold"><summary><b>X밴드 16열 위상배열 레이더</b><span class="more"></span></summary><ul>
+      <li>주파수 10.5 GHz로, X밴드(8–12 GHz)에 속합니다.</li>
       <li>짧은 펄스를 송신하고, 강수에서 산란된 신호가 돌아오는 시간으로 거리를 구하는 방식입니다.</li>
       <li>위상배열은 소자마다 신호의 위상을 다르게 하여 빔의 방향을 전자적으로 바꿉니다. 16개의 열에 위상 변위기가 하나씩 있으므로 한 축으로만 조향합니다.</li>
       <li>송신 출력과 안테나 이득이 크고 강수에 의한 감쇠가 작아 수 km까지 관측합니다.</li>
-      <li>빔을 차례로 옮기므로 관측 시간이 고도각 20개에 나뉩니다. 거리 분해능은 77 GHz 레이더보다 낮습니다.</li>
+      <li>빔을 차례로 옮기므로 관측 시간이 고도각 20개에 나뉩니다. 거리 분해능은 W밴드 레이더보다 낮습니다.</li>
       <li>펄스 폭 1 μs, 대역폭 2 MHz는 강수 관측에 맞추어 가정한 값이며 원래 설계의 값과 다릅니다.</li></ul></details>
     <details class="proof fold"><summary><b>현업 S밴드 이중편파레이더</b><span class="more"></span></summary><ul>
+      <li>주파수 약 2.7 GHz로, S밴드(2–4 GHz)에 속합니다.</li>
       <li>접시형 안테나를 회전시키며 고도각을 바꾸어 넓은 영역을 관측하는 예보 업무용 레이더입니다. 스캔은 고산 레이더의 고도각 9개를 따릅니다.</li>
       <li>파장이 길어 강수에 의한 감쇠가 매우 작고, 송신 출력이 커서 먼 거리의 약한 강수도 관측합니다.</li>
       <li>먼 거리에서는 빔이 넓어지고 높아집니다. 고도각 사이의 간격도 벌어지므로 강수의 연직 구조와 지면 부근을 관측하기 어렵습니다.</li>
@@ -99,8 +103,9 @@
       <li><b>차등반사도 Z<sub>DR</sub></b>: 수평과 연직 편파의 반사도 차이입니다. 납작한 큰 빗방울이 많을수록 큽니다.</li>
       <li><b>비차등위상 K<sub>DP</sub></b>: 두 편파의 위상 차이가 거리에 따라 증가하는 정도입니다. 강한 비에서 크며, 감쇠와 레이돔 손실의 영향을 받지 않습니다. 약한 비에서는 잡음이 더 크게 나타납니다.</li>
       <li><b>상관계수 ρ<sub>HV</sub></b>: 두 편파 신호의 유사한 정도입니다. 비만 있으면 1에 가깝고, 눈이 녹는 층이나 우박, 비강수 에코에서 작아집니다. 이 모의에는 비만 있습니다.</li></ul></details>
-    <details class="proof fold"><summary><b>SKYLER-2 5-RHI (X밴드 위상배열)</b><span class="more"></span></summary><ul>
-      <li>빔의 방향을 방위각과 고도각 두 축으로 전자적으로 바꾸는 이동식 X밴드 위상배열레이더입니다.</li>
+    <details class="proof fold"><summary><b>SKYLER-2 5-RHI</b><span class="more"></span></summary><ul>
+      <li>주파수 9.25 GHz로, X밴드(8–12 GHz)에 속합니다.</li>
+      <li>빔의 방향을 방위각과 고도각 두 축으로 전자적으로 바꾸는 이동식 위상배열레이더입니다.</li>
       <li>5-RHI는 방위각이 조금씩 다른 연직 단면 5개로 하나의 강수 셀을 나누어 관측하는 스캔입니다. 낮은 고도각의 수평 단면 1개를 함께 관측하며, 한 주기는 약 12초입니다.</li>
       <li>안테나를 회전시키지 않으므로 관심 있는 셀에 관측을 집중할 수 있습니다. 현업 레이더의 한 주기인 5분 동안 약 25회 관측합니다.</li>
       <li>X밴드는 강수에 의한 감쇠가 S밴드보다 큽니다. 강한 셀의 뒤쪽은 실제보다 반사도가 작게 관측되거나 관측되지 않습니다.</li>
@@ -108,10 +113,10 @@
       <li>연직 단면의 방위각 간격 3°와 펄스의 길이 10 μs, 표본 수 100개는 가정한 값입니다.</li></ul></details>
   </div></section>
 <section class="part"><h2>수치 실험</h2><ol class="steps">
-  <li><h3>강한 강수와 감쇠</h3><p>77 GHz 레이더에서 전체 강수 강도를 50 mm/h로 설정합니다. 강수가 강하면 산란되는 신호도 커지지만 감쇠가 함께 커지므로 관측 거리는 190 m에 그칩니다. ‘강수에 의한 감쇠’를 해제하면 540 m로 늘어납니다.</p><button type="button" class="btn" data-l="0">이 설정으로 계산</button></li>
-  <li><h3>관측 시간의 영향</h3><p>77 GHz 레이더의 관측 시간을 1분에서 5분으로 늘립니다. 잡음의 변동은 평균한 시간의 제곱근에 반비례하므로 검출 기준이 약 3.5 dB 낮아집니다. 고도각 48°의 관측 거리는 170 m에서 390 m로 늘어납니다.</p><button type="button" class="btn" data-l="1">이 설정으로 계산</button></li>
-  <li><h3>젖은 레이돔의 영향</h3><p>안테나 덮개(레이돔)에 물막이 생겨 신호를 10 dB 잃는 경우입니다. 강수가 약해지지 않아도 모든 거리의 신호가 같은 크기로 줄어, 77 GHz 레이더의 관측 거리는 170 m에서 50 m로 짧아집니다.</p><button type="button" class="btn" data-l="2">이 설정으로 계산</button></li>
-  <li><h3>파장이 긴 레이더</h3><p>레이더를 10.5 GHz로 바꿉니다. 관측 거리가 수 km로 늘어나며, 감쇠를 해제해도 관측되는 면적은 74 %에서 77 %로 조금만 달라집니다. 단면의 축이 m에서 km로 바뀌는 점에 유의해야 합니다.</p><button type="button" class="btn" data-l="3">이 설정으로 계산</button></li>
+  <li><h3>강한 강수와 감쇠</h3><p>W밴드 레이더에서 전체 강수 강도를 50 mm/h로 설정합니다. 강수가 강하면 산란되는 신호도 커지지만 감쇠가 함께 커지므로 관측 거리는 190 m에 그칩니다. ‘강수에 의한 감쇠’를 해제하면 540 m로 늘어납니다.</p><button type="button" class="btn" data-l="0">이 설정으로 계산</button></li>
+  <li><h3>관측 시간의 영향</h3><p>W밴드 레이더의 관측 시간을 1분에서 5분으로 늘립니다. 잡음의 변동은 평균한 시간의 제곱근에 반비례하므로 검출 기준이 약 3.5 dB 낮아집니다. 고도각 48°의 관측 거리는 170 m에서 390 m로 늘어납니다.</p><button type="button" class="btn" data-l="1">이 설정으로 계산</button></li>
+  <li><h3>젖은 레이돔의 영향</h3><p>안테나 덮개(레이돔)에 물막이 생겨 신호를 10 dB 잃는 경우입니다. 강수가 약해지지 않아도 모든 거리의 신호가 같은 크기로 줄어, W밴드 레이더의 관측 거리는 170 m에서 50 m로 짧아집니다.</p><button type="button" class="btn" data-l="2">이 설정으로 계산</button></li>
+  <li><h3>파장이 긴 레이더</h3><p>레이더를 X밴드 16열 위상배열로 바꿉니다. 관측 거리가 수 km로 늘어나며, 감쇠를 해제해도 관측되는 면적은 74 %에서 77 %로 조금만 달라집니다. 단면의 축이 m에서 km로 바뀌는 점에 유의해야 합니다.</p><button type="button" class="btn" data-l="3">이 설정으로 계산</button></li>
   <li><h3>이중편파 변수</h3><p>현업 레이더에서 강수 셀의 추가 강도를 80 mm/h로 설정합니다. 셀에서는 큰 빗방울이 많아 차등반사도가 약 2.1 dB, 비차등위상이 약 2 °/km로 커집니다. 2 mm/h의 배경 강수에서는 각각 약 0.6 dB와 0 °/km에 가까운 값입니다.</p><button type="button" class="btn" data-l="4">이 설정으로 계산</button></li>
   <li><h3>현업 레이더의 먼 거리 관측</h3><p>강수 셀을 100 km 거리에 둡니다. 이 거리에서 빔의 폭은 약 1.7 km이고, 가장 낮은 빔의 중심은 고도 약 0.9 km에 있습니다. 셀을 지나는 빔은 50 km 거리에서 7개이지만 100 km에서는 5개로 줄어 연직 구조가 성기게 관측됩니다.</p><button type="button" class="btn" data-l="5">이 설정으로 계산</button></li>
   <li><h3>강수 셀 뒤쪽의 감쇠</h3><p>SKYLER-2에서 강수 셀의 추가 강도를 80 mm/h로 설정합니다. 셀 뒤쪽 20 km 거리(RHI 3, 고도각 8.9°)의 반사도는 감쇠가 없으면 30 dBZ이지만, 감쇠로 14 dBZ까지 작아져 검출 기준과 비슷해집니다. ‘강수에 의한 감쇠’를 해제하면 셀 뒤쪽의 회색 영역이 사라집니다.</p><button type="button" class="btn" data-l="6">이 설정으로 계산</button></li>
@@ -119,7 +124,7 @@
 <section class="part"><h2>계산 방법과 한계</h2><div class="two">
   <section><h3>계산 방법</h3><ul>
     <li>빗방울의 크기 분포는 Marshall–Palmer 분포로 두고, 산란과 감쇠는 구형 빗방울의 미(Mie) 산란으로 계산합니다.</li>
-    <li>배경 강수에 강수 셀 하나를 더합니다. 강수는 77 GHz와 10.5 GHz 레이더에서 고도 3 km 아래, 현업 레이더와 SKYLER-2에서 고도 5 km 아래에만 있습니다. 뒤의 두 레이더에서는 셀의 수평 폭(강도가 절반이 되는 폭)이 4 km입니다.</li>
+    <li>배경 강수에 강수 셀 하나를 더합니다. 강수는 W밴드 MIMO FMCW와 X밴드 16열 위상배열에서 고도 3 km 아래, 현업 레이더와 SKYLER-2에서 고도 5 km 아래에만 있습니다. 뒤의 두 레이더에서는 셀의 수평 폭(강도가 절반이 되는 폭)이 4 km입니다.</li>
     <li>현업 레이더의 이중편파 변수는 크기에 따라 납작해지는 빗방울(Brandes et al., 2002)의 레일리–간스 산란으로 계산합니다. 빔 안의 강수를 평균하고, 신호의 요동과 잡음에 의한 추정 오차를 더합니다.</li>
     <li>수신 신호가 잡음 표준편차의 5배보다 크면 관측된 것으로 판정합니다.</li>
     <li>레이돔 손실은 전파가 나갈 때와 들어올 때를 합한 값입니다.</li></ul></section>
@@ -422,7 +427,7 @@ for (const id of [...DUAL.map(v => 'd-' + v), 'c-rhi']) {
 $('c-ppi').onclick = e => { const a = $('c-ppi').geo, q = $('c-ppi').getBoundingClientRect(), t = Math.atan2(e.clientX - q.left - a.x0, a.B - e.clientY + q.top) * 180 / Math.PI + fanAz[2]; sel = near(fanAz, t); o = os[sel]; draw(); };
 $('c-line').onpointermove = e => { const g = $('c-line').geo, x = (e.clientX - $('c-line').getBoundingClientRect().left - g.L) / g.w * g.max; x < 0 || x > g.max ? tip(e) : tip(e, near(R.r, x), +$('beam').value); };
 $('c-line').onpointerleave = e => tip(e);
-const NOTE = { A: '짧은 거리를 세밀하게 관측합니다.', B: '수 km까지 관측합니다.', S: '120 km까지 이중편파로 관측합니다. 한 주기는 약 5분입니다.', K: '강수 셀 하나를 약 12초마다 단면 5개로 관측합니다.' };
+const NOTE = { A: '짧은 거리를 세밀하게 관측합니다.', B: '수 km까지 관측합니다.', S: '예보 업무용 레이더입니다. 120 km까지 이중편파로 관측합니다. 한 주기는 약 5분입니다.', K: 'X밴드 위상배열레이더입니다. 강수 셀 하나를 약 12초마다 단면 5개로 관측합니다.' };
 const LESSON = [{ background: 10, cell: 0 }, { time: '300' }, { wet: 10 }, { radar: 'B' }, { radar: 'S', cell: 80 }, { radar: 'S', at: 100000 }, { radar: 'K', cell: 80 }, { radar: 'K', cellAz: 12, follow: false }]; // 수치 실험. 나머지 변수는 기본값
 const place = at => { kind = $('radar').value; $('radar-note').textContent = NOTE[kind]; document.querySelectorAll('[data-k]').forEach(e => { e.hidden = !e.dataset.k.includes(kind); }); $('beam').max = wide() ? DATA[kind].els.length - 1 : 19; $('beam').value = CELL[kind].beam; sel = 2; $('cellX').value = (at || CELL[kind].x) / CELL[kind].max * 100; };
 $('radar').onchange = () => { place(); update(); }; $('beam').oninput = draw; $('view').onchange = draw;
