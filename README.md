@@ -51,4 +51,6 @@ Node 22 이상, Python 교차 검증에는 numpy와 scipy가 필요합니다.
 
 화면 디자인은 [Hallmark](https://github.com/Nutlope/hallmark)(MIT)의 규칙을 따라 일기도를 바탕으로 만들었고, 글꼴은 IBM Plex(OFL)를 줄여 이름을 바꾼 것입니다 (`web/fonts/OFL.txt`).
 
+라이선스: 코드와 문서는 [MIT](LICENSE)입니다. `web/fonts/`의 글꼴은 SIL Open Font License 1.1(`web/fonts/OFL.txt`)을 따릅니다.
+
 제작: Hyeonsik Yoon (gusdbs16@knu.ac.kr)
