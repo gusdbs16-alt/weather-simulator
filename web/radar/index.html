@@ -10,7 +10,8 @@
 <link rel="stylesheet" href="../css/tokens.css">
 <link rel="stylesheet" href="../css/style.css">
 <style>
-.head h1 { font-size: calc(var(--text-home) - 3pt); } .head h1 .en { font-size: calc(0.55 * var(--text-home) - 3pt); } /* 제목과 영어 제목을 사이트의 제목보다 3 pt씩 작게 (사용자 요청 2026-12-23) */
+/* 제목과 영어 제목을 한 줄에 놓는다 (사용자 요청 2026-12-23): 전체 너비는 글자 크기의 약 14배 */
+.head h1 { font-size: min(6vw, 3.25rem); white-space: nowrap; } @media (min-width: 60.01rem) { .head { grid-template-columns: auto minmax(0, 1fr); } .head h1 { font-size: min(3.6vw, 3.25rem); } }
 .trio { margin-top: var(--space-md); } .trio > div { min-width: 0; } .trio canvas, #c-line { display: block; width: 100%; touch-action: pan-y; } .trio > div > canvas { cursor: pointer; }
 .trio .legend { flex-wrap: nowrap; } .trio .legend > span { white-space: nowrap; }
 #answer { max-width: 76ch; color: var(--color-ink); } #answer b { font-weight: 600; }
