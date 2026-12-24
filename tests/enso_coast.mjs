@@ -1,5 +1,7 @@
 // 실제 해안선의 엘니뇨 검증 사례. 명세 docs/specs/09b-enso-coast.md의 C1~C17
-import { Coupled, basin, box } from '../web/sims/enso/coupled.js';
+import { Coupled, basin, box, MUS, MUG } from '../web/sims/enso/coupled.js';
+import { EnsoMap } from '../web/sims/enso/display.js';
+import * as BASIN from '../web/sims/enso/basin.js';
 import { P, DAY, YEAR, NX, I0, RE, BETA, hermite } from '../web/sims/enso/physics.js';
 import { rhythm } from './enso.mjs';
 const G1 = P.c * P.c / P.H, to = (s, t) => { while (s.t < t - 1) s.step(); }, free = o => new Coupled({ map: box(), r: 0, atm: 'stat', ...o });
@@ -37,7 +39,7 @@ export function coriolis() {
 export function shifted(n = 137, days = 365) { const a = new Coupled({ mu: P.muG, tb: 0.03 }), b = new Coupled({ mu: P.muG, tb: 0.03, shift: n }); to(a, days * DAY); to(b, days * DAY); let d = 0, m = 0; for (const k of ['u', 'v', 'h', 'T']) { let dd = 0, mm = 0; for (let p = 0; p < a.N; p++) { const j = Math.floor(p / a.nx), i = p - j * a.nx, w = a[k][p]; dd = Math.max(dd, Math.abs(w - b[k][j * a.nx + (i + n) % a.nx])); mm = Math.max(mm, Math.abs(w)); } d = Math.max(d, dd / mm); m = mm; } return d; }
 export { basin, box, Coupled, G1, BETA };
 /** C15: 난수 상태와 웹 솔버의 연속 두 단계 (verify/enso_coast.py와 견준다). 입력과 결과 */
-export function twoSteps(B) {
+export function twoSteps(B = BASIN) {
   const s = new Coupled({ mu: P.muG, tb: 0.03 }), R = (() => { let a = 11; return () => (a = (a * 16807) % 2147483647) / 2147483647 - .5; })(), { N, sea, mu, mv } = s; for (let p = 0; p < N; p++) { const r = [R(), R(), R(), R()]; if (mu[p]) s.u[p] = r[0]; if (mv[p]) s.v[p] = r[1]; if (sea[p]) { s.h[p] = 60 * r[2]; if (s.pac[p]) s.T[p] = 4 * r[3]; } }
   const q = { dy: [...B.dy], sea: B.sea, cu: B.cu, cv: B.cv, mu: P.muG, tb: 0.03, u: [...s.u], v: [...s.v], h: [...s.h], T: [...s.T] }; s.step(); s.step(); return { q, out: { u: s.u, v: s.v, h: s.h, T: s.T, pac: s.pac.reduce((a, b) => a + b) } };
 }
@@ -71,3 +73,14 @@ export function seeded(o, seed) { let a = seed * 7919; const R = () => (a = (a *
 export function calibrate(atm) { const f = mu => { const r = linear({ atm, mu }, 20, 40); log.push({ mu, ...r }); return r.growth - 0.3; }, log = []; let a = atm === 'gill' ? P.muG : P.muS, b = 1.1 * a, fa = f(a), fb = f(b); for (let k = 0; k < 8 && Math.abs(fb) > 5e-4; k++) { const c = b - fb * (b - a) / (fb - fa); a = b; fa = fb; b = Math.max(0.5 * a, Math.min(1.5 * a, c)); fb = f(b); } return { mu: b, log }; }
 /** C5: 구성 R의 결합 모드 */
 export const linear_box = (atm, mu) => linear({ map: box(), atm, mu });
+export const base = atm => atm === 'gill' ? MUG : MUS;
+export const tropics = (o, s = 1) => linear({ ...o, mu: s * base(o.atm) }, 20, 40);
+/** G1, G7: 시험 가열(cos², 1 K 일정)에 대한 화면 식의 u′, v′, 하층 수렴 (09의 400칸 × 179줄)과, 1 K 일정 가열에서 동서 이웃 칸 차이의 최댓값 / 최대 크기 */
+export function gill() {
+  const s = new EnsoMap({ mu: 1 }), L = P.L, yc = Array.from({ length: 179 }, (_, j) => -4.45e6 + j * 5e4), f = [], X = i => (i + 0.5) / NX; let seam;
+  for (const T of [i => Math.abs(X(i) - 0.7) < 0.3 ? Math.cos(Math.PI * (X(i) - 0.7) / 0.6) ** 2 : 0, () => 1]) {
+    s.Tt.fill(0); for (let i = 0; i < NX; i++) s.Tt[I0 + i] = T(i); s.solveGill(); f.push(['u', 'v', 'c'].map(w => yc.flatMap(y => Array.from({ length: s.nx }, (_, c) => s.gillAt(w, c, y)))));
+    seam = Object.fromEntries([['v', 1], ['c', 2]].map(([w, k]) => { const a = f.at(-1)[k]; let d = 0, m = 0; a.forEach((v, p) => { const e = p % s.nx === s.nx - 1 ? p + 1 - s.nx : p + 1; d = Math.max(d, Math.abs(a[e] - v)); m = Math.max(m, Math.abs(v)); }); return [w, d / m]; }));
+  }
+  return { f, seam };
+}

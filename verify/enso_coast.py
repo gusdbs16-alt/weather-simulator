@@ -1,10 +1,15 @@
 """실제 해안선의 엘니뇨 해양: 명세 docs/specs/09b-enso-coast.md의 식을 따로 쓴 한 단계 (C15). 웹 솔버의 코드를 쓰지 않는다.
 
-사용: python verify/enso_coast.py <입력 json>. 입력: 바다 칸 자료(basin.js의 값), 처음 u, v, h, T, 결합 세기와 초기 바람. 출력: 두 단계(순서 u→v, v→u) 뒤의 값
+사용: python verify/enso_coast.py group → 첫째 로스비파의 가중 평균 군속도 / (c/3) (C2)
+      python verify/enso_coast.py <입력 json>. 입력: 바다 칸 자료(basin.js의 값), 처음 u, v, h, T, 결합 세기와 초기 바람. 출력: 두 단계(순서 u→v, v→u) 뒤의 값
 """
 import json, math, sys
 import numpy as np
 
+if sys.argv[1] == 'group':
+    # 근사하지 않은 분산관계 ω³ − (k² + 3)ω − k = 0 (n = 1, 길이 R, 시간 R/c)의 가장 느린 근. 파속 e^{−(x/W)²}의 에너지 스펙트럼 e^{−k²W²/2}로 가중한다
+    k = np.linspace(1e-4, 3, 6000); w = np.array([sorted(np.roots([1, 0, -(q * q + 3), -q]).real, key=abs)[0] for q in k]); cg = np.gradient(w, k)
+    R = math.sqrt(2.5 / (2 * 7.292e-5 / 6.371e6)); E = np.exp(-(k * 1.5e6 / R) ** 2 / 2); print(json.dumps(abs(3 * (cg * E).sum() / E.sum()))); sys.exit()
 q = json.load(open(sys.argv[1]))
 A, OM, YR, DAY = 6.371e6, 7.292e-5, 365 * 86400, 86400
 beta, H, c, rho, r = 2 * OM / A, 150.0, 2.5, 1025.0, 1 / (2.5 * 365 * 86400)
