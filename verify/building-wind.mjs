@@ -1,6 +1,7 @@
 // 빌딩풍 검증 표. 기준은 docs/specs/22-building-wind.md
 import fs from 'node:fs';
 import * as OF from './openfoam.mjs';
+import { DIR, log } from '../scripts/cache.mjs';
 import { NIT, T_EQ, T_MAIN, adapter, mine, spin, equilibrium, planes, foam, setFoam, main, keep, s0of, s0for } from './building-wind_jobs.mjs';
 import { row } from './util.mjs';
 import * as P from '../web/sims/building-wind/physics.js';
@@ -42,6 +43,11 @@ function wake(f) {
 const gap = f => { let s = 0, n = 0; for (const v of f.values()) if (Math.abs(v.x) < 2.1 && Math.abs(v.y) < 2.1) { s += v.R; n++; } return s / n; };
 const e = v => v.toExponential(1), p1 = v => `${(v * 100).toFixed(1)} %`, f2 = v => v.toFixed(2), f3 = v => v.toFixed(3);
 const US2 = P.US0 ** 2;
+/** 이번 표가 다시 쓴 계산 가운데 솔버 파일을 나누기 전의 코드로 구해 새 열쇠로 옮긴 것 (저장된 결과의 moved)의 설명 */
+const moved = () => {
+  const at = new Map(fs.readdirSync(DIR).filter(f => /^bw-.*\.json$/.test(f)).map(f => JSON.parse(fs.readFileSync(`${DIR}/${f}`, 'utf8'))).filter(c => c.moved).map(c => [c.made, c.moved.on])), a = log.used.filter(c => c.name.startsWith('bw-') && at.has(c.made)); if (!a.length) return '';
+  return `\n다시 쓴 계산 가운데 ${a.length}건은 솔버 파일 gpu.js를 gpu.js와 shader.js로 나누기 전(커밋 0ff9513)의 코드로 구한 결과다. 나눈 코드(커밋 173ebb2)는 셰이더의 글자가 같고, 같은 그래픽카드에서 200단계 적분과 유입면 시간열(0°, 1,500 s)을 다시 계산해 모든 값이 같음을 확인한 뒤(${at.get(a[0].made).slice(0, 10)}) 옮겨 썼다.\n`;
+};
 
 export default async () => {
   const rows = [], gpuName = await adapter();
@@ -186,5 +192,6 @@ export default async () => {
     }
   } else mine6.push(row('B6 OpenFOAM과 비교', '–', 'OpenFOAM을 찾지 못함', '–', false));
     rows.push(...mine6, ...all); }
+  note += moved();
   return rows;
 };
