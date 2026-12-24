@@ -44,9 +44,11 @@ export function foam(name, p, dir, pl) {
   const q0 = { p, dir, planes: pl.file, sha: pl.sha, dtS: 0.5 }, tag = createHash('sha256').update(JSON.stringify([q0, ofVer, closure(OF_FILES).map(f => sha(f))])).digest('hex').slice(0, 8), q = { name: `${name}-${tag}`, ...q0, np: NP_OF };
   return memo('bw-of', { files: OF_FILES, args: q0, env: ofVer }, () => { const job = ofBusy.then(() => promisify(execFile)(process.execPath, ['verify/building-wind_of.mjs', JSON.stringify(q)], { maxBuffer: 1 << 28 }).then(r => JSON.parse(r.stdout))); ofBusy = job.catch(() => {}); return job; });
 }
-/** 본 영역 계산 (선행 영역의 상태 sp에서 시작). 쿠랑 수나 확산 수가 1을 넘어 멈추면 Δt를 절반씩 줄여 다시 계산한다 (명세의 설정 표). 결과의 dt가 쓴 값 */
-export const main = async (sp, q) => {
-  for (const dt0 of [P.DT, P.DT / 2, P.DT / 4]) { const r = await mine({ kind: 'main', nit: NIT, state: sp.state, sha: sp.sha, ...q, ...(dt0 === P.DT ? {} : { dt0 }) }); if (!r.stop) return r; }
+/** 본 영역의 평균 시간 [s]: 화면에 싣는 평균장, S₀, B4, B6, B9, B10에 쓴다 (2026-12-24 사용자 결정). B7과 B8은 1,200 s (명세의 설정 변경) */
+export const T_MAIN = 2400;
+/** 본 영역 계산 (선행 영역의 상태 sp에서 시작). avg: 평균 시간. 쿠랑 수나 확산 수가 1을 넘어 멈추면 Δt를 절반씩 줄여 다시 계산한다 (명세의 설정 표). 결과의 dt가 쓴 값 */
+export const main = async (sp, { avg = T_MAIN, dt0: first = P.DT, ...q }) => {
+  for (const dt0 of [P.DT, P.DT / 2, P.DT / 4].filter(d => d <= first * 1.001)) { const r = await mine({ kind: 'main', nit: NIT, state: sp.state, sha: sp.sha, ...q, ...(avg === P.T_AVG ? {} : { avg }), ...(dt0 === P.DT ? {} : { dt0 }) }); if (!r.stop) return r; }
   throw new Error(`본 영역 ${JSON.stringify(q)}: Δt = ${P.DT / 4} s에서도 쿠랑 수가 1을 넘는다`);
 };
 /** 일찍 걸어 두고 나중에 받는 계산: 받기 전에 실패해도 프로세스가 죽지 않게 한다 */
@@ -55,7 +57,7 @@ export const keep = q => { q.catch(() => {}); return q; };
 export const s0of = r => { const { spd, x } = r.plane, n = x.length; let s = 0, m = 0; spd.forEach((v, c) => { const xx = x[c % n]; if (xx >= -160 && xx <= 256) { s += v; m++; } }); return s / m; };
 /**
  * 계산 r의 풍속비 분모 S₀: r과 같은 Δt로 적분한 건물 없는 계산에서 구한다. 선행 영역도 본 영역과 같은 Δt로 적분하므로, Δt가 같아야 유입 바람의 시간열이 같다.
- * base: Δt = P.DT인 건물 없는 계산의 S₀ (이미 구한 값), q: 그 계산의 인자 ({ p: null, dir, far? })
+ * base: Δt = P.DT인 건물 없는 계산의 S₀ (이미 구한 값), q: 그 계산의 인자 ({ p: null, dir, far?, avg? })
  */
 export const s0for = async (sp, r, base, q) => r.dt > 0.99 * P.DT ? base : s0of(await main(sp, { ...q, dt0: r.dt }));
 /** 건물 배치의 인자를 한 가지 꼴로: 기본값(단독, H 80 m, W 40 m, S 24 m)과 쓰이지 않는 S는 뺀다 (같은 배치가 같은 계산으로 저장되게) */

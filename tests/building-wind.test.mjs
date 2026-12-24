@@ -2,6 +2,8 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './building-wind.mjs';
+import model, { OPEN, LAYOUTS, combo } from '../web/sims/building-wind/model.js';
+import { combos } from '../scripts/snap_building-wind.mjs';
 const P = T.P, below = (v, max, what) => assert.ok(v <= max, `${what}: ${v} > ${max}`), near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} ≠ ${b}`);
 after(() => T.close());
 
@@ -29,6 +31,15 @@ test('빌딩풍: 격자와 배치 (영역 크기, 건물 면이 격자 면과 �
   const s = P.setup(P.driverGrid(small), { perx: true, shift: 32 });
   assert.equal(s.levels[0].shift, 32); assert.ok(s.levels.every(l => l.n[0] % 2 === 0 && l.n[1] % 2 === 0), '주기 방향의 칸 수는 짝수');
   assert.ok(s.levels[s.levels.length - 1].n.reduce((a, b) => a * b) <= 512);
+});
+
+test('빌딩풍: 화면에서 고를 수 있는 조합은 모두 미리 계산하는 조합에 있다 (공개한 배치만)', () => {
+  const names = combos(), def = Object.fromEntries(model.params.map(q => [q.key, q.def])); assert.ok(OPEN >= 1 && OPEN <= LAYOUTS.length);
+  const open = new Set(LAYOUTS.slice(0, OPEN).map(l => l[0])); for (const c of names.values()) assert.ok(open.has(c.layout), c.layout);
+  if (OPEN === 1) { assert.equal(names.size, 36); assert.deepEqual(model.params.map(q => q.key), ['H', 'W', 'oblique']); }
+  const has = new Set([...names.values()].map(c => JSON.stringify(c))), go = (i, p) => { if (i === model.params.length) { assert.ok([...has].some(s => { const c = JSON.parse(s), d = combo(p); return c.layout === d.layout && c.H === d.H && c.W === d.W && c.dir === d.dir; }), JSON.stringify(p)); return; }
+    const q = model.params[i]; for (const v of q.type === 'bool' ? [false, true] : Array.from({ length: Math.round((q.max - q.min) / q.step) + 1 }, (_, k) => q.min + k * q.step)) go(i + 1, { ...p, [q.key]: v }); };
+  go(0, def);
 });
 
 test('빌딩풍: 테일러–그린 소용돌이 (B1, 32칸)', async () => {
