@@ -14,9 +14,9 @@ export function basin(n = 1) {
 export function box(dy = Float64Array.from(B.dy, h => h * 1e3)) { const nx = NA, ny = dy.length, sea = new Uint8Array(nx * ny); for (let j = 0; j < ny; j++) sea.fill(1, j * nx + I0, j * nx + I0 + NX); return { nx, ny, dy, sea, shutU: new Uint8Array(nx * ny), shutV: new Uint8Array(nx * ny), n: 1, rect: true }; }
 
 export class Coupled {
-  /** o: { atm 'stat'|'gill', mu [N/m²/K], tb [N/m²], steady [N/m²], dt [s], r, ay, ax (점성의 배수), sponge, map (basin()), shift 동쪽으로 옮긴 칸 수 (C13), line (T를 적도의 h로만 구함: 구성 R), ty (τ_y를 씀) } */
+  /** o: { atm 'stat'|'gill', mu [N/m²/K], tb [N/m²], steady [N/m²], dt [s], r, ay, ax (점성의 배수), sponge (감쇠층의 배수), map (basin()), shift 동쪽으로 옮긴 칸 수 (C13), line (T를 적도의 h로만 구함: 구성 R), ty (τ_y를 씀) } */
   constructor(o = {}) {
-    const m = o.map ?? basin(), q = this.q = { atm: 'gill', mu: 0, tb: 0, steady: 0, dt: 7200 / m.n, r: P.r, ay: AY, ax: 1, sponge: !m.rect, shift: 0, line: !!m.rect, ty: !m.rect, ...o }, { nx, ny } = m, N = nx * ny;
+    const m = o.map ?? basin(), q = this.q = { atm: 'gill', mu: 0, tb: 0, steady: 0, dt: 7200 / m.n, r: P.r, ay: AY, ax: 1, sponge: 1, shift: 0, line: !!m.rect, ty: !m.rect, ...o }, { nx, ny } = m, N = nx * ny;
     Object.assign(this, { nx, ny, N, t: 0, k: 0, gill: q.atm === 'gill', dy: m.dy, dx: DXA / m.n }); this.cfg = { dt: q.dt };
     const S = q.shift, at = (a, p) => { const j = Math.floor(p / nx), i = p - j * nx; return a[j * nx + (i - S + nx) % nx]; }, sea = this.sea = Uint8Array.from({ length: N }, (_, p) => at(m.sea, p)), E = p => p % nx === nx - 1 ? p + 1 - nx : p + 1;
     // 남북 좌표: yf[j] 줄 j의 북쪽 면, yc 중심, dn 면 j+½의 간격
@@ -29,7 +29,7 @@ export class Coupled {
     this.ac = new Float64Array(N); for (let p = 0; p < N - nx; p++) if (mu[p] && mu[p + nx] && mv[p] && mv[E(p)]) this.ac[p] = q.ax * AX * Math.max(0, 1 - Math.min(D[p], D[p + nx]) / MA) / this.dx ** 2;
     this.bu = new Float64Array(N); for (let p = 0; p < N - nx; p++) if (mu[p] && mu[p + nx] && mv[p] && mv[E(p)]) this.bu[p] = q.ay / dn[Math.floor(p / nx)];
     this.bv = Float64Array.from(dy, h => q.ay / h); const la = []; for (let p = 0; p < N; p++) if (this.ac[p]) la.push(p, E(p)); this.la = Int32Array.from(la); // 동서 점성이 있는 모서리
-    const rj = this.rj = Float64Array.from(yc, y => q.r + (q.sponge ? Math.max(0, Math.abs(y) - YSP) / (yc[ny - 1] - YSP) / (5 * DAY) : 0)); this.rn = Float64Array.from(yf, y => q.r + (q.sponge ? Math.max(0, Math.abs(y) - YSP) / (yc[ny - 1] - YSP) / (5 * DAY) : 0));
+    const rj = this.rj = Float64Array.from(yc, y => q.r + q.sponge * Math.max(0, Math.abs(y) - YSP) / (yc[ny - 1] - YSP) / (5 * DAY)); this.rn = Float64Array.from(yf, y => q.r + q.sponge * Math.max(0, Math.abs(y) - YSP) / (yc[ny - 1] - YSP) / (5 * DAY));
     const F = () => new Float64Array(N); this.u = F(); this.v = F(); this.h = F(); this.T = F(); this.du = F(); this.dv = F();
     // 바람: 동서 벡터 (면) × 남북 벡터
     const g = y => Math.exp(-((y / P.Ly) ** 2)), e = y => Math.exp(-((y / LS) ** 2) / 4); this.tk = Float64Array.from(yc, g); this.w0 = Float64Array.from(yc, y => 0.5 * e(y)); this.w2 = Float64Array.from(yc, y => 0.5 * ((y / LS) ** 2 - 3) * e(y)); this.wv = Float64Array.from(yf, y => 0.5 * (y / LS) * e(y));
