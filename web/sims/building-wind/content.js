@@ -24,10 +24,17 @@ export default {
     '수평 격자 간격이 4 m이므로 건물 모서리에서 떨어져 나가는 흐름과 지면 가까이의 작은 소용돌이를 거칠게 표현합니다. 지면과 건물 표면의 마찰은 로그 법칙을 가정한 벽 함수로 주며, 흐름이 표면에 부딪히거나 떨어져 나가는 곳에서는 이 가정이 잘 맞지 않습니다.',
     '유입 바람은 평탄한 초지(z₀ = 0.03 m) 위의 중립 경계층입니다. 전향력이 없고 높이 419 m에서 닫힌 영역에서 일정한 구동력으로 유지되므로, 도심의 거친 상류 조건, 대기 안정도, 고도에 따른 풍향 변화는 다루지 않습니다.',
     '건물은 격자에 나란한 사각기둥이며 실제 건물과 지형이 아닙니다. 나무, 지붕의 모양, 건물의 열은 포함하지 않습니다. 풍속비를 구하는 고도 2.5 m는 지면에서 셋째 격자층의 중심입니다.',
+    '건물 뒤에서 바람이 거꾸로 부는 영역(후류)이, 같은 유입 바람을 주고 더 조밀한 격자로 계산한 OpenFOAM보다 길게 모의됩니다. 격자 간격을 2 m로 줄이면 짧아지므로 원인의 많은 부분이 격자에 있으며, 후류 뒤쪽의 풍속비는 실제보다 작을 수 있습니다.',
     '영역의 옆면은 주기 경계입니다. 풍향 45°에서는 후류가 옆면을 지나 반대쪽으로 다시 들어옵니다.',
     '평균 바람은 조합마다 서버에서 미리 계산한 2,400초 평균이며, 평균 시간이 유한하여 후류와 모서리의 풍속비에 표본 오차가 있습니다. 계산하지 않은 조합의 값을 보간하지 않으므로 조절값은 정해진 단계로만 바뀝니다.',
     '순간 바람은 방문자의 그래픽카드에서 단정밀도로 계산하며, 건물이 없는 흐름에서 시작하므로 처음에는 건물 주위의 흐름이 만들어지는 과정이 나타납니다. 난류의 순간 모습은 기기에 따라 다를 수 있습니다. WebGPU를 지원하지 않거나 그래픽 메모리가 부족한 기기에서는 평균 바람만 표시합니다.',
   ],
-  refs: [],
+  refs: [
+    'Mason, P. J., and D. J. Thomson, 1992: Stochastic backscatter in large-eddy simulations of boundary layers. <i>J. Fluid Mech.</i>, 242, 51–78. <a href="https://doi.org/10.1017/S0022112092002271">doi</a>',
+    'Meng, Y., and K. Hibi, 1998: Turbulent measurements of the flow field around a high-rise building. <i>Wind Engineers, JAWE</i>, 1998 (76), 55–64. <a href="https://doi.org/10.5359/jawe.1998.76_55">doi</a>',
+    'Munters, W., C. Meneveau, and J. Meyers, 2016: Shifted periodic boundary conditions for simulations of wall-bounded turbulent flows. <i>Phys. Fluids</i>, 28, 025112. <a href="https://doi.org/10.1063/1.4941912">doi</a>',
+    'Tominaga, Y., and Coauthors, 2008: AIJ guidelines for practical applications of CFD to pedestrian wind environment around buildings. <i>J. Wind Eng. Ind. Aerodyn.</i>, 96, 1749–1761. <a href="https://doi.org/10.1016/j.jweia.2008.02.058">doi</a>',
+    'Yoshie, R., and Coauthors, 2007: Cooperative project for CFD prediction of pedestrian wind environment in the Architectural Institute of Japan. <i>J. Wind Eng. Ind. Aerodyn.</i>, 95, 1551–1578. <a href="https://doi.org/10.1016/j.jweia.2007.02.023">doi</a>',
+  ],
   trust: '',
 };
