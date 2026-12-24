@@ -6,18 +6,18 @@ import { memo } from '../scripts/cache.mjs';
 import { row, pct, python, pyVersion } from './util.mjs';
 import { P } from '../web/sims/enso/physics.js';
 import { MUS, MUG } from '../web/sims/enso/coupled.js';
-import { gap } from '../tests/enso_coast.mjs';
+import { gap } from '../tests/enso.mjs';
 const exec = promisify(execFile);
 export const title = '엘니뇨·라니냐';
 export const note = '\n구성 R은 동서 해안이 남북으로 곧은 직사각형 대양(123.3°E~80.1°W)이고, 구성 C는 화면에 쓰는 실제 해안선의 대양이다. 결합 모드의 기준은 `verify/enso.py`의 독립 고유값이다: 해가 exp(λt)에 비례한다고 두고 장파 방정식의 특성선 위에서 정확히 적분해 λ를 구하며, 시간 적분과 웹 솔버의 격자를 쓰지 않는다. 항마다의 확인(C15)은 명세의 식을 따로 쓴 `verify/enso_coast.py`와 비교한 것이다. T_E는 동태평양(동서 영역의 60~90 %, 위도 약 1.8° 안)의 평균 수온 편차, s는 기준 결합 세기에 대한 비다. 실제 관측 자료와는 비교하지 않았다.\n';
 // 계산 하나를 프로세스 하나로, 한꺼번에 최대 VERIFY_JOBS개 (맥에서는 4개)
 let free = +(process.env.VERIFY_JOBS || 4); const wait = [], slot = async f => { if (free > 0) free--; else await new Promise(r => wait.push(r)); try { return await f(); } finally { if (wait.length) wait.shift()(); else free++; } };
-const run = (f, ...a) => memo(`enso-${f}`, { files: ['verify/enso_coast_run.mjs'], args: [f, a] }, () => slot(async () => JSON.parse((await exec(process.execPath, ['verify/enso_coast_run.mjs', f, JSON.stringify(a)], { maxBuffer: 1 << 28 })).stdout).r));
+const run = (f, ...a) => memo(`enso-${f}`, { files: ['verify/enso_run.mjs'], args: [f, a] }, () => slot(async () => JSON.parse((await exec(process.execPath, ['verify/enso_run.mjs', f, JSON.stringify(a)], { maxBuffer: 1 << 28 })).stdout).r));
 const py = (file, ...a) => memo('enso-py', { files: [file], args: a, env: pyVersion() }, () => slot(async () => JSON.parse(await python([file, ...a]))));
 const S = [0.8, 1, 1.1], ATM = [['stat', '통계 대기'], ['gill', 'Gill 대기']], old = { stat: P.muS, gill: P.muG }, mu = { stat: MUS, gill: MUG }, off = (a, b) => Math.abs(a / b - 1), per = v => `${(v * 100).toFixed(2)} %`;
 /** C15: 난수 상태의 두 단계를 Python 식과 비교 */
-const terms = () => memo('enso-terms', { files: ['verify/enso_coast_run.mjs', 'verify/enso_coast.py'], env: pyVersion() }, () => slot(async () => {
-  const f = `tmp/enso_terms_${process.pid}.json`, T = await exec(process.execPath, ['verify/enso_coast_run.mjs', 'twoSteps'], { maxBuffer: 1 << 28 }), { q, out } = JSON.parse(T.stdout).r; fs.writeFileSync(f, JSON.stringify(q));
+const terms = () => memo('enso-terms', { files: ['verify/enso_run.mjs', 'verify/enso_coast.py'], env: pyVersion() }, () => slot(async () => {
+  const f = `tmp/enso_terms_${process.pid}.json`, T = await exec(process.execPath, ['verify/enso_run.mjs', 'twoSteps'], { maxBuffer: 1 << 28 }), { q, out } = JSON.parse(T.stdout).r; fs.writeFileSync(f, JSON.stringify(q));
   try { const r = JSON.parse(await python(['verify/enso_coast.py', f])); return { pac: r.pac === out.pac, d: ['u', 'v', 'h', 'T'].map(k => { let d = 0, m = 0; r[k].forEach((w, i) => { d = Math.max(d, Math.abs(w - out[k][i])); m = Math.max(m, Math.abs(w)); }); return d / m; }) }; } finally { fs.rmSync(f); } }));
 export default async () => {
   const both = f => Promise.all(ATM.map(([a]) => f(a))); // 모두 한꺼번에 시작하고 slot이 수를 묶는다
