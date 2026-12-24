@@ -31,5 +31,5 @@ export class EnsoMap extends Coupled {
     const f = name === 'conv' ? mu / P.kappa / LS * 1e6 : mu / P.kappa, w = name === 'ua' ? 'u' : name === 'va' ? 'v' : 'c'; return air((p, i, y) => f * this.gillAt(w, i, y));
   }
   move() {} // 편차의 해류만 풀므로 입자의 실제 이동을 나타낼 수 없다
-  health() { let m = 0; for (const a of [this.u, this.v, this.h, this.T]) for (const x of a) m = Math.max(m, Math.abs(x)); return { ok: Number.isFinite(m), cfl: P.c * this.q.dt / this.dx }; }
+  health() { const { u, v, h, T, N } = this; let m = 0; for (let p = 0; p < N; p++) m += u[p] * u[p] + v[p] * v[p] + h[p] * h[p] + T[p] * T[p]; return { ok: Number.isFinite(m), cfl: P.c * this.q.dt / this.dx }; }
 }
