@@ -1,5 +1,5 @@
 // 연직 단면이나 지도 그리기: 색 필드, 등치선, 바람 화살표, 입자, 지점 값 읽기
-// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지), xt?/zt?([[값, 글자], …]: 정해진 눈금, 위경도 등), dom?([x0, x1]: 계산 영역의 경계에 선을 긋는다. 영역 밖은 값을 NaN으로 주면 비워진다), geo?({land, coast}: 실제 육지 다각형과 해안선, [x, z, x, z, …] (view 단위))}
+// view: {x, z, unit, mirror?, wrap?(동서로 이어짐), vec?, xlabel?, zlabel?, xstep?, zstep?, marks?(고·저 표시), bare?(축 없이), ratio?(세로/가로, 시간–경도 단면), shore?(지면 띠: x < 0 바다, x > 0 육지), xt?/zt?([[값, 글자], …]: 정해진 눈금, 위경도 등), dom?([x0, x1]: 계산 영역의 경계에 선을 긋는다. 영역 밖은 값을 NaN으로 주면 비워진다), geo?({land, coast}: 실제 육지 다각형과 해안선, [x, z, x, z, …] (view 단위)), hole?(값이 없는 칸을 옅은 색으로 칠한다)}
 // 격자 g에 ground(xc마다 지면 고도)가 있으면 그 아래를 지면으로 칠한다
 import { lut, css } from './colors.js';
 import { trace, extremes, pin } from './contour.js';
@@ -36,7 +36,9 @@ export class SectionView {
   }
   px(x) { return this.ML + (x / this.view.unit - this.x0) / (this.x1 - this.x0) * this.pw; }
   pz(z) { return this.MT + (1 - (z / this.view.unit - this.view.z[0]) / (this.view.z[1] - this.view.z[0])) * this.ph; }
-  at(f, qx, qz, odd) { const { nx } = this.g, i = this.mx[0][qx], a = this.mx[1][qx], k = this.mz[0][qz], b = this.mz[1][qz], c = k * nx, j = this.mx[2][qx]; const v = (1 - b) * ((1 - a) * f[c + i] + a * f[c + j]) + b * ((1 - a) * f[c + nx + i] + a * f[c + nx + j]); return odd ? v * this.sgn[qx] : v; }
+  at(f, qx, qz, odd) { const { nx } = this.g, i = this.mx[0][qx], a = this.mx[1][qx], k = this.mz[0][qz], b = this.mz[1][qz], c = k * nx, j = this.mx[2][qx]; const v = (1 - b) * ((1 - a) * f[c + i] + a * f[c + j]) + b * ((1 - a) * f[c + nx + i] + a * f[c + nx + j]); return v !== v ? this.edge(f, c, i, j, a, b) : odd ? v * this.sgn[qx] : v; }
+  /** 값이 없는 칸(NaN)과 이웃한 자리: 가장 가까운 칸에 값이 있으면 값이 있는 칸만으로 보간하고, 없으면 비운다 */
+  edge(f, c, i, j, a, b) { const { nx } = this.g, C = b > 0.5 ? c + nx : c; if (Number.isNaN(f[C + (a > 0.5 ? j : i)])) return NaN; let s = 0, w = 0; for (const [p, k] of [[c + i, (1 - b) * (1 - a)], [c + j, (1 - b) * a], [c + nx + i, b * (1 - a)], [c + nx + j, b * a]]) if (k > 0 && f[p] === f[p]) { s += k * f[p]; w += k; } return s / w; }
 
   draw(fr, o) {
     if (!this.g) return; this.fr = fr; this.o = o;
@@ -50,6 +52,7 @@ export class SectionView {
     }
     this.off.getContext('2d').putImageData(im, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, this.W, this.HH);
+    if (this.view.hole) { ctx.fillStyle = css('--chart-none'); ctx.fillRect(ML, MT, pw, ph); }
     ctx.drawImage(this.off, ML, MT, pw, ph);
     ctx.save(); ctx.beginPath(); ctx.rect(ML, MT, pw, ph); ctx.clip();
     if (o.contour) this.contour(fr.f[o.contour.key], o.contour.step);
