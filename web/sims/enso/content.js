@@ -17,7 +17,7 @@ export default {
     { key: 'conv', label: '하층 수렴 (상승 운동)', unit: '10⁻⁶ s⁻¹', group: '대기', max: 2, say: '양은 하층 수렴과 중층 상승, 음은 하층 발산과 하강입니다. Gill 대기에서만 계산합니다.' },
   ],
   hov: { key: 'hovT', contour: { key: 'hovh', step: 5 }, max: 4, cap: '적도의 시간–경도 단면 (해수면 온도와 수온약층 깊이)', sub: '색은 해수면 온도 편차(±4 K), 등치선은 수온약층 깊이 편차(5 m 간격)입니다.',
-    view: { ...geoView, geo: null, z: [0, 20], ratio: 0.5, zlabel: '시간 (년)' }, grid: g => ({ ...g, nz: 244, zc: Float64Array.from({ length: 244 }, (_, j) => j * 30 / 365 * DEG) }) },
+    view: { ...geoView, geo: null, hole: false, z: [0, 20], ratio: 0.5, zlabel: '시간 (년)' }, grid: g => ({ ...g, nz: 244, zc: Float64Array.from({ length: 244 }, (_, j) => j * 30 / 365 * DEG) }) },
   charts: [
     { title: '동태평양 해수면 온도 편차', unit: 'K', lines: [{ key: 'TE', label: '동태평양 평균' }] },
     { title: '수온약층 깊이 편차', unit: 'm', lines: [{ key: 'hall', label: '적도 태평양 평균' }, { key: 'hE', label: '동태평양 평균', dash: 1 }] },
