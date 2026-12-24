@@ -28,6 +28,7 @@ export class Coupled {
     const D = new Float64Array(N); for (let j = 0; j < ny; j++) { let d = Infinity; for (let i = 0; i < 2 * nx; i++) { const p = j * nx + i % nx; d = mu[p] ? d + this.dx : 0; if (i >= nx) D[p] = d; } } // 면 p의 서쪽 벽까지의 거리
     this.ac = new Float64Array(N); for (let p = 0; p < N - nx; p++) if (mu[p] && mu[p + nx] && mv[p] && mv[E(p)]) this.ac[p] = q.ax * AX * Math.max(0, 1 - Math.min(D[p], D[p + nx]) / MA) / this.dx ** 2;
     this.bu = new Float64Array(N); for (let p = 0; p < N - nx; p++) if (mu[p] && mu[p + nx] && mv[p] && mv[E(p)]) this.bu[p] = q.ay / dn[Math.floor(p / nx)];
+    this.bv = Float64Array.from(dy, h => q.ay / h); const la = []; for (let p = 0; p < N; p++) if (this.ac[p]) la.push(p, E(p)); this.la = Int32Array.from(la); // 동서 점성이 있는 모서리
     const rj = this.rj = Float64Array.from(yc, y => q.r + (q.sponge ? Math.max(0, Math.abs(y) - YSP) / (yc[ny - 1] - YSP) / (5 * DAY) : 0)); this.rn = Float64Array.from(yf, y => q.r + (q.sponge ? Math.max(0, Math.abs(y) - YSP) / (yc[ny - 1] - YSP) / (5 * DAY) : 0));
     const F = () => new Float64Array(N); this.u = F(); this.v = F(); this.h = F(); this.T = F(); this.du = F(); this.dv = F();
     // 바람: 동서 벡터 (면) × 남북 벡터
@@ -35,7 +36,7 @@ export class Coupled {
     this.A = this.xf.map(x => Math.exp(-(((x - P.x0) / P.Lx) ** 2))); this.pu = new Uint8Array(N); for (let p = 0; p < N; p++) this.pu[p] = this.pac[p] && this.pac[E(p)] ? 1 : 0;
     // 해수면 온도: γ(x, y), 적도 줄 (|y| ≤ 200 km)
     this.eq = [...yc.keys()].filter(j => Math.abs(yc[j]) <= P.yav); const ge = Float64Array.from(yc, y => Math.exp(-((y / YS) ** 2))); let a = 0, b = 0; for (const j of this.eq) { a += ge[j] * dy[j]; b += dy[j]; } this.ge = ge.map(v => q.line ? 1 : v / (a / b)); this.heqH = b;
-    this.gx = X.map(x => P.eps * P.gE * 0.5 * (1 + Math.tanh((x - 0.5) / 0.1))); this.jT = [...yc.keys()].filter(j => Math.abs(yc[j]) <= 1.5e6); this.box = []; X.forEach((x, i) => { if (x > 0.6 && x < 0.9) this.box.push(i); });
+    this.gx = X.map(x => P.eps * P.gE * 0.5 * (1 + Math.tanh((x - 0.5) / 0.1))); this.box = []; X.forEach((x, i) => { if (x > 0.6 && x < 0.9) this.box.push(i); });
     const f = () => new Float64Array(nx); for (const k of ['Fa', 'q0', 'q2', 'Tt', 'he', 'Tl', 'sx', 's2', 'sv']) this[k] = f(); const Mh = Math.ceil(3 * P.Lh / this.dx), w = Float64Array.from({ length: 2 * Mh + 1 }, (_, k) => Math.exp(-(((k - Mh) * this.dx / P.Lh) ** 2))), sw = w.reduce((a, b) => a + b); this.wh = w.map(v => v / sw);
     this.spans(); this.hist = [];
   }
@@ -45,7 +46,7 @@ export class Coupled {
     const st = [jn * nx + i0]; o[st[0]] = 1; while (st.length) { const p = st.pop(), i = p % nx, e = i === nx - 1 ? p + 1 - nx : p + 1, w = i ? p - 1 : p - 1 + nx; for (const [c, open] of [[e, mu[p]], [w, mu[w]], [p + nx, mv[p]], [p - nx, p >= nx && mv[p - nx]]]) if (open && !o[c] && ok(c)) { o[c] = 1; st.push(c); } } return o;
   }
   /** 줄마다 바다가 이어지는 구간 (육지를 건너뛰어 빠르게 한다) */
-  spans() { const { nx, ny, sea, pac } = this, f = (m, js) => { const o = []; for (const j of js) for (let i = 0; i < nx; i++) if (m[j * nx + i]) { const a = i; while (i < nx && m[j * nx + i]) i++; o.push(j, a, i); } return Int32Array.from(o); }, all = [...Array(ny).keys()]; this.so = f(sea, all); this.sT = f(pac, this.jT); }
+  spans() { const { nx, ny, sea, pac } = this, f = (m, js) => { const o = []; for (const j of js) for (let i = 0; i < nx; i++) if (m[j * nx + i]) { const a = i; while (i < nx && m[j * nx + i]) i++; o.push(j, a, i); } return Int32Array.from(o); }, all = [...Array(ny).keys()]; this.so = f(sea, all); this.sT = f(pac, all); }
 
   /** 칸 열마다 적도(|y| ≤ 200 km)의 넓이 평균. zero: 바다가 아닌 칸을 0으로 세고, 아니면 바다 칸만 평균한다 */
   eqMean(a, out, zero) { const { nx, eq, dy, sea } = this; out.fill(0); for (let i = 0; i < nx; i++) { let s = 0, w = 0; for (const j of eq) { const p = j * nx + i; if (sea[p]) { s += a[p] * dy[j]; w += dy[j]; } } out[i] = s / (zero ? this.heqH : w || 1); } return out; }
@@ -65,23 +66,50 @@ export class Coupled {
     else this.amp = (mu * this.TE() + kb) * KR;
   }
   step() {
-    const { nx, ny, N, u, v, h, T, du, dv, mu, mv, ac, bu, dy, dn, rj, rn, yf, so, sT, sx, s2, sv, w0, w2, wv, tk, A, pu, q } = this, dt = q.dt, dx = this.dx, ay = q.ay, gill = this.gill, first = this.k % 2 === 0; this.wind(); const amp = this.amp;
-    // 앞 단계의 값으로 구하는 항: 점성, 감쇠, 바람
+    const { nx, q, so, sT, u, v, h, T, dy } = this, dt = q.dt; this.wind(); this.old();
+    if (this.k % 2 === 0) { this.stepU(); this.stepV(); } else { this.stepV(); this.stepU(); }
+    const H = P.H * dt, cx = H / this.dx;
     for (let s = 0; s < so.length; s += 3) {
-      const j = so[s], o = j * nx, a = o + so[s + 1], b = o + so[s + 2], iy = 1 / dy[j], in_ = 1 / dn[j], up = j < ny - 1, aw = w0[j], bw = w2[j], cw = wv[j], kw = amp * tk[j], r = rj[j], R = rn[j], cN = up ? ay / dy[j + 1] : 0, cS = ay / dy[j];
-      for (let p = a; p < b; p++) {
-        const i = p - o; let t = -r * u[p] + kw * A[i] * pu[p]; if (gill) t += sx[i] * aw + s2[i] * bw; if (up) t += bu[p] * iy * (u[p + nx] - u[p]); if (j) t -= bu[p - nx] * iy * (u[p] - u[p - nx]); du[p] = t;
-        if (up) { const e = i === nx - 1 ? p + 1 - nx : p + 1, w = i ? p - 1 : p - 1 + nx; t = -R * v[p] + ac[p] * (v[e] - v[p]) - ac[w] * (v[p] - v[w]) + in_ * (cN * (v[p + nx] - v[p]) - cS * (v[p] - (j ? v[p - nx] : 0))); if (gill) t += sv[i] * cw; dv[p] = t; }
+      const j = so[s], o = j * nx, a = o + so[s + 1], b = o + so[s + 2], cy = H / dy[j], k = 1 - dt * this.rj[j]; let uw = u[a === o ? o + nx - 1 : a - 1];
+      if (j) for (let p = a; p < b; p++) { const ue = u[p]; h[p] = k * h[p] - cx * (ue - uw) - cy * (v[p] - v[p - nx]); uw = ue; }
+      else for (let p = a; p < b; p++) { const ue = u[p]; h[p] = k * h[p] - cx * (ue - uw) - cy * v[p]; uw = ue; }
+    }
+    const kT = 1 - dt * P.eps, { gx, ge } = this, ih = 1 / P.hs;
+    if (q.line) { const he = this.heq(), Tl = this.Tl; for (let i = 0; i < nx; i++) Tl[i] = kT * Tl[i] + dt * (this.sea[this.eq[0] * nx + i] ? gx[i] : 0) * P.hs * Math.tanh(he[i] / P.hs); }
+    else for (let s = 0; s < sT.length; s += 3) { const j = sT[s], o = j * nx, c = dt * ge[j] * P.hs; for (let p = o + sT[s + 1], b = o + sT[s + 2], i = sT[s + 1]; p < b; p++, i++) T[p] = kT * T[p] + c * gx[i] * Math.tanh(h[p] * ih); }
+    this.t += dt; this.k++;
+  }
+  /** 앞 단계의 값으로 구하는 항 du, dv: 감쇠, 바람, 남북 점성(모든 칸)과 동서 점성(서쪽 해안 가까운 모서리의 목록) */
+  old() {
+    const { nx, ny, u, v, du, dv, ac, bu, bv, dy, dn, rj, rn, so, sx, s2, sv, w0, w2, wv, tk, A, pu, amp, la } = this;
+    for (let s = 0; s < so.length; s += 3) {
+      const j = so[s]; if (!j || j === ny - 1) { this.edge(j, so[s + 1], so[s + 2]); continue; }
+      const o = j * nx, a = o + so[s + 1], b = o + so[s + 2], iy = 1 / dy[j], aw = w0[j], bw = w2[j], cw = wv[j], r = rj[j], cN = bv[j + 1] / dn[j], cS = bv[j] / dn[j], c0 = rn[j] + cN + cS;
+      for (let p = a, i = a - o; p < b; p++, i++) {
+        const x = u[p], n = bu[p] * iy, m = bu[p - nx] * iy;
+        du[p] = sx[i] * aw + s2[i] * bw + n * u[p + nx] + m * u[p - nx] - (r + n + m) * x;
+        dv[p] = sv[i] * cw + cN * v[p + nx] + cS * v[p - nx] - c0 * v[p];
       }
     }
-    const fu = () => { for (let s = 0; s < so.length; s += 3) { const j = so[s], o = j * nx, a = o + so[s + 1], b = o + so[s + 2], fN = 0.25 * BETA * yf[j], fS = j ? 0.25 * BETA * yf[j - 1] : 0, g = G1 / dx, l = o + nx - 1; for (let p = a; p < b; p++) { if (!mu[p]) continue; const e = p === l ? o : p + 1, c = fN * (v[p] + v[e]) + (j ? fS * (v[p - nx] + v[e - nx]) : 0); u[p] += dt * (c - g * (h[e] - h[p]) + du[p]); } } };
-    const fv = () => { for (let s = 0; s < so.length; s += 3) { const j = so[s]; if (j === ny - 1) continue; const o = j * nx, a = o + so[s + 1], b = o + so[s + 2], f = 0.25 * BETA * yf[j] / dn[j], d0 = dy[j], d1 = dy[j + 1], g = G1 / dn[j]; for (let p = a; p < b; p++) { if (!mv[p]) continue; const w = p === o ? o + nx - 1 : p - 1; v[p] += dt * (-f * (d0 * (u[w] + u[p]) + d1 * (u[w + nx] + u[p + nx])) - g * (h[p + nx] - h[p]) + dv[p]); } } };
-    if (first) { fu(); fv(); } else { fv(); fu(); }
-    for (let s = 0; s < so.length; s += 3) { const j = so[s], o = j * nx, a = o + so[s + 1], b = o + so[s + 2], cx = P.H * dt / dx, cy = P.H * dt / dy[j], k = 1 - dt * rj[j]; for (let p = a; p < b; p++) h[p] = k * h[p] - cx * (u[p] - u[p === o ? o + nx - 1 : p - 1]) - cy * (v[p] - (j ? v[p - nx] : 0)); }
-    const kT = 1 - dt * P.eps, { gx, ge } = this;
-    if (q.line) { const he = this.heq(), Tl = this.Tl; for (let i = 0; i < nx; i++) Tl[i] = kT * Tl[i] + dt * (this.sea[this.eq[0] * nx + i] ? gx[i] : 0) * P.hs * Math.tanh(he[i] / P.hs); }
-    else for (let s = 0; s < sT.length; s += 3) { const j = sT[s], o = j * nx, c = dt * ge[j] * P.hs, ih = 1 / P.hs; for (let p = o + sT[s + 1], b = o + sT[s + 2], i = sT[s + 1]; p < b; p++, i++) T[p] = kT * T[p] + c * gx[i] * Math.tanh(h[p] * ih); }
-    this.t += dt; this.k++;
+    for (let k = 0; k < la.length; k += 2) { const p = la[k], e = la[k + 1], f = ac[p] * (v[e] - v[p]); dv[p] += f; dv[e] -= f; }
+    if (amp) for (let s = 0; s < so.length; s += 3) { const o = so[s] * nx, kw = amp * tk[so[s]]; for (let i = so[s + 1]; i < so[s + 2]; i++) du[o + i] += kw * A[i] * pu[o + i]; }
+  }
+  /** 남북 끝 줄의 du, dv */
+  edge(j, a, b) { const { nx, ny, u, v, du, dv, bu, bv, dy, dn, rj, rn, sx, s2, sv, w0, w2, wv } = this, o = j * nx, up = j < ny - 1; for (let i = a; i < b; i++) { const p = o + i; du[p] = sx[i] * w0[j] + s2[i] * w2[j] - rj[j] * u[p] + (up ? bu[p] * (u[p + nx] - u[p]) : 0) / dy[j] - (j ? bu[p - nx] * (u[p] - u[p - nx]) : 0) / dy[j]; dv[p] = up ? sv[i] * wv[j] - rn[j] * v[p] + (bv[j + 1] * (v[p + nx] - v[p]) - bv[j] * (v[p] - (j ? v[p - nx] : 0))) / dn[j] : 0; } }
+  stepU() {
+    const { nx, so, u, v, h, du, mu, yf } = this, dt = this.q.dt, g = G1 / this.dx * dt;
+    for (let s = 0; s < so.length; s += 3) {
+      const j = so[s], o = j * nx, a = o + so[s + 1], b = o + so[s + 2], fN = 0.25 * dt * BETA * yf[j], fS = j ? 0.25 * dt * BETA * yf[j - 1] : 0, l = o + nx - 1, m = b > l ? l : b; let hp = h[a], vN = v[a], vS = j ? v[a - nx] : 0;
+      for (let p = a; p < m; p++) { const he = h[p + 1], n = v[p + 1], z = j ? v[p + 1 - nx] : 0; if (mu[p]) u[p] += fN * (vN + n) + fS * (vS + z) - g * (he - hp) + dt * du[p]; hp = he; vN = n; vS = z; }
+      if (b > l && mu[l]) u[l] += fN * (v[l] + v[o]) + (j ? fS * (v[l - nx] + v[o - nx]) : 0) - g * (h[o] - h[l]) + dt * du[l];
+    }
+  }
+  stepV() {
+    const { nx, ny, so, u, v, h, dv, mv, yf, dy, dn } = this, dt = this.q.dt;
+    for (let s = 0; s < so.length; s += 3) {
+      const j = so[s]; if (j === ny - 1) continue; const o = j * nx, a = o + so[s + 1], b = o + so[s + 2], f = 0.25 * dt * BETA * yf[j] / dn[j], f0 = f * dy[j], f1 = f * dy[j + 1], g = G1 / dn[j] * dt, w = a === o ? o + nx - 1 : a - 1; let u0 = u[w], u1 = u[w + nx];
+      for (let p = a; p < b; p++) { const x = u[p], y = u[p + nx]; if (mv[p]) v[p] += dt * dv[p] - f0 * (u0 + x) - f1 * (u1 + y) - g * (h[p + nx] - h[p]); u0 = x; u1 = y; }
+    }
   }
   /** ½ρ₀HΣ(u² + v²) + ½ρ₀g′Σh² [J] */
   energy() { const { nx, N, u, v, h, dy, dn, dx } = this; let k = 0, e = 0; for (let p = 0; p < N; p++) { const j = Math.floor(p / nx); k += u[p] * u[p] * dy[j] + v[p] * v[p] * dn[j]; e += h[p] * h[p] * dy[j]; } return 0.5 * P.rho * dx * (P.H * k + G1 * e); }

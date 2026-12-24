@@ -36,3 +36,38 @@ export function coriolis() {
 /** C13: 바다와 강제를 동쪽으로 137칸 옮긴 1년 */
 export function shifted(n = 137, days = 365) { const a = new Coupled({ mu: P.muG, tb: 0.03 }), b = new Coupled({ mu: P.muG, tb: 0.03, shift: n }); to(a, days * DAY); to(b, days * DAY); let d = 0, m = 0; for (const k of ['u', 'v', 'h', 'T']) { let dd = 0, mm = 0; for (let p = 0; p < a.N; p++) { const j = Math.floor(p / a.nx), i = p - j * a.nx, w = a[k][p]; dd = Math.max(dd, Math.abs(w - b[k][j * a.nx + (i + n) % a.nx])); mm = Math.max(mm, Math.abs(w)); } d = Math.max(d, dd / mm); m = mm; } return d; }
 export { basin, box, Coupled, G1, BETA };
+/** C15: 난수 상태와 웹 솔버의 연속 두 단계 (verify/enso_coast.py와 견준다). 입력과 결과 */
+export function twoSteps(B) {
+  const s = new Coupled({ mu: P.muG, tb: 0.03 }), R = (() => { let a = 11; return () => (a = (a * 16807) % 2147483647) / 2147483647 - .5; })(), { N, sea, mu, mv } = s; for (let p = 0; p < N; p++) { const r = [R(), R(), R(), R()]; if (mu[p]) s.u[p] = r[0]; if (mv[p]) s.v[p] = r[1]; if (sea[p]) { s.h[p] = 60 * r[2]; if (s.pac[p]) s.T[p] = 4 * r[3]; } }
+  const q = { dy: [...B.dy], sea: B.sea, cu: B.cu, cv: B.cv, mu: P.muG, tb: 0.03, u: [...s.u], v: [...s.v], h: [...s.h], T: [...s.T] }; s.step(); s.step(); return { q, out: { u: s.u, v: s.v, h: s.h, T: s.T, pac: s.pac.reduce((a, b) => a + b) } };
+}
+const day4 = o => { const s = new Coupled({ tb: 0.03, ...o }); to(s, 4 * YEAR); return s; }, TROP = 20 * Math.PI / 180 * 6.371e6;
+/** 유한 진폭 진동: 60년 가운데 마지막 20년의 주기와 진폭 */
+export function cycle(o) { const { n, half, ...q } = o, r = series({ tb: 0.03, ...q, ...(n ? { map: basin(n) } : {}), ...(half ? { dt: 3600 } : {}) }, 60, 40); return { ...rhythm(r.t, r.y), hm: r.hm }; }
+/** 기본 실험 4년의 h를 기준 격자의 칸으로 평균한 값 (C8, C9) */
+export function snap(o) { const { n = 1, half, ...q } = o, s = day4({ ...q, map: basin(n), ...(half ? { dt: 3600 } : {}) }), nx = s.nx / n, h = new Array(nx * s.ny / n).fill(0); for (let p = 0; p < s.N; p++) { const j = Math.floor(p / s.nx); h[Math.floor(j / n) * nx + Math.floor((p - j * s.nx) / n)] += s.h[p] / n ** 2; } return h; }
+/** 두 h의 상대 L2 차이. 위도 20° 안과 밖(감쇠층 앞까지) */
+export function gap(a, b) { const s = new Coupled(), f = [[0, 0], [0, 0]]; for (let p = 0; p < s.N; p++) if (s.sea[p]) { const j = Math.floor(p / s.nx), y = Math.abs(s.yc[j]); if (y > 4.45e6) continue; const q = f[y <= TROP ? 0 : 1]; q[0] += (a[p] - b[p]) ** 2 * s.dy[j]; q[1] += b[p] ** 2 * s.dy[j]; } return f.map(([d, n]) => Math.sqrt(d / n)); }
+/** C10, C11: 기본 실험 4년의 화면 값과 두 세로선(123.3°E, 80.1°W)의 칸 차이 */
+export function picture(o) {
+  const s = day4(o); s.wind(); const { nx, N, sea, pac, h, T, u, v, sx, s2, sv, w0, w2, wv, yc, X } = s, W = 40 * Math.PI / 180 * 6.371e6, tx = (i, j) => sx[i] * w0[j] + s2[i] * w2[j]; let bad = 0, sees = 0;
+  for (let p = 0; p < N; p++) if (sea[p]) { const j = Math.floor(p / nx), i = p - j * nx, w = i ? p - 1 : p - 1 + nx; if (Math.abs(yc[j]) > W) continue; sees++; if (![h[p], T[p], (u[p] + u[w]) / 2, (v[p] + (j ? v[p - nx] : 0)) / 2, tx(i, j), sv[i] * wv[j]].every(Number.isFinite)) bad++; }
+  const lon = i => (i + 0.5) * 0.9, lat = j => yc[j] / 6.371e6 * 180 / Math.PI; let out = 0; for (let p = 0; p < N; p++) if (pac[p]) { const j = Math.floor(p / nx), i = p - j * nx, x = lon(i), y = lat(j); if (x < 123.3 || (y < -8.5 && x < 147) || (y > 9.5 && x > 278) || (y > 18.5 && x > 262)) out++; } // 인도양, 카리브해, 멕시코만
+  const jump = (f, i) => { let m = 0, n = 0; for (let j = 0; j < s.ny; j++) { if (Math.abs(yc[j]) > W) continue; const o = j * nx; let ok = true; for (let k = i - 1; k <= i + 2; k++) ok &&= sea[o + k] === 1; if (ok) { n++; m = Math.max(m, Math.abs(f(i + 1, j) - f(i, j))); } } return { m, n }; };
+  const seams = []; for (const [name, i] of [['123.3°E', I0 - 1], ['80.1°W', I0 + NX - 1]]) for (const [k, f] of [['h', (i, j) => h[j * nx + i]], ['τ_x', tx]]) { const a = jump(f, i), b = []; for (let d = -5; d <= 5; d++) if (d) b.push(jump(f, i + d)); seams.push({ name, k, n: a.n, near: b.map(v => v.n), ratio: a.m / Math.max(...b.map(v => v.m)) }); }
+  return { sees, bad, out, seams };
+}
+/** C12: 초기 바람의 부호 */
+export function mirror(o) { const a = series({ tb: 0.03, ...o }, 20), b = series({ tb: -0.03, ...o }, 20); return Math.max(...a.y.map((v, i) => Math.abs(v + b.y[i]))) / Math.max(...a.y.map(Math.abs)); }
+/** C14: 늘어나는 Δy. 태평양 1 K 일정 가열의 Gill 바람을 4년 준 h를 모든 줄 50 km인 격자와 견준다 */
+export function stretched() {
+  const run = map => { const s = new Coupled({ map, atm: 'gill', mu: P.muG }); while (s.t < 4 * YEAR - 1) { for (let i = 0; i < NX; i++) s.Tl[I0 + i] = 1; s.step(); } return s; }, a = run(box()), b = run(box(new Float64Array(200).fill(5e4))), f = [[0, 0], [0, 0]];
+  for (let j = 0; j < a.ny; j++) { const y = Math.abs(a.yc[j]), n = a.yf[j], z = n - a.dy[j]; if (Math.max(Math.abs(n), Math.abs(z)) > 4.45e6 + a.dy[j]) continue; for (let i = I0; i < I0 + NX; i++) { let r = 0; for (let k = Math.max(0, Math.floor((z + 5e6) / 5e4)); k < 200; k++) { const lo = -5e6 + k * 5e4, c = Math.min(n, lo + 5e4) - Math.max(z, lo); if (lo > n) break; if (c > 0) r += c * b.h[k * a.nx + i] / a.dy[j]; } const q = f[y <= 1.5e6 ? 0 : 1]; if (y > 4.45e6) continue; q[0] += (a.h[j * a.nx + i] - r) ** 2 * a.dy[j]; q[1] += r * r * a.dy[j]; } }
+  return f.map(([d, n]) => Math.sqrt(d / n));
+}
+/** C17: 난수 h, T로 시작한 작은 진폭 */
+export function seeded(o, seed) { let a = seed * 7919; const R = () => (a = (a * 16807) % 2147483647) / 2147483647 - .5; return linear({ tb: 0, ...o }, 20, 40, s => { for (let p = 0; p < s.N; p++) { const x = R(), y = R(); if (s.pac[p]) { s.h[p] = 1e-6 * x; s.T[p] = 1e-7 * y; } } }); }
+/** 기준 결합 세기: 40년 적분의 20년 이후 성장률이 +0.30/년이 되는 μ (할선법, 성장률 ±0.0005/년까지) */
+export function calibrate(atm) { const f = mu => { const r = linear({ atm, mu }, 20, 40); log.push({ mu, ...r }); return r.growth - 0.3; }, log = []; let a = atm === 'gill' ? P.muG : P.muS, b = 1.1 * a, fa = f(a), fb = f(b); for (let k = 0; k < 8 && Math.abs(fb) > 5e-4; k++) { const c = b - fb * (b - a) / (fb - fa); a = b; fa = fb; b = Math.max(0.5 * a, Math.min(1.5 * a, c)); fb = f(b); } return { mu: b, log }; }
+/** C5: 구성 R의 결합 모드 */
+export const linear_box = (atm, mu) => linear({ map: box(), atm, mu });
