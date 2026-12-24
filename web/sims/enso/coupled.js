@@ -4,7 +4,7 @@ import { P, DAY, BETA, NA, I0, NX, DXA, RE, LS, EPSA } from './physics.js';
 import * as B from './basin.js';
 const G1 = P.c * P.c / P.H, KR = 1 / (P.rho * P.H), YS = 5e5, YSP = 4.45e6, MA = 8e5; // g′ [m/s²], 1/(ρ₀H), γ의 남북 폭, 감쇠층이 시작하는 |y|, A_x를 주는 거리 [m]
 export const AY = 50, AX = BETA * DXA ** 3;                                            // 점성 [m²/s] (명세 '해양')
-export const MUS = P.muS, MUG = P.muG; // 임시: 09의 값. calibrate()의 결과로 바꾼다
+export const MUS = 0.0205, MUG = 0.00637; // 기준 결합 세기 [N/m²/K]: 작은 진폭의 성장률이 0.30/년 (명세 '기준 결합 세기', tests/enso.mjs의 calibrate)
 /** 바다 칸(1/0)과 닫힌 면. n: 칸을 나누는 배수 (C8). 줄의 높이 [m] */
 export function basin(n = 1) {
   const nx = NA * n, dy = Float64Array.from(B.dy.flatMap(h => Array(n).fill(h * 1e3 / n))), ny = dy.length, sea = new Uint8Array(nx * ny), cu = new Set(B.cu), cv = new Set(B.cv), shutU = new Uint8Array(nx * ny), shutV = new Uint8Array(nx * ny);
