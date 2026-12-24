@@ -4,7 +4,7 @@ import { DEG } from './physics.js';
 const m = s => `<div class="eq"><math display="block">${s}</math></div>`;
 export default {
   title: '엘니뇨·라니냐', time: 'year', lead: '적도 태평양의 무역풍, 해수면 온도, 수온약층의 편차가 서로를 강화하고, 해양 파동이 지연된 음의 되먹임을 일으켜 부호가 바뀌는 과정을 이상화한 해양–대기 결합 모델로 모의합니다. 대기는 해수면 온도 편차가 일으키는 가열에 대한 정상 순환(Gill 모델)으로 계산하거나, 동태평양 수온 편차에 비례하는 바람응력(통계 대기)으로 단순화할 수 있습니다.',
-  rates: [0.1, 0.2, 0.4, 0.6].map(y => y * 365 * 86400), rate0: 2, vscale: () => 3, particles: null, arrowLabel: '하층 바람 편차 벡터',
+  rates: [0.1, 0.2, 0.4].map(y => y * 365 * 86400), rate0: 2, vscale: () => 3, particles: null, arrowLabel: '하층 바람 편차 벡터',
   contour: { key: 'h', step: 5, label: '수온약층 깊이 편차 (5 m 간격)' },
   figcap: '적도 태평양과 주변 해역 (평년값에 대한 편차)',
   figsub: '해양은 실제 해안선을 경계로, 대기는 적도를 한 바퀴 도는 영역에서 계산합니다. 옅은 회색은 수심이 200 m보다 얕은 대륙붕으로, 평균 깊이 150 m의 수온약층을 둘 수 없어 계산하지 않습니다.',
