@@ -25,8 +25,8 @@ test('저장 형식: NaN은 NaN으로, 1을 넘는 값은 양자화 오차 안�
 });
 
 test('저장 형식: 저장소의 첫 화면 그림 파일을 이전과 같게 읽는다', () => {
-  const dir = new URL('../web/data/snap/', import.meta.url); let n = 0;
-  const walk = v => { if (v && typeof v === 'object') { if (typeof v.d === 'string' && (v.b === 16 || v.b === 8) && typeof v.m === 'number') { assert.deepEqual(unpack(v), oldOpen(v)); n++; } else Object.values(v).forEach(walk); } };
+  const dir = new URL('../web/data/snap/', import.meta.url); let n = 0, holes = 0; // 값이 없는 칸은 옛 형식으로 읽으면 −m보다 작은 값이 된다. 나머지는 똑같아야 한다
+  const walk = v => { if (v && typeof v === 'object') { if (typeof v.d === 'string' && (v.b === 16 || v.b === 8) && typeof v.m === 'number') { const o = unpack(v), q = oldOpen(v); if (o.some(Number.isNaN)) holes++; assert.deepEqual(o, q.map(x => x < -v.m * (1 + 0.5 / (v.b === 16 ? 32767 : 127)) ? NaN : x)); n++; } else Object.values(v).forEach(walk); } };
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json') && !f.includes('replay'))) walk(JSON.parse(fs.readFileSync(new URL(f, dir))));
-  assert.ok(n > 10, `읽은 장 ${n}개`);
+  assert.ok(n > 10, `읽은 장 ${n}개`); assert.equal(holes, 2, '값이 없는 칸이 있는 장은 엘니뇨의 해수면 온도와 수온약층뿐');
 });
