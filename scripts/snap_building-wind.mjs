@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { OPEN, combo } from '../web/sims/building-wind/model.js';
 import { pack, packSection, packState, fileOf, VIEW } from '../web/sims/building-wind/frame.js';
 import { H_LIST, W_LIST, S_LIST, ZE, boxes } from '../web/sims/building-wind/physics.js';
-import { adapter, spin, main, s0of, s0for, keep, canon } from '../verify/building-wind_jobs.mjs';
+import { adapter, spin, main, s0of, keep, canon, DT_MAP } from '../verify/building-wind_jobs.mjs';
 const r = x => +x.toPrecision(5);
 const pack16 = a => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); m = +m.toPrecision(6) * (1 + 1e-5) || 1; return { m, b: 16, d: Buffer.from(Int16Array.from(a, v => Math.round(v / m * 32767)).buffer).toString('base64') }; };
 /** 공개한 배치(OPEN)에서 조절값이 만들 수 있는 모든 조합 (중복 없이) */
@@ -18,15 +18,17 @@ export function combos() {
 export async function snapshot(m, w) {
   await adapter();
   const sp = { 0: await spin(0), 45: await spin(45) }, S0 = {}, list = combos(), files = {};
+  // 모든 계산의 Δt는 DT_MAP으로 같아야 한다. 쿠랑 수로 멈춰 Δt가 줄면 유입 난류의 표본이 달라져 조합끼리 견줄 수 없으므로 싣지 않고 멈춘다
+  const run = async (dir, p) => { const q = await main(sp[dir], { p, dir, dt0: DT_MAP }); if (Math.abs(q.dt / DT_MAP - 1) > 1e-6) throw new Error(`building-wind: ${JSON.stringify(p)}, ${dir}°의 Δt가 ${q.dt} s로 줄어 다른 조합과 견줄 수 없습니다`); return q; };
   // 건물이 없는 계산: 풍속비의 분모 S₀
-  for (const dir of [0, 45]) S0[dir] = s0of(await main(sp[dir], { p: null, dir }));
+  for (const dir of [0, 45]) S0[dir] = s0of(await run(dir, null));
   // 브라우저의 순간 계산이 시작할 선행 영역 상태 (16비트로 줄임, 약 4.7 MB). JSON이 아니므로 여기서 바로 쓴다
   const state = {}; fs.mkdirSync('web/data/bw', { recursive: true });
   for (const dir of [0, 45]) { const b = fs.readFileSync(sp[dir].state), a = new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4), N = a.length / 3, st = packState([0, 1, 2].map(q => a.subarray(q * N, (q + 1) * N))); fs.writeFileSync(`web/data/bw/state-${dir}.i16`, Buffer.from(st.data.buffer)); state[dir] = { m: st.m }; }
-  const jobs = [...list].map(([name, c]) => [name, c, keep(main(sp[c.dir], { p: canon(c), dir: c.dir }))]);
+  const jobs = [...list].map(([name, c]) => [name, c, keep(run(c.dir, canon(c)))]);
   const p0 = combo({ ...Object.fromEntries(m.params.map(q => [q.key, q.def])), ...w.set }), home = fileOf(p0); let fig = null;
   for (const [name, c, job] of jobs) {
-    const q = await job, { nx, nz, xc, zc } = q, s0 = await s0for(sp[c.dir], q, S0[c.dir], { p: null, dir: c.dir }); // 같은 Δt의 건물 없는 계산
+    const q = await job, { nx, nz, xc, zc } = q, s0 = S0[c.dir];
     // y = 0 단면: 면의 값을 셀 중심으로
     const u = new Float32Array(nx * nz), ww = new Float32Array(nx * nz);
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const a = i + nx * k; u[a] = 0.5 * (q.section.u[a] + q.section.u[i < nx - 1 ? a + 1 : a]); ww[a] = 0.5 * (q.section.w[a] + (k < nz - 1 ? q.section.w[a + nx] : 0)); }

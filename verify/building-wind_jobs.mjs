@@ -46,6 +46,8 @@ export function foam(name, p, dir, pl) {
 }
 /** 본 영역의 평균 시간 [s]: 화면에 싣는 평균장, S₀, B4, B6, B9, B10에 쓴다 (2026-12-24 사용자 결정). B7과 B8은 1,200 s (명세의 설정 변경) */
 export const T_MAIN = 2400;
+/** 화면에 싣는 조합과 그 분모 S₀의 시간 간격 [s]: 모든 조합이 같은 유입 난류(선행 영역의 시간열)를 받게 하나로 맞춘다 (2026-12-25 사용자 결정, 명세의 설정 변경) */
+export const DT_MAP = P.DT / 2;
 /** 본 영역 계산 (선행 영역의 상태 sp에서 시작). avg: 평균 시간. 쿠랑 수나 확산 수가 1을 넘어 멈추면 Δt를 절반씩 줄여 다시 계산한다 (명세의 설정 표). 결과의 dt가 쓴 값 */
 export const main = async (sp, { avg = T_MAIN, dt0: first = P.DT, ...q }) => {
   for (const dt0 of [P.DT, P.DT / 2, P.DT / 4].filter(d => d <= first * 1.001)) { const r = await mine({ kind: 'main', nit: NIT, state: sp.state, sha: sp.sha, ...q, ...(avg === P.T_AVG ? {} : { avg }), ...(dt0 === P.DT ? {} : { dt0 }) }); if (!r.stop) return r; }
