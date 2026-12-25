@@ -126,7 +126,7 @@ export default async () => {
   // ── 격자 민감도 (B8): 모든 간격을 절반으로
   {
     // 두 계산 모두 1,200 s 평균. 분모는 두 격자 모두 원래 격자(4 m)의 건물 없는 계산이다 (명세 B8)
-    const avg = P.T_AVG, r = await main(sp, { p: {}, dir: 0, avg }), fine = await main(sp, { p: {}, dir: 0, m: 2, avg }), se = s0of(await main(sp, { p: null, dir: 0, avg })), s = x => s0for(sp, x, se, { p: null, dir: 0, avg }), c = compare(fieldOf(r, {}, await s(r)), fieldOf(fine, {}, await s(fine)));
+    const avg = P.T_AVG, r = await main(sp, { p: {}, dir: 0, avg }), fine = await main(sp, { p: {}, m: 2, dir: 0, avg }), se = s0of(await main(sp, { p: null, dir: 0, avg })), s = x => s0for(sp, x, se, { p: null, dir: 0, avg }), c = compare(fieldOf(r, {}, await s(r)), fieldOf(fine, {}, await s(fine)));
     rows.push(row(`B8 격자 민감도 (기본 배치, ${avg} s 평균, 간격 절반 ${fine.nx}×${fine.ny}×${fine.nz}칸, Δt = ${+fine.dt.toFixed(4)} s; B6 영역 ${c.n}칸): 적중률; 풍속비 최댓값 (4 m 격자 ${f2(c.ma)}, 2 m 격자 ${f2(c.mb)})의 차`, '1; 0', `${f3(c.hit)}; ${p1(c.peak)}`, '0.80 이상; ±10 %', c.hit >= 0.8 && Math.abs(c.peak) <= 0.1));
   }
   // ── 영역 민감도 (B9): 옆·위·하류 거리 1.5배. 선행 영역도 같은 단면으로 새로 평형까지 계산한다
