@@ -42,6 +42,7 @@ export class Flow {
     dev.queue.writeBuffer(this.b.A, 0, A);
     const X = new Float32Array(o.size); X.set(s.dx, o.DX); X.set(s.dy, o.DY); X.set(s.dz, o.DZ);
     for (let a = 0; a < 3; a++) for (let q = 0; q < 2; q++) X.set(s.wts[a][q], o[`W${a}${q}`]);
+    if (s.nw) { X.set(s.nw.lay, o.NL); X.set(s.nw.hu, o.NH); X.set(s.nw.hv, o.NH + nx); X.set(s.nw.gu, o.NG); X.set(s.nw.gv, o.NG + NH); }
     if (opt.mix) { X.set(opt.mix.U, o.MX); X[o.MX + 4 * nz] = opt.mix.s; }
     dev.queue.writeBuffer(this.b.X, 0, X);
     // 주 모듈

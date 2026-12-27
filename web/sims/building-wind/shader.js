@@ -1,7 +1,7 @@
 // 빌딩풍 솔버(gpu.js)의 WGSL 코드. main: 이류·응력·투영·통계, mgsl: 압력의 다중격자. 명세: docs/specs/22-building-wind.md
 // 식과 격자의 설명은 gpu.js의 머리말에 있다. 이 파일은 셰이더의 글자만 만들고 그래픽카드를 부르지 않는다.
 /** X 버퍼(작은 표와 경계면 값)의 자리 */
-export function layout(s, rm = 1) {
+export function layout(s, rm = 1) { // s.nw: 지면 부근의 보조 응력(명세 22b)을 넣을 때만 그 표의 자리를 더한다
   const { nx, ny, nz } = s, NP = ny * nz, NH = nx * ny, o = { G: 0 }; let q = 64;
   const put = (k, n) => { o[k] = q; q += n; };
   put('DX', nx); put('DY', ny); put('DZ', nz);
@@ -12,8 +12,24 @@ export function layout(s, rm = 1) {
   put('IN0', rm > 1 ? 3 * NP / (rm * rm) : 0); // 거친 선행 영역의 면 (본 영역의 간격이 그 1/rm일 때, B8)
   put('MX', 4 * nz + 1); // 유입 합성(B7): 평균 풍속 분포 nz개, 유입면의 층별 y 평균 3nz개, 변동의 배수
   for (let a = 0; a < 3; a++) { put(`W${a}0`, 22 * [nx, ny, nz][a]); put(`W${a}1`, 22 * [nx, ny, nz][a]); }
+  if (s.nw) { put('NL', 2 * nz); put('NH', 2 * nx); put('NG', 2 * NH); }
   o.size = q; return o;
 }
+
+/**
+ * 보조 응력 (명세 22b): 셀 p의 아랫면(지면에서 k번째 면, k ≥ 1)을 지나는 수평 성분 a의 응력. 운동량을 아래로 나르는 쪽이 +.
+ * 꼴 F: C g b Λ² |ū| ū_a (ū_a Δu_a > 0인 곳만), 꼴 V: C g b Λ κ |ū| Δu_a / ln(z_k/z_{k−1}). b = r² exp(2 − 2r), r = z_f/(ζ_m Δ_h)
+ */
+const aux = (s, o) => s.nw ? /* wgsl */`
+fn nwb(a: i32, p: vec3i) -> f32 { let r = X[${o.NL} + 2 * p.z] * X[${o.NH} + a * NX + p.x]; return r * r * exp(2.0 - 2.0 * r) * X[${o.NG} + a * NH + p.x + NX * p.y] * X[${o.NL} + 2 * p.z + 1]; }
+fn nws(a: i32, p: vec3i) -> f32 {
+  if (p.z < 1 || p.z >= NZ) { return 0.0; } let lo = p - e(2); if (fstate(a, p) != 1u || fstate(a, lo) != 1u) { return 0.0; }
+  let ea = e(a); let et = e(1 - a); let u1 = vel(a, p); let u0 = vel(a, lo); let m = 0.5 * (u0 + u1);
+  let v = 0.125 * (vel(1 - a, p) + vel(1 - a, p + et) + vel(1 - a, p - ea) + vel(1 - a, p - ea + et) + vel(1 - a, lo) + vel(1 - a, lo + et) + vel(1 - a, lo - ea) + vel(1 - a, lo - ea + et));
+  let c = nwb(a, p) * sqrt(m * m + v * v);
+  ${s.nw.form === 'F' ? 'if (m * (u1 - u0) <= 0.0) { return 0.0; } return c * m;' : 'return c * (u1 - u0);'}
+}
+` : '';
 
 export const main = (s, o, rm = 1) => /* wgsl */`
 // 셀 번호: 작업 묶음이 한 방향 한도(65,535)를 넘으면 둘째 방향으로 접는다 (한 줄은 32,768묶음 × 256)
@@ -70,7 +86,7 @@ fn wof(b: i32, stag: bool) -> i32 {
   if (b == 0) { return select(${o.W00}, ${o.W01}, stag); } if (b == 1) { return select(${o.W10}, ${o.W11}, stag); } return select(${o.W20}, ${o.W21}, stag);
 }
 fn sq(x: f32) -> f32 { return x * x; }
-
+${aux(s, o)}
 @compute @workgroup_size(256) fn save(@builtin(global_invocation_id) g: vec3u) {
   let c = cell(g); if (c >= N) { return; }
   for (var a = 0; a < 3; a++) { U[(3 + a) * N + c] = U[a * N + c]; }
@@ -146,7 +162,7 @@ fn tn(a: i32, p: vec3i) -> f32 { if (!fluid(p)) { return 0.0; } return 2.0 * A[c
           thi = (1.0 - n) * nue(a, b, ph) * F[sl * N + cid(ph)] - n * wcoef(ut, 0.5 * db, false) * ua;
         }
         t += (thi - tlo) / db;
-      }
+${s.nw ? '        if (a < 2 && b == 2) { t += (nws(a, ph) - nws(a, p)) / db; }\n' : ''}      }
     }
     F[(9 + a) * N + c] = t;
   }
@@ -295,7 +311,7 @@ fn tlow(a: i32, p: vec3i) -> f32 {
   let ea = e(a); let et = e(1 - a); let ez = e(2); let ua = U[a * N + cid(p)];
   let ut = sqrt(sq(ua) + sq(0.25 * (vel(1 - a, p) + vel(1 - a, p + et) + vel(1 - a, p - ea) + vel(1 - a, p - ea + et))));
   let n = 0.5 * (sol(p - ez) + sol(p - ea - ez));
-  return (1.0 - n) * nue(a, 2, p) * (grad(a, 2, p) + grad(2, a, p)) + n * wcoef(ut, 0.5 * dw(2, p), p.z == 0) * ua;
+  return (1.0 - n) * nue(a, 2, p) * (grad(a, 2, p) + grad(2, a, p)) + n * wcoef(ut, 0.5 * dw(2, p), p.z == 0) * ua${s.nw ? ' + nws(a, p)' : ''};
 }
 @compute @workgroup_size(256) fn stats(@builtin(global_invocation_id) g: vec3u) {
   let c = cell(g); if (c >= N) { return; } let p = pos(c);

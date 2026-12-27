@@ -176,8 +176,8 @@ export async function planes({ dir = 0, state, T = P.T_ADJ + P.T_AVG, every = 5,
  * 풍동 실험 비교(B7): up (상류의 칸 수), z0g (지면 거칠기), mix ({ z, U (측정한 평균 풍속 분포), s }: 유입 = U(z) + s × 선행 영역의 변동, 구동력 0).
  * 반환: { s (본 영역의 표), mean (시간 평균, avg > 0일 때), vel (마지막 순간 속도, keep일 때), worst, ms, uc }
  */
-export async function coupled({ p = null, dir = 0, state, adj = P.T_ADJ, avg = P.T_AVG, far = 1, m = 1, up = null, z0g = null, mix = null, nit, scale = 1, dt0 = P.DT, steps = null, keep = false, emit = 0, every = 100, limit = 1, ddx, note = () => {} } = {}) {
-  const g = P.mainGrid({ far }), sd = driver(g, { ddx }), sm = P.setup(m > 1 || up != null ? P.mainGrid({ far, m, ...(up != null ? { up } : {}) }) : g, { boxes: p ? P.boxes(p) : [], ...(z0g != null ? { z0g } : {}) }), us = P.US0 * scale, dt = dt0 / scale / m;
+export async function coupled({ p = null, dir = 0, state, adj = P.T_ADJ, avg = P.T_AVG, far = 1, m = 1, up = null, z0g = null, mix = null, nit, scale = 1, dt0 = P.DT, steps = null, keep = false, emit = 0, every = 100, limit = 1, ddx, nw = null, note = () => {} } = {}) {
+  const ex = nw ? { nw } : {}, g = P.mainGrid({ far }), sd = driver(g, { ddx, ...ex }), sm = P.setup(m > 1 || up != null ? P.mainGrid({ far, m, ...(up != null ? { up } : {}) }) : g, { boxes: p ? P.boxes(p) : [], ...(z0g != null ? { z0g } : {}), ...ex }), us = P.US0 * scale, dt = dt0 / scale / m;
   const st = readState(state, sd.N).map(a => scale === 1 ? a : a.map(x => x * scale));
   // 유입 합성(B7): 평균 풍속은 주어진 분포, 구동력 0, 처음에는 그 분포로 채운다
   const mU = mix ? Float32Array.from(sm.zc, z => profileAt(mix.z, mix.U, z, sm.z0g)) : null, uc = mix ? mU.reduce((a, x, k) => a + x * sm.dz[k], 0) / sm.zf[sm.nz] : bulk(st[0], sd);
@@ -198,8 +198,8 @@ export async function coupled({ p = null, dir = 0, state, adj = P.T_ADJ, avg = P
 /**
  * B5: 거울 대칭. 단독 건물, 난류 없는 로그 분포 유입(시간에 일정), steps 단계. 반환: 세 성분의 비대칭 최댓값 ÷ U_r (고도 100 m의 유입 풍속)
  */
-export async function symmetry({ p = {}, steps = 300, nit, far = 1 } = {}) {
-  const g = P.mainGrid({ far }), s = P.setup(g, { boxes: P.boxes(p) }), { nx, ny, nz, N } = s, init = [0, 1, 2].map(() => new Float32Array(N));
+export async function symmetry({ p = {}, steps = 300, nit, far = 1, nw = null } = {}) {
+  const g = P.mainGrid({ far }), s = P.setup(g, { boxes: P.boxes(p), ...(nw ? { nw } : {}) }), { nx, ny, nz, N } = s, init = [0, 1, 2].map(() => new Float32Array(N));
   for (let c = 0; c < N; c++) { const i = c % nx, k = Math.floor(c / (nx * ny)); if (i === 0 ? (s.flags[c] >> 18) & 1 : (s.flags[c] >> 19) & 1) init[0][c] = P.logwind(s.zc[k]); }
   let uc = 0; for (let k = 0; k < nz; k++) uc += P.logwind(s.zc[k]) * s.dz[k] / s.zf[nz];
   const f = await flow(s, { dt: P.DT, ...force(s, 0, P.US0), nit, uc }), worst = {};
@@ -214,9 +214,34 @@ export async function symmetry({ p = {}, steps = 300, nit, far = 1 } = {}) {
 }
 
 /** B11: 기준 풍속 불변. 같은 상태의 a배와 b배에서 시작해 steps 단계 뒤 본 영역 속도를 견준다. 반환: max|(b/a)u_a − u_b| / max|u_b| */
-export async function scaling({ a, b, steps, state, p = {}, nit }) {
-  const ra = await coupled({ p, state, scale: a, steps, keep: true, nit }), rb = await coupled({ p, state, scale: b, steps, keep: true, nit }); let d = 0, m = 0;
+export async function scaling({ a, b, steps, state, p = {}, nit, nw = null }) {
+  const ra = await coupled({ p, state, scale: a, steps, keep: true, nit, nw }), rb = await coupled({ p, state, scale: b, steps, keep: true, nit, nw }); let d = 0, m = 0;
   for (let q = 0; q < 3; q++) for (let c = 0; c < ra.vel[q].length; c++) { d = Math.max(d, Math.abs(b / a * ra.vel[q][c] - rb.vel[q][c])); m = Math.max(m, Math.abs(rb.vel[q][c])); }
   return { err: d / m, max: m };
+}
+/**
+ * W2 (명세 22b): 보조 응력만의 가속도를 배정밀도로 따로 쓴 식과 견준다. 다른 응력은 끈다(점성 0, 미끄럼 벽).
+ * kind: 'random' (무작위 속도) | 'log' (풍향 dir의 로그 분포). 반환: err (최대 차 ÷ 최댓값), mom (기둥 합의 최댓값 ÷ 크기 합의 최댓값), diss (Στ_iΔu_i가 음수인 면의 수), log (면의 응력 ÷ (g C b u*²) − 1의 최댓값), roof (건물 위 기둥의 최댓값)
+ */
+export async function auxiliary({ nw, kind = 'random', dir = 0, boxes = P.boxes({ H: 20 }) }) {
+  const g = P.mainGrid(), s = P.setup(g, { boxes, wall: 0, nw }), { nx, ny, nz, N, zc, zf, dx, dy, dz } = s, U = [0, 1, 2].map(() => new Float32Array(N)), rnd = rng(11), c0 = Math.cos(rad(dir)), s0 = Math.sin(rad(dir)), K = P.KAPPA;
+  const id = (i, j, k) => Math.min(Math.max(i, 0), nx - 1) + nx * ((j + ny) % ny + ny * k), open = (a, i, j, k) => ((s.flags[id(i, j, k)] >> (19 + a)) & 1) === 1 && !(a === 0 && i === 0);
+  for (let c = 0; c < N; c++) { const k = Math.floor(c / (nx * ny)), Uz = P.logwind(zc[k]); for (const a of [0, 1]) if ((s.flags[c] >> (19 + a)) & 1 || (a === 0 && c % nx === 0)) U[a][c] = kind === 'log' ? Uz * (a ? s0 : c0) : 10 * (2 * rnd() - 1); }
+  const f = await flow(s, { dt: 0.1, nu: 0, les: false, uc: 1 }); f.load(...U); f.pass(c => { f.run(c, 'strain'); f.run(c, 'nut'); f.run(c, 'stress'); }); const F = [await f.readBuf('F', 9 * N, N), await f.readBuf('F', 10 * N, N)]; await check(); f.destroy();
+  const far = (x, y) => { let d = 1e9; for (const b of boxes) for (const o of [-768, 0, 768]) d = Math.min(d, Math.hypot(Math.max(b.x0 - x, x - b.x1, 0), Math.max(b.y0 - y - o, y + o - b.y1, 0))); return d; };
+  const v4 = (a, i, j, k) => a === 0 ? (U[1][id(i, j, k)] + U[1][id(i, j + 1, k)] + U[1][id(i - 1, j, k)] + U[1][id(i - 1, j + 1, k)]) / 4 : (U[0][id(i, j, k)] + (i + 1 < nx ? U[0][id(i + 1, j, k)] : U[0][id(i, j, k)]) + U[0][id(i, j - 1, k)] + (i + 1 < nx ? U[0][id(i + 1, j - 1, k)] : U[0][id(i, j - 1, k)])) / 4;
+  let err = 0, top = 0, mom = 0, mag = 0, neg = 0, lg = 0, roof = 0;
+  for (const a of [0, 1]) for (let j = 0; j < ny; j++) for (let i = 1; i < nx; i++) {
+    const D = Math.max(a === 0 ? (dx[i - 1] + dx[i]) / 2 : dx[i], dy[j]), x = a === 0 ? s.xf[i] : s.xc[i], y = a === 0 ? s.yc[j] : s.yf[j], d = far(x, y), gg = Math.min(1, d / (2 * D)), tau = new Float64Array(nz + 1); let sum = 0, abs = 0;
+    for (let k = 1; k < nz; k++) if (open(a, i, j, k) && open(a, i, j, k - 1)) {
+      const u1 = U[a][id(i, j, k)], u0 = U[a][id(i, j, k - 1)], m = (u0 + u1) / 2, S = Math.hypot(m, (v4(a, i, j, k) + v4(a, i, j, k - 1)) / 2), r = zf[k] / D / nw.zm, B = nw.C * gg * r * r * Math.exp(2 - 2 * r), La = K / (Math.log(Math.sqrt(zc[k] * zc[k - 1]) / s.z0g));
+      tau[k] = nw.form === 'F' ? (m * (u1 - u0) > 0 ? B * La * La * S * m : 0) : B * La * S * K * (u1 - u0) / Math.log(zc[k] / zc[k - 1]);
+      if (tau[k] * (u1 - u0) < 0) neg++;
+      if (kind === 'log' && gg === 1 && i < nx - 1 && B > 1e-6) lg = Math.max(lg, Math.abs(tau[k] / (B * P.US0 ** 2) - (a ? s0 : c0)));
+    }
+    for (let k = 0; k < nz; k++) { const c = id(i, j, k), q = open(a, i, j, k) ? (tau[k + 1] - tau[k]) / dz[k] : 0, z = F[a][c]; err = Math.max(err, Math.abs(z - q)); top = Math.max(top, Math.abs(q)); sum += z * dz[k]; abs += Math.abs(z) * dz[k]; if (d === 0) roof = Math.max(roof, Math.abs(z)); }
+    mom = Math.max(mom, Math.abs(sum)); mag = Math.max(mag, abs);
+  }
+  return { err: err / top, mom: mom / mag, neg, log: lg, roof, top };
 }
 export { P, advance };

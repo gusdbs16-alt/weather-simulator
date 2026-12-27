@@ -36,7 +36,7 @@ const faces = (d, o) => { const f = [o]; for (const x of d) f.push(f[f.length - 
 
 /**
  * 계산에 쓸 표를 만든다.
- * g: { dx, dy, dz, x0, y0 }, opt: { boxes, perx (x 주기), wall: 0 미끄럼 | 1 점착 | 2 로그 법칙, cs, delta ('geo': 격자 척도를 세 간격의 기하평균으로. 검토 기록 5절의 비교를 다시 할 때만 쓴다), z0g, z0b, solid(i, j, k) (시험용 막힌 셀) }
+ * g: { dx, dy, dz, x0, y0 }, opt: { boxes, perx (x 주기), wall: 0 미끄럼 | 1 점착 | 2 로그 법칙, cs, delta ('geo': 격자 척도를 세 간격의 기하평균으로. 검토 기록 5절의 비교를 다시 할 때만 쓴다), z0g, z0b, solid(i, j, k) (시험용 막힌 셀), nw ({ form: 'V' | 'F', C, zm }: 지면 부근의 보조 응력, 명세 22b. 없으면 넣지 않는다) }
  * 반환: { nx, ny, nz, dx, dy, dz, xf, yf, zf, xc, yc, zc, perx, mask (Uint8Array, 1 = 유체), l2 (혼합 길이², Float32Array), flags (Uint32Array), levels }
  */
 export function setup(g, opt = {}) {
@@ -105,7 +105,9 @@ export function setup(g, opt = {}) {
   const levels = multigrid({ n: [nx, ny, nz], d: dd, ar, per: [perx, true, false] });
   for (const l of levels) { const sh = shift * l.n[1] / ny; l.shift = Number.isInteger(sh) && sh % 2 === 0 ? sh : 0; }
   const per = [perx, true, false], wts = [0, 1, 2].map(a => [weights(dd[a], per[a], false), weights(dd[a], per[a], true)]);
-  return { nx, ny, nz, N, dx, dy, dz, xf, yf, zf, xc, yc, zc, perx, shift, wall, cs, z0g, z0b, mask, l2, flags, levels, wts, boxes: bx };
+  const out = { nx, ny, nz, N, dx, dy, dz, xf, yf, zf, xc, yc, zc, perx, shift, wall, cs, z0g, z0b, mask, l2, flags, levels, wts, boxes: bx };
+  if (opt.nw) out.nw = { ...opt.nw, ...wallStress(out, opt.nw) };
+  return out;
 }
 
 /**
@@ -187,6 +189,22 @@ export function multigrid(L0, maxLevels = 12) {
     L = { n: nc, d: dc, ar: arc, per };
   }
   return out;
+}
+
+/**
+ * 보조 응력(명세 22b)의 표. q: { form, C, zm }. 셀 (·, ·, k)의 아랫면 z_f = zf[k] (k ≥ 1)에서 τ_i = A_i(기둥, k) × (꼴에 따른 속도의 곱)
+ * 층마다 lay: [z_f, 꼴 F의 Λ² 또는 꼴 V의 Λκ/ln(z_k/z_{k−1})], 기둥마다 gu, gv: C × g (u면, v면. g = min(1, d_h/2Δ_h), 건물 위는 0), hu, hv: 1/(ζ_m Δ_h) (x의 칸마다)
+ */
+export function wallStress(s, q) {
+  const { nx, ny, nz, dx, dy, xf, yf, xc, yc, zc, zf, z0g, boxes: bx, perx } = s, lay = new Float32Array(2 * nz), gu = new Float32Array(nx * ny), gv = new Float32Array(nx * ny), hu = new Float32Array(nx), hv = new Float32Array(nx);
+  for (let k = 1; k < nz; k++) { const L = KAPPA / (0.5 * (Math.log(zc[k - 1]) + Math.log(zc[k])) - Math.log(z0g)); lay[2 * k] = zf[k]; lay[2 * k + 1] = q.form === 'F' ? L * L : L * KAPPA / Math.log(zc[k] / zc[k - 1]); }
+  const du = i => i > 0 ? 0.5 * (dx[i - 1] + dx[i]) : perx ? 0.5 * (dx[nx - 1] + dx[0]) : dx[0], ly = yf[ny] - yf[0];
+  const away = (x, y) => { let d = Infinity; for (const b of bx) for (const o of [-ly, 0, ly]) d = Math.min(d, Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y - o, 0, y + o - b.y1))); return d; }; // 건물 평면까지의 수평 거리 (y는 주기)
+  for (let i = 0; i < nx; i++) {
+    const a = Math.max(du(i), dy[0]), b = Math.max(dx[i], dy[0]); hu[i] = 1 / (q.zm * a); hv[i] = 1 / (q.zm * b);
+    for (let j = 0; j < ny; j++) { gu[i + nx * j] = q.C * Math.min(1, away(xf[i], yc[j]) / (2 * a)); gv[i + nx * j] = q.C * Math.min(1, away(xc[i], yf[j]) / (2 * b)); }
+  }
+  return { lay, gu, gv, hu, hv };
 }
 
 /** 중립 로그 법칙의 풍속 [m/s] */
