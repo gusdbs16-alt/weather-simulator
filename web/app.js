@@ -6,6 +6,8 @@ import { GlobeView } from './ui/globe.js';
 import { Chart } from './ui/chart.js';
 import { lut } from './ui/colors.js';
 import { VolumeView } from './ui/volume.js';
+import { IsoView } from './ui/iso.js';
+import { misses } from './ui/misses.js';
 import { Spectrum } from './ui/spectrum.js';
 import { inline, plain } from './ui/inline.js';
 
@@ -41,7 +43,7 @@ class Lab {
 
   html(rep) {
     const c = this.c, g = [...new Set(c.fields.map(f => f.group))];
-    main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${heading(SIMS.find(s => s.id === this.m.id))}</h1><p class="lead">${c.lead}</p></header>${trial(rep)}
+    main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${heading(SIMS.find(s => s.id === this.m.id))}</h1><p class="lead">${c.lead}</p></header>${trial(rep, c.misses)}
     <div class="lab"><section class="stage" aria-label="시뮬레이션">
       <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">초기화</button>
         <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" title="${this.T.rate(r)}" ${i === c.rate0 ? 'selected' : ''}>${SPEED(i - c.rate0)}</option>`).join('')}</select></label>
@@ -49,8 +51,8 @@ class Lab {
       <div class="bar"><label>컬러바 <select id="field">${g.map(n => `<optgroup label="${n}">${c.fields.filter(f => f.group === n).map(f => `<option value="${f.key}">${plain(f.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" id="arrows" ${c.arrows === false ? '' : 'checked'}>${c.arrowLabel || '바람 벡터'}</label>${c.particles === null ? '' : `<label class="chk"><input type="checkbox" id="particles" ${c.swirl || c.particles === false ? '' : 'checked'}>공기 입자</label>`}
         ${c.contour ? `<label class="chk"><input type="checkbox" id="contour" checked>${c.contour.label}</label>` : ''}</div>
-      <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}">${c.volume ? `<figure class="view"><figcaption>${c.volume.cap}</figcaption><canvas id="sw" class="turn" tabindex="0" role="img" aria-label="${c.title}의 3차원 그림 (드래그 또는 방향키로 회전)"></canvas></figure>` : ''}<figure class="view ${c.volume ? '' : 'wide'}">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" role="img" aria-label="${c.title} ${c.volume ? '수평 단면' : this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas>${c.figsub ? `<p class="figsub">${c.figsub}</p>` : ''}<div class="tip" hidden></div></figure>
-        ${c.swirl ? '<figure class="view"><figcaption>공기 입자의 이동 경로 (투시도)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>정사도법 투영 (드래그 또는 방향키로 회전)</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="같은 결과의 정사도법 지도"></canvas></figure>' : ''}${c.hov ? `<figure class="view"><figcaption>${c.hov.cap}</figcaption><canvas id="sw" role="img" aria-label="시간–경도 단면"></canvas>${c.hov.sub ? `<p class="figsub">${c.hov.sub}</p>` : ''}</figure>` : ''}</div>
+      <div class="views ${c.globe ? 'globe' : c.hov ? 'stack' : ''}">${c.volume ? `<figure class="view"><figcaption>${c.volume.cap}</figcaption><canvas id="sw" class="turn" tabindex="0" role="img" aria-label="${c.title}의 3차원 그림 (드래그 또는 방향키로 회전)"></canvas></figure>` : ''}<figure class="view ${c.volume ? '' : 'wide'}">${c.figcap ? `<figcaption>${c.figcap}</figcaption>` : ''}<canvas id="sec" ${c.iso ? 'class="turn" tabindex="0"' : ''} role="img" aria-label="${c.title} ${c.iso ? '건물 둘레의 바람 (드래그 또는 방향키로 회전)' : c.volume ? '수평 단면' : this.m.kind === 'map' ? '지도' : '연직 단면'}"></canvas>${c.figsub ? `<p class="figsub">${c.figsub}</p>` : ''}<div class="tip" hidden></div></figure>
+        ${c.swirl ? '<figure class="view"><figcaption>공기 입자의 이동 경로 (투시도)</figcaption><canvas id="sw" role="img" aria-label="회전하며 상승하는 공기 입자"></canvas></figure>' : ''}${c.globe ? '<figure class="view"><figcaption>정사도법 투영 (드래그 또는 방향키로 회전)</figcaption><canvas id="sw" class="grab" tabindex="0" role="img" aria-label="같은 결과의 정사도법 지도"></canvas></figure>' : ''}${c.hov ? `<figure class="view"><figcaption>${c.hov.cap}</figcaption><canvas id="sw" role="img" aria-label="${c.hov.cap}"></canvas>${c.hov.sub ? `<p class="figsub">${c.hov.sub}</p>` : ''}</figure>` : ''}</div>
       <div class="legend"><span id="lo"></span><canvas id="lg" width="220" height="12"></canvas><span id="hi"></span><span class="say" id="say"></span></div>
       <p class="msg" id="msg" role="status"></p>
     </section>
@@ -66,8 +68,8 @@ class Lab {
     $('#rate').onchange = e => { this.rate = +e.target.value; this.real = 0; $('#real').textContent = ''; };
     $('#field').onchange = e => { this.setField(e.target.value); }; $('#csv').onclick = () => this.csv();
     for (const id of ['arrows', 'particles', 'contour']) if ($('#' + id)) $('#' + id).onchange = () => this.draw();
-    main.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { const l = c.lessons[b.dataset.l]; Object.assign(this.p, Object.fromEntries(this.m.params.map(q => [q.key, q.def])), l.set); if (l.field) { $('#field').value = l.field; this.setField(l.field); } this.controls(); this.restart(true); $('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
-    this.sec = new SectionView($('#sec'), this.m.view, $('.view .tip')); this.sw = c.volume ? new VolumeView($('#sw'), c.volume) : c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : c.hov ? new SectionView($('#sw'), c.hov.view) : null;
+    main.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { const l = c.lessons[b.dataset.l]; Object.assign(this.p, Object.fromEntries(this.m.params.map(q => [q.key, q.def])), l.set); if (l.field) { $('#field').value = l.field; this.setField(l.field); } this.controls(); this.restart(l.play !== false); $('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
+    this.sec = new (c.iso ? IsoView : SectionView)($('#sec'), this.m.view, $('.view .tip')); /* iso: 어두운 바탕의 평행 투영 그림 (빌딩풍) */ this.sw = c.volume ? new VolumeView($('#sw'), c.volume) : c.swirl ? new SwirlView($('#sw'), this.m.view) : c.globe ? new GlobeView($('#sw'), this.m.view) : c.hov ? new SectionView($('#sw'), c.hov.view) : null;
     this.charts = c.charts.map(s => { const d = document.createElement('div'); $('#charts').append(d); return new Chart(d, s, this.tMax(), this.T); });
     if (c.spectrum) { const d = document.createElement('div'); $('#charts').append(d); this.spec = new Spectrum(d, c.spectrum); }
     this.ro = new ResizeObserver(() => { this.sec.size(); this.sw?.size(); this.draw(); }); this.ro.observe($('.views')); this.controls();
@@ -78,7 +80,7 @@ class Lab {
     inline($('#ctl'));
     $('#ctl').oninput = e => { const q = this.m.params.find(x => x.key === e.target.dataset.k); this.p[q.key] = q.type === 'bool' ? e.target.checked : +e.target.value; if (q.type !== 'bool') e.target.parentElement.querySelector('output').textContent = show(q, this.p[q.key]); if (q.sub) e.target.parentElement.querySelector('small').textContent = q.sub(this.p); };
   }
-  need() { const v = this.c.hov; return [...new Set([this.field.key, ...(v ? [v.key, v.contour.key] : []), ...(this.c.contour ? [this.c.contour.key] : [])])]; }
+  need() { const v = this.c.hov; return [...new Set([this.field.key, ...(v ? [v.key, ...(v.contour ? [v.contour.key] : [])] : []), ...(this.c.contour ? [this.c.contour.key] : [])])]; }
   restart(play) {
     this.run++; this.busy = true; this.fr = null; this.done = false; this.real = 0; $('#real').textContent = ''; this.active = { ...this.p }; this.say(''); this.charts.forEach(c => c.reset(true, this.tMax())); this.spec?.reset(); this.tm = this.tMax(); this.log = [];
     this.setPlay(play); this.worker.postMessage({ type: 'init', id: this.m.id, params: this.active, fields: this.need(), run: this.run });
@@ -100,9 +102,9 @@ class Lab {
   draw() {
     if (!this.fr) return; const f = this.field, data = this.fr.f[f.key]; if (!data) return; const max = num(f.max, this.active);
     const on = id => $('#' + id)?.checked;
-    const o = { field: f, max, contour: on('contour') ? { ...this.c.contour, step: num(this.c.contour.step, this.active) } : null, particles: on('particles'), arrows: on('arrows'), vscale: this.c.vscale(this.active), pins: this.c.pins?.(this.active) }; this.sec.draw(this.fr, o); const v = this.c.hov; this.sw?.draw(this.fr, v ? { field: { key: v.key }, max: v.max, contour: v.contour } : o);
+    const o = { field: f, max, contour: on('contour') ? { ...this.c.contour, step: num(this.c.contour.step, this.active) } : null, particles: on('particles'), arrows: on('arrows'), vscale: this.c.vscale(this.active), pins: this.c.pins?.(this.active) }; this.sec.draw(this.fr, o); const v = this.c.hov; this.sw?.draw(this.fr, v ? { field: { key: v.key }, max: v.max, contour: v.contour, arrows: v.arrows, vscale: v.vscale } : o);
     const k = f.key + max; if (this.lgk !== k) { this.lgk = k; const x = $('#lg').getContext('2d'), L = lut(f.kind), n = L.length / 3; for (let i = 0; i < 220; i++) { const j = 3 * Math.floor(i / 220 * n); x.fillStyle = `rgb(${L[j]},${L[j + 1]},${L[j + 2]})`; x.fillRect(i, 0, 1, 12); }
-      const sc = f.scale || 1; $('#lo').textContent = f.kind === 'seq' ? '0' : fmt(-max * sc); $('#hi').textContent = `${fmt(max * sc)} ${f.unit}`; $('#say').textContent = f.say; inline($('#say')); }
+      const sc = f.scale || 1; $('#lo').textContent = f.kind === 'seq' || f.kind === 'wind' ? '0' : fmt(-max * sc); $('#hi').textContent = `${fmt(max * sc)} ${f.unit}`; $('#say').textContent = f.say; inline($('#say')); }
   }
   say(t) { $('#msg').textContent = t; inline($('#msg')); }
   csv() {
@@ -113,10 +115,12 @@ class Lab {
   close() { this.worker.terminate(); this.ro.disconnect(); }
 }
 
-/** 검증 미달 항목이 있는 탭은 맨 위에서 먼저 알린다 */
-function trial(rep) {
-  const bad = rep ? rep.rows.filter(r => r.pass === false) : []; if (rep && !bad.length) return '';
-  return `<p class="trial"><b>검증이 완료되지 않은 실험입니다.</b> ${rep ? `검증 항목 ${bad.length}개가 허용 범위를 벗어났습니다: ${bad.map(r => r.name).join(' / ')}. 상세한 값은 페이지 하단의 ‘자세히 보기’에 있습니다.` : '검증 보고서가 없습니다.'}</p>`;
+/** 검증 미달 항목이 있는 탭은 맨 위에서 먼저 알린다. 모두 알려진 미달(ui/misses.js)이면 짧은 이름으로 적는다 */
+function trial(rep, known = []) {
+  if (!rep) return '<p class="trial"><b>검증이 완료되지 않은 실험입니다.</b> 검증 보고서가 없습니다.</p>';
+  const { bad, unknown } = misses(rep, known); if (!bad.length) return '';
+  if (!unknown.length) return `<p class="trial"><b>검증 항목 ${rep.rows.filter(r => r.pass !== null).length}개 가운데 ${bad.length}개가 합격 기준에 미치지 못합니다.</b> ${known.map(m => m.text).join(', ')}. 결과에 주는 영향은 페이지 아래의 ‘모델의 한계’에, 값은 ‘자세히 보기’에 있습니다.</p>`;
+  return `<p class="trial"><b>검증이 완료되지 않은 실험입니다.</b> 검증 항목 ${bad.length}개가 허용 범위를 벗어났습니다: ${bad.map(r => r.name).join(' / ')}. 상세한 값은 페이지 하단의 ‘자세히 보기’에 있습니다.</p>`;
 }
 
 /** 검증 요약 한 줄. 누르면 설명과 표가 펼쳐진다 */

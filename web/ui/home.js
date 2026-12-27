@@ -2,6 +2,7 @@
 import { SCALES, SIMS, heading } from '../sims/registry.js';
 import { SectionView } from './view.js';
 import { GlobeView } from './globe.js';
+import { IsoView } from './iso.js';
 import { inline } from './inline.js';
 import { unpack as open } from './pack.js';
 
@@ -10,6 +11,7 @@ const ruler = ([, label, w]) => `<div class="bar-km" aria-hidden="true"><i style
 function article({ s, c }) {
   const g = c.figure, txt = `<div class="txt"><h3><a href="#${s.id}">${heading(s)}</a></h3><p>${g.text}</p></div>`, cv = (i, l) => `<canvas data-f="${s.id}:${i}" role="img" aria-label="${c.title}: ${l}"></canvas>`;
   if (g.shape === 'trio') return `<article class="fig wide">${txt}<div class="trio">${g.fields.map((f, i) => `<div><p class="cap">${f[2]}</p><div>${cv(i, f[2])}</div>${i ? '' : ruler(g.bar)}</div>`).join('')}</div></article>`;
+  if (g.shape === 'iso') return `<article class="fig side"><div><div>${cv(0, g.cap)}</div></div>${txt}</article>`; // 어두운 바탕의 평행 투영 그림 (빌딩풍). 길이의 자는 그림 안에 있다
   if (g.shape === 'wide') return `<article class="fig wide">${txt}<div><div>${cv(0, g.cap)}</div>${ruler(g.bar)}</div></article>`;
   return `<article class="fig side"><div><div>${cv(0, g.cap)}</div>${ruler(g.bar)}</div>${txt}</article>`;
 }
@@ -24,8 +26,8 @@ export function home(main, got) {
   inline(main);
   const draws = [], stop = [];
   for (const { s, c, m, snap } of got) { if (!snap?.f) continue; const g = c.figure, fields = Object.fromEntries(Object.entries(snap.f).map(([k, v]) => [k, open(v)])), list = g.fields || [[g.field, g.max, '']];
-    list.forEach(([key, max], i) => { const cv = main.querySelector(`[data-f="${s.id}:${i}"]`), kind = c.fields.find(f => f.key === key).kind, odd = c.fields.find(f => f.key === key).odd, V = g.shape === 'globe' ? new GlobeView(cv, m.view) : new SectionView(cv, { ...m.view, ...g.view, bare: true, marks: g.marks });
-      const o = { field: { key, kind, odd }, max, contour: c.contour ? { ...c.contour, step: g.step || c.contour.step } : null, particles: false, arrows: false, pins: c.pins?.(snap.params) }; V.grid(snap.grid); draws.push(() => { V.size(); V.draw({ f: fields }, o); }); }); }
+    list.forEach(([key, max], i) => { const cv = main.querySelector(`[data-f="${s.id}:${i}"]`), kind = c.fields.find(f => f.key === key).kind, odd = c.fields.find(f => f.key === key).odd, V = g.shape === 'globe' ? new GlobeView(cv, m.view) : g.shape === 'iso' ? new IsoView(cv, m.view) : new SectionView(cv, { ...m.view, ...g.view, bare: true, marks: g.marks });
+      const o = { field: { key, kind, odd }, max, contour: c.contour ? { ...c.contour, step: g.step || c.contour.step } : null, particles: false, arrows: g.shape === 'iso', pins: c.pins?.(snap.params) }; V.grid(snap.grid); draws.push(() => { V.size(); V.draw({ f: fields }, o); }); }); }
 
   if (lead) { // 저장된 장면 사이는 시간에 대해 선형 보간
     const { snap, c, m } = lead, v = c.movie, F = snap.movie.map(q => ({ t: q.t, ...Object.fromEntries(v.fields.map(k => [k, open(q.f[k])])) })), V = new SectionView(main.querySelector('#reel'), { ...m.view, z: v.z, bare: true, marks: true }), $ = q => main.querySelector(q), sl = $('#rs'), btn = $('#rp'), mix = Object.fromEntries(v.fields.map(k => [k, new Float32Array(F[0][k].length)])); V.grid({ ...snap.grid, zc: snap.rows, nz: snap.rows.length });

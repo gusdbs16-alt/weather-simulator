@@ -29,14 +29,15 @@ for (const f of files.filter(f => /^web\/.*\.(js|html|css)$/.test(f))) { const t
 // 색은 tokens.css에서만 정한다 (docs/design.md)
 { const m = read('web/css/style.css').match(/#[0-9a-f]{3,8}\b(?=[^{]*})|oklch\(|rgba?\(/i); if (m) err(`style.css에 색을 직접 씀: ${m[0]}`, 'web/css/tokens.css에 토큰으로 옮기세요.'); }
 
-// 공개 탭마다 명세, 검증 보고서, 한계, 참고문헌. 미달이 있으면 공개 금지
+// 공개 탭마다 명세, 검증 보고서, 한계, 참고문헌. 미달이 있으면 공개 금지. 사용자가 미달인 채로 공개하기로 정한 항목만 content.js의 misses에 이름과 값을 적어 예외로 둔다 (web/ui/misses.js)
+const { misses } = await import(path.join(root, 'web/ui/misses.js'));
 const { SIMS, SCALES } = await import(path.join(root, 'web/sims/registry.js')), specs = fs.readdirSync('docs/specs');
 for (const s of SIMS) { const g = SCALES.find(g => g.id === s.scale); if (!g || s.hi > g.hi || (s.parent ? s.hi < g.lo : s.lo < g.lo)) err(`${s.id}: 규모 칸과 크기가 맞지 않음`, 'registry.js의 scale, lo, hi를 확인하세요.'); }
 for (const s of SIMS.filter(s => s.ready)) {
   if (!specs.some(x => x.includes(s.id))) err(`${s.id}: 물리 명세 없음`, 'docs/specs/에 합격 기준을 먼저 쓰세요.');
-  const j = `web/data/${s.id}.json`; if (!fs.existsSync(j)) err(`${s.id}: 검증 보고서 없음`, 'npm run verify');
-  else { const r = JSON.parse(read(j)); for (const q of r.rows.filter(q => q.pass === false)) err(`${s.id}: 검증 미달 — ${q.name} (${q.got})`, '고치거나 registry.js에서 ready를 false로 두세요.'); if (!r.rows.some(q => q.pass)) err(`${s.id}: 통과한 검증이 없음`, 'npm run verify'); }
+  const c = (await import(path.join(root, `web/sims/${s.id}/content.js`))).default, j = `web/data/${s.id}.json`; if (!fs.existsSync(j)) err(`${s.id}: 검증 보고서 없음`, 'npm run verify');
+  else { const r = JSON.parse(read(j)), { unknown, stale } = misses(r, c.misses); for (const q of unknown) err(`${s.id}: 검증 미달 — ${q.name} (${q.got})`, '고치거나 registry.js에서 ready를 false로 두세요. misses에 더하는 것은 사용자가 정한 때만 합니다.'); for (const m of stale) err(`${s.id}: 알려진 미달이 보고서의 미달과 맞지 않음 — ${m.name} (${m.got})`, 'content.js의 misses를 보고서에 맞추고, 값이 나빠졌으면 사용자에게 알리세요.'); if (!r.rows.some(q => q.pass)) err(`${s.id}: 통과한 검증이 없음`, 'npm run verify'); }
   if (!fs.existsSync(`web/data/snap/${s.id}.json`)) err(`${s.id}: 첫 화면 그림 없음`, `node scripts/snapshots.mjs ${s.id}`);
-  const c = (await import(path.join(root, `web/sims/${s.id}/content.js`))).default; if (!(c.limits?.length >= 3)) err(`${s.id}: 한계 설명 부족`, 'content.js의 limits를 채우세요.'); if (!c.refs?.length) err(`${s.id}: 참고문헌 없음`, 'refs를 채우세요.');
+  if (!(c.limits?.length >= 3)) err(`${s.id}: 한계 설명 부족`, 'content.js의 limits를 채우세요.'); if (!c.refs?.length) err(`${s.id}: 참고문헌 없음`, 'refs를 채우세요.');
 }
 errs.forEach(e => console.log(e)); console.log(`하네스 검사: 오류 ${errs.length}`); process.exit(errs.length ? 1 : 0);
