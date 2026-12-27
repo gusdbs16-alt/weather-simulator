@@ -36,5 +36,5 @@ scripts/cache.mjs     입력이 같은 계산의 결과를 다시 쓴다 (검증
 1. `docs/specs/`에 물리 명세와 **합격 기준**을 먼저 쓴다.
 2. 솔버에 새 물리가 필요하면 `core/` 브랜치에서 추가하고 단위 시험을 붙인다.
 3. `web/sims/<id>/model.js`, `content.js`를 만들고 `tests/<id>.mjs`에 벤치마크, `verify/<id>.mjs`에 검증 표를 넣는다. `scripts/verify.mjs`의 목록에도 추가한다.
-4. content.js의 `figure`에 첫 화면 그림을 정한다. 커밋해 push한 뒤 서버에서 `scripts/verify_server.sh <브랜치> <id>`를 돌리면 보고서와 그림이 만들어진다. 미달 항목이 있으면 `registry.js`의 `ready`를 `true`로 바꾸지 않는다.
+4. content.js의 `figure`에 첫 화면 그림을 정한다. 커밋해 push한 뒤 서버에서 `scripts/verify_server.sh <브랜치> <id>`를 돌리면 보고서와 그림이 만들어진다. 미달 항목이 있으면 `registry.js`의 `ready`를 `true`로 바꾸지 않는다. 사용자가 미달인 채로 공개하기로 정한 항목만 content.js의 `misses`에 적어 예외로 둔다.
 5. `npm test`, `npm run lint`, `node scripts/smoke.mjs <id>`를 통과시키고 적대적 검토를 받는다.

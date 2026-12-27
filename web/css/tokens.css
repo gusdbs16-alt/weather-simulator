@@ -27,6 +27,8 @@
   --series-1: var(--color-accent); --series-2: oklch(55% 0.195 27); --series-3: oklch(66% 0.14 70); --series-prev: oklch(76% 0.012 255);
   --chart-line: oklch(27% 0.050 262); --chart-grid: oklch(55% 0.030 258 / 0.35); --chart-high: oklch(45% 0.190 262); --chart-low: oklch(52% 0.215 27); --chart-land: oklch(62% 0.055 75); --chart-sea: oklch(62% 0.090 235); --chart-none: oklch(89% 0.008 258);
   --map-mid: #ffffff;
+  /* 빌딩풍 탭의 그림만 어두운 바탕을 쓴다 (사용자 요청, docs/design.md) */
+  --iso-sky: #0a1424; --iso-ground: #0e1c31; --iso-rule: #1f3350; --iso-roof: #3b4b66; --iso-wall-1: #26344b; --iso-wall-2: #1b2638; --iso-edge: #8ea3c2; --iso-ink: #c9d6ea;
 
   --font-body: "Lab Sans", "Lab Greek", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
   --font-num: "Lab Mono", "Lab Sans", "Lab Greek", ui-monospace, monospace;
