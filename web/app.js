@@ -7,6 +7,7 @@ import { Chart } from './ui/chart.js';
 import { lut } from './ui/colors.js';
 import { VolumeView } from './ui/volume.js';
 import { IsoView } from './ui/iso.js';
+import { misses } from './ui/misses.js';
 import { Spectrum } from './ui/spectrum.js';
 import { inline, plain } from './ui/inline.js';
 
@@ -14,7 +15,7 @@ const num = (v, p) => typeof v === 'function' ? v(p) : v, show = (q, v) => q.fmt
 const $ = (q, r = document) => r.querySelector(q), main = $('#main');
 let lab = null, leave = null;
 
-const tabs = cur => { $('#tabs').innerHTML = SCALES.map(g => `<a href="#${g.id}" ${g.id === cur ? 'aria-current="true"' : ''}>${g.title}</a>`).join(''); };
+const tabs = cur => { $('#tabs').innerHTML = SCALES.map(g => `<a href="#${g.id}" ${g.id === cur ? 'aria-current="true"' : ''}>${g.title}</a>`).join('') + '<a href="radar/">레이더</a>'; }; // 레이더는 따로 만든 페이지다 (web/radar/index.html)
 /** 같은 규모의 현상 목록 */
 function siblings(sim) {
   const g = SCALES.find(g => g.id === sim.scale), q = SIMS.filter(s => s.scale === sim.scale).sort((a, b) => b.ready - a.ready);
@@ -42,7 +43,7 @@ class Lab {
 
   html(rep) {
     const c = this.c, g = [...new Set(c.fields.map(f => f.group))];
-    main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${heading(SIMS.find(s => s.id === this.m.id))}</h1><p class="lead">${c.lead}</p></header>${trial(rep)}
+    main.innerHTML = `${siblings(SIMS.find(s => s.id === this.m.id))}<header class="head"><h1>${heading(SIMS.find(s => s.id === this.m.id))}</h1><p class="lead">${c.lead}</p></header>${trial(rep, c.misses)}
     <div class="lab"><section class="stage" aria-label="시뮬레이션">
       <div class="bar"><button type="button" class="btn main" id="play">시작</button><button type="button" class="btn" id="reset">초기화</button>
         <label>${this.T.label} <select id="rate">${c.rates.map((r, i) => `<option value="${r}" title="${this.T.rate(r)}" ${i === c.rate0 ? 'selected' : ''}>${SPEED(i - c.rate0)}</option>`).join('')}</select></label>
@@ -114,10 +115,12 @@ class Lab {
   close() { this.worker.terminate(); this.ro.disconnect(); }
 }
 
-/** 검증 미달 항목이 있는 탭은 맨 위에서 먼저 알린다 */
-function trial(rep) {
-  const bad = rep ? rep.rows.filter(r => r.pass === false) : []; if (rep && !bad.length) return '';
-  return `<p class="trial"><b>검증이 완료되지 않은 실험입니다.</b> ${rep ? `검증 항목 ${bad.length}개가 허용 범위를 벗어났습니다: ${bad.map(r => r.name).join(' / ')}. 상세한 값은 페이지 하단의 ‘자세히 보기’에 있습니다.` : '검증 보고서가 없습니다.'}</p>`;
+/** 검증 미달 항목이 있는 탭은 맨 위에서 먼저 알린다. 모두 알려진 미달(ui/misses.js)이면 짧은 이름으로 적는다 */
+function trial(rep, known = []) {
+  if (!rep) return '<p class="trial"><b>검증이 완료되지 않은 실험입니다.</b> 검증 보고서가 없습니다.</p>';
+  const { bad, unknown } = misses(rep, known); if (!bad.length) return '';
+  if (!unknown.length) return `<p class="trial"><b>검증 항목 ${rep.rows.filter(r => r.pass !== null).length}개 가운데 ${bad.length}개가 합격 기준에 미치지 못합니다.</b> ${known.map(m => m.text).join(', ')}. 결과에 주는 영향은 페이지 아래의 ‘모델의 한계’에, 값은 ‘자세히 보기’에 있습니다.</p>`;
+  return `<p class="trial"><b>검증이 완료되지 않은 실험입니다.</b> 검증 항목 ${bad.length}개가 허용 범위를 벗어났습니다: ${bad.map(r => r.name).join(' / ')}. 상세한 값은 페이지 하단의 ‘자세히 보기’에 있습니다.</p>`;
 }
 
 /** 검증 요약 한 줄. 누르면 설명과 표가 펼쳐진다 */

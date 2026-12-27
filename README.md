@@ -1,5 +1,7 @@
 # 기상 현상 실험실
 
+**웹사이트: https://gusdbs16-alt.github.io/weather-simulator/**
+
 로스비파, 온대저기압, 돌풍전선, 토네이도 같은 기상 현상을 브라우저에서 **지배방정식을 직접 풀어** 보여주는 교육용 웹사이트입니다.
 화면의 바람, 온도, 기압, 공기 입자는 모두 방정식의 수치해입니다. 규모마다 알맞은 방정식을 씁니다.
 
@@ -48,5 +50,7 @@ Node 22 이상, Python 교차 검증에는 numpy와 scipy가 필요합니다.
 교육용 이상화 모델입니다. 실제 예보나 방재 판단에 쓰지 마세요.
 
 화면 디자인은 [Hallmark](https://github.com/Nutlope/hallmark)(MIT)의 규칙을 따라 일기도를 바탕으로 만들었고, 글꼴은 IBM Plex(OFL)를 줄여 이름을 바꾼 것입니다 (`web/fonts/OFL.txt`).
+
+라이선스: 코드와 문서는 [MIT](LICENSE)입니다. `web/fonts/`의 글꼴은 SIL Open Font License 1.1(`web/fonts/OFL.txt`)을 따릅니다.
 
 제작: Hyeonsik Yoon (gusdbs16@knu.ac.kr)

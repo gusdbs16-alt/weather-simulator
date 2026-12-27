@@ -18,6 +18,7 @@ web/sims/<id>/content.js  설명, 색 필드, 그래프, 실험 과제, 한계, 
 web/ui/               첫 화면과 그리기 (색, 단면·지도, 지구본, 등치선, 시계열, 3차원 볼륨, 스펙트럼)
 web/css/tokens.css    색·글꼴·간격. 다른 파일에는 값을 직접 쓰지 않는다 (docs/design.md)
 web/app.js            화면 전환과 실험 화면
+web/radar/index.html  강수 레이더 모의 관측. 다른 프로젝트(81.PAR_MAKE)의 sim/build_web.py --site가 만든다. 여기서 고치지 않는다. 디자인은 web/css를 그대로 쓴다
 web/data/<id>.json    검증 결과. scripts/verify.mjs가 만든다. 손으로 고치지 않는다
 web/data/snap/        첫 화면 그림에 쓰는 계산 결과. scripts/snapshots.mjs가 만든다
 tests/*.mjs           검증 사례. 빠른 시험과 보고서가 함께 쓴다 (단면 모델은 cases.mjs, 지도형은 현상마다 하나)
@@ -35,5 +36,5 @@ scripts/cache.mjs     입력이 같은 계산의 결과를 다시 쓴다 (검증
 1. `docs/specs/`에 물리 명세와 **합격 기준**을 먼저 쓴다.
 2. 솔버에 새 물리가 필요하면 `core/` 브랜치에서 추가하고 단위 시험을 붙인다.
 3. `web/sims/<id>/model.js`, `content.js`를 만들고 `tests/<id>.mjs`에 벤치마크, `verify/<id>.mjs`에 검증 표를 넣는다. `scripts/verify.mjs`의 목록에도 추가한다.
-4. content.js의 `figure`에 첫 화면 그림을 정한다. 커밋해 push한 뒤 서버에서 `scripts/verify_server.sh <브랜치> <id>`를 돌리면 보고서와 그림이 만들어진다. 미달 항목이 있으면 `registry.js`의 `ready`를 `true`로 바꾸지 않는다.
+4. content.js의 `figure`에 첫 화면 그림을 정한다. 커밋해 push한 뒤 서버에서 `scripts/verify_server.sh <브랜치> <id>`를 돌리면 보고서와 그림이 만들어진다. 미달 항목이 있으면 `registry.js`의 `ready`를 `true`로 바꾸지 않는다. 사용자가 미달인 채로 공개하기로 정한 항목만 content.js의 `misses`에 적어 예외로 둔다.
 5. `npm test`, `npm run lint`, `node scripts/smoke.mjs <id>`를 통과시키고 적대적 검토를 받는다.
