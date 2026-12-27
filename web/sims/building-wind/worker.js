@@ -17,7 +17,7 @@ const mean = msg => send({ R: cur.g.R.slice(), u: cur.g.u.slice(), v: cur.g.v.sl
 async function init(d) {
   run = d.run; stop(); const c = combo(d.params), j = await json(`${fileOf(c)}.json`), g = unpack(j);
   const bx = boxesOf(d.params), e = unpackSection(j), blocks = bx.filter(b => b.y0 < 0 && b.y1 > 0).map(b => ({ x0: b.x0, x1: b.x1, h: b.h })); // 단면(y = 0)이 지나는 건물
-  cur = { c, j, g, cfl: j.cfl, note: `서버에서 ${j.avg} s 동안 평균한 바람장 (시간 간격 ${j.dt} s)`, s: { su: e.u.map(a => a / j.s0), sw: e.w.map(a => a / j.s0), sW: e.w.map(a => a / j.s0) } };
+  cur = { c, j, g, cfl: j.cfl, note: `서버에서 ${Math.round(j.avg / 60)}분 동안 평균한 바람장 (시간 간격 ${j.dt} s)`, s: { su: e.u.map(a => a / j.s0), sw: e.w.map(a => a / j.s0), sW: e.w.map(a => a / j.s0) } };
   postMessage({ type: 'grid', run, nx: g.nx, nz: g.ny, xc: g.xc, zc: g.yc, dt: j.dt, boxes: bx, sec: { nx: e.nx, nz: e.nz, xc: e.xc, zc: e.zc, blocks } }); mean({});
 }
 
