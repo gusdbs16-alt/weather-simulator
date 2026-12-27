@@ -87,6 +87,7 @@ export class IsoView {
     const L = this.view.bar, px = axisPx(), ya = f[1] > 0 ? y0 : y1, s0 = P(x1 - L, ya), s1 = P(x1, ya), dn = px * 0.6;
     ctx.strokeStyle = ctx.fillStyle = css('--iso-ink'); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s0[0], s0[1] + dn); ctx.lineTo(s1[0], s1[1] + dn); ctx.stroke();
     ctx.font = `${px}px ${css('--font-num')}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(`${L} m`, (s0[0] + s1[0]) / 2, Math.max(s0[1], s1[1]) + dn + 6);
+    if (this.fr?.tag) { ctx.font = `600 ${px * 1.15}px ${css('--font-body')}`; ctx.textAlign = 'left'; ctx.fillText(this.fr.tag, px * 0.9, px * 0.9); } // 지금 보이는 바람의 종류 (작업자가 장면에 적는다. 예: 평균 바람, 순간 바람)
   }
   /** 화면의 점 → 지면의 (x, y) */
   ground(sx, sy) { const c = this.cam(), X = (sx - c.cx) / c.s, Y = -(sy - c.cy) / c.s, det = c.r[0] * c.u[1] - c.r[1] * c.u[0]; if (Math.abs(det) < 1e-6) return null; return [c.mx + (X * c.u[1] - Y * c.r[1]) / det, c.my + (Y * c.r[0] - X * c.u[0]) / det]; }
