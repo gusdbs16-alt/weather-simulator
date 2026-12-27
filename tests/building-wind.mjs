@@ -133,7 +133,7 @@ async function guard(f, worst, what, limit = 1) {
  * 반환: 층별 평균 { z, zf, U, V (m/s), res (분해된 응력 −⟨u_s w⟩, 셀 중심), sgs (아격자·벽 응력, 아랫면), su, sv, sw (표준편차) }, s는 풍향 성분,
  *       wall (평균 지면 응력 ÷ u*₀²), first (첫 칸 풍속 ÷ 로그 법칙), ymax (고도 40 m 평균 풍속의 y 방향 최대 편차 비), 감시값 worst, 단계당 시간 ms
  */
-export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = null, from = null, far = 1, us = P.US0, dt = P.DT, nit, sgs = {}, ddx, note = () => {} } = {}) {
+export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = null, from = null, far = 1, us = P.US0, dt = P.DT, nit, sgs = {}, ddx, end = null, note = () => {} } = {}) {
   const g = P.mainGrid({ far }), s = driver(g, { ddx, ...sgs }), { nx, ny, nz, N } = s, f = await flow(s, { dt, ...force(s, dir, us), nit }), worst = {}, c0 = Math.cos(rad(dir)), s0 = Math.sin(rad(dir));
   f.load(...(from ? readState(from, N) : logInit(s, dir, us)));
   const t0 = Date.now(), run = async (sec, stat) => {
@@ -154,6 +154,7 @@ export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = nul
     out = { ...out, z: s.zc, zf: s.zf, U: [...U], V: [...V], Us: [...Us], res: [...res], sgs: [...sgs], su: sd(uu, U), sv: sd(vv, V), sw: sd(ww, W.map(() => 0)),
       wall: sgs[0] / us ** 2, first: Us[0] / P.logwind(s.zc[0], us, s.z0g), ymax: Math.max(...uy.map(x => Math.abs(x / ym - 1))), uy: [...uy] };
   }
+  if (end) writeState(end, await f.velocity()); // 평균까지 마친 상태 (이어서 평균할 때)
   f.destroy(); return out;
 }
 
