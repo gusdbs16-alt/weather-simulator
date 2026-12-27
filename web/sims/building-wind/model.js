@@ -1,5 +1,6 @@
 // 빌딩풍 탭의 조절값과 화면 설정. 계산은 worker.js가 맡는다 (core/worker.js를 쓰지 않는다)
 import { H_LIST, W_LIST, S_LIST, boxes } from './physics.js';
+import { fileOf } from './frame.js';
 export const LAYOUTS = [['single', '단독 건물'], ['two', '나란한 두 건물'], ['podium', '저층부 위의 고층'], ['array', '블록 배열 (3 × 3)']];
 /** 화면에서 고를 수 있는 배치의 수 (LAYOUTS의 앞에서부터). 그 배치의 검증(B6, B9)이 끝나고 모든 조합의 평균장이 갖추어졌을 때만 늘린다 (계획 8절의 단계별 공개) */
 export const OPEN = 1;
@@ -8,6 +9,8 @@ export function combo(p) {
   const layout = LAYOUTS[p.layout ?? 0][0], arr = layout === 'array';
   return { layout, H: layout === 'podium' ? Math.max(p.H, 40) : p.H, W: W_LIST[Math.min(p.W, arr ? 1 : 2)], S: S_LIST[Math.min(p.S ?? 1, arr ? 2 : 3)], dir: p.oblique ? 45 : 0 };
 }
+/** 순간 바람을 서버에서 계산해 둔 조합과 그 길이 [s] (web/data/bw/play.json과 같아야 한다). 나머지는 방문자의 그래픽카드로 계산한다 */
+export const PLAY = { 'single-h80-w40-d0': 120 };
 export const boxesOf = p => boxes(combo(p));
 export default {
   id: 'building-wind', kind: 'map', gpu: true,
@@ -19,5 +22,5 @@ export default {
     { key: 'oblique', label: '풍향 45° (해제하면 건물 면에 수직)', type: 'bool', def: false },
   ].filter(q => OPEN > 1 || (q.key !== 'layout' && q.key !== 'S')), // 단독 건물만 열려 있으면 배치와 간격은 고를 것이 없다
   view: { wind: ['u', 'v'], bar: 100, where: (x, y, v) => `x ${x.toFixed(0)} m, y ${y.toFixed(0)} m, 풍속비 ${v.toFixed(2)}` },
-  tMax: 600, // 순간 계산의 길이 [s]
+  tMax: p => PLAY[fileOf(combo(p))] ?? 600, // 재생하는 기록의 길이, 기록이 없으면 순간 계산의 길이 [s]
 };

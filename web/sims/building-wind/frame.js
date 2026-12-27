@@ -51,3 +51,17 @@ export function unpackState(buf, m, N) {
   const d = new Int16Array(buf); if (d.length !== 3 * N) throw new Error(`상태 파일의 길이 ${d.length} ≠ ${3 * N}`);
   return [0, 1, 2].map(q => { const a = new Float32Array(N), s = m[q] / 32767; for (let c = 0; c < N; c++) a[c] = d[q * N + c] * s; return a; });
 }
+/** 재생용 기록의 장면 하나의 바이트 수. h: { nx, ny (평가 고도), nz (연직 단면의 층 수) } */
+export const playSize = h => 2 * h.nx * (h.ny + h.nz);
+const parts = h => { const a = h.nx * h.ny, b = h.nx * h.nz; return [[0, a], [a, 2 * a], [2 * a, 2 * a + b], [2 * a + b, 2 * (a + b)]]; }; // 평가 고도의 u, v와 y = 0 단면의 u, w
+/** 순간 바람의 장면들(Float32Array, m/s)을 8비트로 줄인다: 성분마다 최대 절댓값 m으로 나누고(간격 m/127), 바로 앞 장면과의 차를 적는다 (압축이 잘 되게) */
+export function packPlay(frames, h) {
+  const n = playSize(h), P = parts(h), m = P.map(([a, b]) => { let x = 0; for (const f of frames) for (let i = a; i < b; i++) x = Math.max(x, Math.abs(f[i])); return +(x * (1 + 1e-5) || 1).toPrecision(6); }), data = new Uint8Array(n * frames.length); let old = new Uint8Array(n);
+  frames.forEach((f, q) => { const now = new Uint8Array(n); P.forEach(([a, b], s) => { for (let i = a; i < b; i++) now[i] = Math.round(f[i] / m[s] * 127) + 128; }); for (let i = 0; i < n; i++) data[q * n + i] = now[i] - old[i]; old = now; });
+  return { m, data };
+}
+/** packPlay()의 장면을 차례로 푼다. next(장면 하나의 바이트) → Float32Array (m/s) */
+export function unpackPlay(h) {
+  const n = playSize(h), P = parts(h), now = new Uint8Array(n);
+  return { next(d) { const o = new Float32Array(n); for (let i = 0; i < n; i++) now[i] += d[i]; P.forEach(([a, b], s) => { for (let i = a; i < b; i++) o[i] = (now[i] - 128) * h.m[s] / 127; }); return o; } };
+}

@@ -1,15 +1,15 @@
 // 빌딩풍 탭의 작업자. core/worker.js와 같은 메시지(init, advance, redraw → grid, frame)를 주고받는다.
 // 처음 장면은 서버에서 화면과 같은 코드로 미리 계산한 시간 평균 바람장이다 (조합마다 하나, web/data/bw/).
-// 시작을 누르면 방문자의 그래픽카드(WebGPU)로 선행 영역과 본 영역을 함께 적분해 순간 바람을 보인다. 검증 계산과 같은 코드, 같은 설정이다
-import { combo, boxesOf } from './model.js';
-import { fileOf, unpack, unpackSection, unpackState, VIEW } from './frame.js';
+// 시작을 누르면 서버에서 미리 계산해 둔 순간 바람을 재생한다 (web/data/bw/play-<조합>.i8z, 같은 코드와 설정). 기록이 없는 조합은 방문자의 그래픽카드(WebGPU)로 선행 영역과 본 영역을 함께 적분해 순간 바람을 보인다. 검증 계산과 같은 코드, 같은 설정이다
+import { combo, boxesOf, PLAY } from './model.js';
+import { fileOf, unpack, unpackSection, unpackState, playSize, unpackPlay, VIEW } from './frame.js';
 import { Flow, device, advance } from './gpu.js';
 import * as P from './physics.js';
 const NIT = 2, MAXN = 4, K0 = 2; // 압력 풀이의 되풀이 횟수(검증과 같음), 한 장면에 진행하는 최대 단계 수, 평가 고도의 층
-let run, cur = null, q = Promise.resolve(), dev, live = null, index = null;
+let run, cur = null, q = Promise.resolve(), dev, live = null, index = null, play = null, plays = null;
 const url = f => new URL(`../../data/bw/${f}`, import.meta.url);
 const json = async f => { const r = await fetch(url(f)); if (!r.ok) throw new Error(`${f}을 불러오지 못했습니다`); return r.json(); };
-const stop = () => { live?.drv.destroy(); live?.mn.destroy(); live = null; };
+const stop = () => { play?.ctl.abort(); play = null; live?.drv.destroy(); live?.mn.destroy(); live = null; };
 const send = (f, msg) => postMessage({ type: 'frame', t: 0, f, P: new Float32Array(0), diag: {}, health: { ok: true, cfl: cur.cfl }, note: cur.note, run, ...msg }, Object.values(f).map(a => a.buffer));
 const sect = () => ({ su: cur.s.su.slice(), sw: cur.s.sw.slice(), sW: cur.s.sW.slice() }); // y = 0 연직 단면의 시간 평균 바람 (순간 계산 중에도 평균을 보인다)
 const mean = msg => send({ R: cur.g.R.slice(), u: cur.g.u.slice(), v: cur.g.v.slice(), ...sect() }, msg);
@@ -47,7 +47,33 @@ async function instant(msg) {
   send({ R, u, v, ...sect() }, { t: mn.t, diag: { rmax }, health: { ok: ok && live.cfl <= 1, cfl: live.cfl }, note: `이 기기에서 계산한 순간 바람 (시간 간격 ${mn.dt} s)`, ...(dead ? { dead } : {}), ...msg });
 }
 
+/** 순간 바람의 기록을 받기 시작한다. 앞에서부터 풀어 frames에 쌓으므로 다 받기 전에 재생할 수 있다 */
+async function openPlay() {
+  const name = fileOf(cur.c); if (!PLAY[name] || typeof DecompressionStream === 'undefined') return false;
+  plays ??= await json('play.json'); const h = plays[name], ctl = new AbortController(), r = await fetch(url(`play-${name}.i8z`), { signal: ctl.signal }); if (!r.ok) throw new Error('순간 바람의 기록을 불러오지 못했습니다');
+  const p = { h, ctl, frames: [], t: 0, end: false, err: null, wake: null }, n = playSize(h), un = unpackPlay(h), rd = r.body.pipeThrough(new DecompressionStream('gzip')).getReader();
+  (async () => {
+    let buf = new Uint8Array(n), o = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; for (let q = 0; q < value.length;) { const k = Math.min(n - o, value.length - q); buf.set(value.subarray(q, q + k), o); o += k; q += k; if (o === n) { p.frames.push(un.next(buf)); o = 0; p.wake?.(); } } }
+    if (p.frames.length !== h.nf) throw new Error(`순간 바람의 기록이 ${p.frames.length}장면에서 끊겼습니다`);
+  })().catch(e => { p.err = e; }).finally(() => { p.end = true; p.wake?.(); });
+  play = p; return true;
+}
+/** 시각 play.t의 바람: 앞뒤 두 장면 사이를 시간에 대하여 직선으로 잇는다 */
+async function played(msg) {
+  const { h, frames } = play, last = h.nf - 1, a = Math.min(Math.floor(play.t / h.every + 1e-9), last), b = Math.min(a + 1, last), w = Math.min(Math.max(play.t / h.every - a, 0), 1), p = play;
+  while (frames.length <= b && !p.end) await new Promise(ok => { p.wake = ok; });
+  if (p.err || frames.length <= b) throw p.err ?? new Error('순간 바람의 기록이 모자랍니다');
+  const A = frames[a], B = frames[b], s0 = cur.j.s0, np = h.nx * h.ny, ns = h.nx * h.nz, mix = (o, n, k = 1) => { const r = new Float32Array(n); for (let i = 0; i < n; i++) r[i] = k * ((1 - w) * A[o + i] + w * B[o + i]); return r; };
+  const u = mix(0, np), v = mix(np, np), su = mix(2 * np, ns, 1 / s0), sw = mix(2 * np + ns, ns, 1 / s0), R = new Float32Array(np); let rmax = 0; for (let i = 0; i < np; i++) { R[i] = Math.hypot(u[i], v[i]) / s0; if (R[i] > rmax) rmax = R[i]; }
+  send({ R, u, v, su, sw, sW: sw.slice() }, { t: play.t, diag: { rmax }, health: { ok: true, cfl: h.cfl }, note: '서버에서 계산한 순간 바람의 재생', ...msg });
+}
+
 async function step(d) {
+  if (!live && (play || await openPlay())) {
+    const end = Math.min(d.tMax, (play.h.nf - 1) * play.h.every), adv = Math.min(d.dt, 1, end - play.t), t0 = performance.now(); play.t = Math.min(play.t + adv, end);
+    return played({ wall: performance.now() - t0, adv, ...(play.t >= end - 1e-6 ? { dead: `서버에서 계산해 둔 순간 바람 ${Math.round(end)}초를 모두 재생했습니다.` } : {}) });
+  }
   if (!live) { const why = await start(); if (why) return mean({ dead: why, still: true }); }
   const { drv, mn } = live, left = Math.round(d.tMax / mn.dt) - mn.n, n = Math.min(left, Math.max(1, Math.min(MAXN, Math.round(d.dt / mn.dt)))), t0 = performance.now();
   if (n > 0) advance(drv, mn, n); await instant({ wall: performance.now() - t0, adv: n * mn.dt });
@@ -57,6 +83,7 @@ onmessage = ({ data: d }) => { q = q.then(async () => {
   if (d.type === 'init') await init(d);
   else if (d.run !== run || !cur) return;
   else if (d.type === 'advance') await step(d);
+  else if (play) await played({ still: true });
   else if (live) await instant({ still: true });
   else mean({ still: true });
 }).catch(e => { postMessage({ type: 'frame', run, t: 0, f: {}, P: new Float32Array(0), diag: {}, health: { ok: false, cfl: 0 }, note: '', dead: `계산 결과를 표시하지 못했습니다: ${e.message}` }); console.error(e); }); };
