@@ -19,8 +19,8 @@ test('빌딩풍: 재구성 가중값 (균일 격자의 5·3·2칸, 늘인 격자
 
 test('빌딩풍: 격자와 배치 (영역 크기, 건물 면이 격자 면과 일치, 다중격자 단계)', () => {
   const g = P.mainGrid(), sum = a => a.reduce((s, x) => s + x, 0);
-  assert.deepEqual([g.dx.length, g.dy.length, g.dz.length], [192, 192, 64]);
-  near(g.x0 + sum(g.dx.slice(0, 48)), -160, 1e-9, '4 m 구간의 시작'); near(sum(g.dy), 768, 1e-9, 'L_y'); near(g.dz[2], 1, 0, '셋째 칸'); near(sum(g.dz.slice(0, 2)) + g.dz[2] / 2, P.ZE, 1e-12, '평가 높이');
+  assert.deepEqual([g.dx.length, g.dy.length, g.dz.length], [236, 192, 64]);
+  assert.ok(g.dx.slice(0, 196).every(x => x === 4), '상류와 중심부는 4 m'); near(g.x0, -528, 1e-9, '유입면'); near(g.x0 + sum(g.dx.slice(0, 92)), -160, 1e-9, '중심부의 시작'); assert.ok(P.driverGrid(g).dx.every(x => x === 4) && P.driverGrid(g).dx.length === 128, '선행 영역도 4 m'); near(sum(g.dy), 768, 1e-9, 'L_y'); near(g.dz[2], 1, 0, '셋째 칸'); near(sum(g.dz.slice(0, 2)) + g.dz[2] / 2, P.ZE, 1e-12, '평가 높이');
   const small = P.mainGrid({ far: 0.5, up: 24 });
   for (const layout of ['single', 'two', 'podium', 'array']) for (const W of layout === 'array' ? [40, 56] : P.W_LIST) for (const S of layout === 'array' ? [16, 24, 40] : P.S_LIST) {
     for (const b of P.boxes({ layout, H: 120, W, S })) for (const [d, o, v] of [[g.dx, g.x0, b.x0], [g.dx, g.x0, b.x1], [g.dy, g.y0, b.y0], [g.dy, g.y0, b.y1]]) {
@@ -44,6 +44,11 @@ test('빌딩풍: 화면에서 고를 수 있는 조합은 모두 미리 계산�
 
 test('빌딩풍: 테일러–그린 소용돌이 (B1, 32칸)', async () => {
   const r = await T.taylorGreen('xy', 32); below(r.err, 0.01, '오차'); below(r.div, 1e-6, '발산'); below(r.third, 1e-5, '셋째 성분');
+});
+
+test('빌딩풍: 지면 부근의 보조 응력 (명세 22b W2, 줄인 본 영역에 건물 하나)', async () => {
+  const grid = { far: 0.5, up: 16 }; assert.deepEqual({ ...P.NW }, { form: 'V', C: 0.5, zm: 0.5 });
+  for (const q of [{ kind: 'random' }, { kind: 'log', dir: 45 }]) { const r = await T.auxiliary({ ...q, grid }); below(r.err, 1e-5, '가속도'); below(r.mom, 1e-5, '기둥 합'); assert.equal(r.neg, 0, '소산이 음수인 면'); assert.equal(r.roof, 0, '건물 위'); if (q.kind === 'log') below(r.log, 1e-5, '로그 분포의 응력'); }
 });
 
 test('빌딩풍: 압력 풀이의 수렴 (B2b, 줄인 본 영역에 건물 하나)', async () => {

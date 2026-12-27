@@ -22,14 +22,29 @@ async function withFile(name, q, file) {
   let r = await go(); if (!fs.existsSync(file) || sha(file) !== r.sha) r = await go({ fresh: true });
   return r;
 }
-/** B3b: 저장된 평형 상태에서 이어 적분한 12,000 s의 평균 (평형의 판정에만 쓴다. 다른 통계와 유입은 spin의 1,200 s 평균과 상태를 쓴다) */
+const tmpf = name => path.relative('.', path.join(DIR, name)), worse = (a, b) => Object.fromEntries(Object.keys({ ...a, ...b }).map(k => [k, Math.max(a[k] ?? 0, b[k] ?? 0)]));
+/** 선행 영역의 평형을 적분하는 한 토막 [s]. 토막마다 상태를 저장한다: GPU를 비워야 할 때 멈추면 하던 토막만 다시 한다 (명세 22b) */
+export const T_PART = 6000;
+const tag = (dir, far, ddx) => `${dir}${far === 1 ? '' : `-far${far}`}${ddx === 4 ? '' : `-ddx${ddx}`}`, more = (far, ddx) => ({ ...(far === 1 ? {} : { far }), ...(ddx === 4 ? {} : { ddx }) });
+/** 선행 영역의 평형 상태 (30,000 s)와 그 뒤 1,200 s의 평균. far: 영역의 배수 (B9), ddx: 선행 영역의 Δx [m] */
+export async function spin(dir, far = 1, ddx = 4) {
+  const n = 30000 / T_PART; let prev = null, worst = {}, r;
+  for (let i = 1; i <= n; i++) {
+    const state = tmpf(`bw-state-${tag(dir, far, ddx)}${i < n ? `-part${i}` : ''}.bin`);
+    r = await withFile('bw-spin', { kind: 'spin', dir, T: T_PART, avg: i < n ? 0 : P.T_AVG, nit: NIT, state, ...(prev ? { from: prev.state, sha: prev.sha } : {}), ...more(far, ddx) }, state);
+    worst = worse(worst, r.worst); prev = { state, sha: r.sha };
+  }
+  return { ...r, worst, state: prev.state };
+}
+/** B3b: 저장된 평형 상태에서 이어 적분한 12,000 s의 평균 (평형의 판정에만 쓴다. 다른 통계와 유입은 spin의 1,200 s 평균과 상태를 쓴다). 두 토막의 층별 평균을 합친다 */
 export const T_EQ = 12000;
-export const equilibrium = (sp, dir, ddx = 8) => mine({ kind: 'spin', dir, from: sp.state, sha: sp.sha, T: 0, avg: T_EQ, nit: NIT, ...(ddx === 8 ? {} : { ddx }) });
-const tmpf = name => path.relative('.', path.join(DIR, name));
-/** 선행 영역의 평형 상태 (30,000 s)와 그 뒤 1,200 s의 평균. far: 영역의 배수 (B9) */
-export async function spin(dir, far = 1, ddx = 8) {
-  const state = tmpf(`bw-state-${dir}${far === 1 ? '' : `-far${far}`}${ddx === 8 ? '' : `-ddx${ddx}`}.bin`);
-  return { ...await withFile('bw-spin', { kind: 'spin', dir, T: 30000, avg: P.T_AVG, nit: NIT, state, ...(far === 1 ? {} : { far }), ...(ddx === 8 ? {} : { ddx }) }, state), state };
+export async function equilibrium(sp, dir, ddx = 4) {
+  const end = tmpf(`bw-state-${tag(dir, 1, ddx)}-eq1.bin`), q = { kind: 'spin', dir, T: 0, avg: T_EQ / 2, nit: NIT, ...more(1, ddx) };
+  const a = await withFile('bw-spin', { ...q, from: sp.state, sha: sp.sha, end }, end), b = await mine({ ...q, from: end, sha: a.sha });
+  const av = k => a[k].map((x, i) => 0.5 * (x + b[k][i])), out = { ...a, worst: worse(a.worst, b.worst), halves: [a, b].map(({ wall, first, Us }) => ({ wall, first, Us })), wall: 0.5 * (a.wall + b.wall), first: 0.5 * (a.first + b.first) };
+  for (const k of ['U', 'V', 'Us', 'res', 'sgs']) out[k] = av(k);
+  for (const [k, m] of [['su', 'U'], ['sv', 'V'], ['sw', null]]) out[k] = a[k].map((x, i) => Math.sqrt(0.5 * (x * x + b[k][i] ** 2) + (m ? 0.25 * (a[m][i] - b[m][i]) ** 2 : 0)));
+  for (const k of ['uy', 'ymax', 'sha']) delete out[k]; return out;
 }
 /** 선행 영역이 내보내는 면의 시간열 (0.5 s마다, 1,500 s): OpenFOAM의 유입 */
 export async function planes(sp, dir) {
@@ -46,10 +61,13 @@ export function foam(name, p, dir, pl) {
 }
 /** 본 영역의 평균 시간 [s]: 화면에 싣는 평균장, S₀, B4, B6, B9, B10에 쓴다 (2026-12-24 사용자 결정). B7과 B8은 1,200 s (명세의 설정 변경) */
 export const T_MAIN = 2400;
+/** 풍향마다의 본 영역 평균 시간 [s]: 45°는 표본 오차가 커서 두 배로 한다 (명세 22b) */
+export const tMain = dir => dir === 45 ? 2 * T_MAIN : T_MAIN;
 /** 화면에 싣는 조합과 그 분모 S₀의 시간 간격 [s]: 모든 조합이 같은 유입 난류(선행 영역의 시간열)를 받게 하나로 맞춘다 (2026-12-25 사용자 결정, 명세의 설정 변경) */
 export const DT_MAP = P.DT / 2;
 /** 본 영역 계산 (선행 영역의 상태 sp에서 시작). avg: 평균 시간. 쿠랑 수나 확산 수가 1을 넘어 멈추면 Δt를 절반씩 줄여 다시 계산한다 (명세의 설정 표). 결과의 dt가 쓴 값 */
-export const main = async (sp, { avg = T_MAIN, dt0: first = P.DT, ...q }) => {
+export const main = async (sp, { avg, dt0: first = P.DT, ...q }) => {
+  avg ??= tMain(q.dir);
   for (const dt0 of [P.DT, P.DT / 2, P.DT / 4].filter(d => d <= first * 1.001)) { const r = await mine({ kind: 'main', nit: NIT, state: sp.state, sha: sp.sha, ...q, ...(avg === P.T_AVG ? {} : { avg }), ...(dt0 === P.DT ? {} : { dt0 }) }); if (!r.stop) return r; }
   throw new Error(`본 영역 ${JSON.stringify(q)}: Δt = ${P.DT / 4} s에서도 쿠랑 수가 1을 넘는다`);
 };

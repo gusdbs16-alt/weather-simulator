@@ -3,6 +3,8 @@
 // 셀 번호 c = i + nx (j + ny k). 속도 u, v, w는 셀의 서쪽·남쪽·아래 면의 값이다.
 
 export const KAPPA = 0.4, CS = 0.1, Z0G = 0.03, Z0B = 0.01, US0 = 0.5, DT = 0.1, D = 40, ZE = 2.5, T_ADJ = 300, T_AVG = 1200;
+/** 지면 부근 보조 응력의 꼴과 계수 (명세 22b의 결정, 2026-12-27) */
+export const NW = Object.freeze({ form: 'V', C: 0.5, zm: 0.5 });
 export const H_LIST = [20, 40, 60, 80, 100, 120], W_LIST = [40, 56, 72], S_LIST = [16, 24, 40, 64];
 
 const geo = (n, r, cap, d0 = 4) => { const a = []; let d = d0; for (let i = 0; i < n; i++) { d = Math.min(d * r, cap); a.push(d); } return a; };
@@ -11,15 +13,16 @@ const split = (d, m) => d.flatMap(x => fill(m, x / m));
 
 /**
  * 본 영역의 격자 간격 [m]. m: 모든 간격을 1/m로 (B8), far: 옆·위·하류의 칸 수를 늘리는 배수 (B9), up: 상류의 칸 수 (B7은 줄인다)
+ * 상류는 선행 영역과 같은 4 m 균일이다 (명세 22b의 결정): 유입면에서 격자가 바뀌지 않는다
  * 반환: { dx, dy, dz, x0, y0 } — x0, y0는 영역의 서쪽·남쪽 끝 좌표. 건물 중심이 (0, 0)
  */
-export function mainGrid({ m = 1, far = 1, up = 48 } = {}) {
-  const us = geo(up, 1.08, 8).reverse(), dn = geo(Math.round(40 * far), 1.08, 16), ny = 2 * Math.round(96 * far);
+export function mainGrid({ m = 1, far = 1, up = 92 } = {}) {
+  const us = fill(up, 4), dn = geo(Math.round(40 * far), 1.08, 16), ny = 2 * Math.round(96 * far);
   const dz = [1, 1, 1, 1.1, 1.3, 1.5, 1.8, 2.2, 2.6, 3.0, 3.5, ...fill(29, 4), ...geo(Math.round(24 * far), 1.1, 16)];
   return { dx: split([...us, ...fill(104, 4), ...dn], m), dy: fill(ny * m, 4 / m), dz: split(dz, m), x0: -160 - sum(us), y0: -2 * ny };
 }
 /** 선행 영역: x는 ddx [m] 균일 (길이 512 m), y와 z는 본 영역과 같다 */
-export function driverGrid(main, ddx = 8) { return { dx: fill(512 / ddx, ddx), dy: main.dy, dz: main.dz, x0: 0, y0: main.y0 }; }
+export function driverGrid(main, ddx = 4) { return { dx: fill(512 / ddx, ddx), dy: main.dy, dz: main.dz, x0: 0, y0: main.y0 }; }
 
 /** 건물 상자 목록 [{ x0, x1, y0, y1, h }]. p: { layout: 'single' | 'two' | 'podium' | 'array', H, W, S } */
 export function boxes(p) {
@@ -36,7 +39,7 @@ const faces = (d, o) => { const f = [o]; for (const x of d) f.push(f[f.length - 
 
 /**
  * 계산에 쓸 표를 만든다.
- * g: { dx, dy, dz, x0, y0 }, opt: { boxes, perx (x 주기), wall: 0 미끄럼 | 1 점착 | 2 로그 법칙, cs, delta ('geo': 격자 척도를 세 간격의 기하평균으로. 검토 기록 5절의 비교를 다시 할 때만 쓴다), z0g, z0b, solid(i, j, k) (시험용 막힌 셀), nw ({ form: 'V' | 'F', C, zm }: 지면 부근의 보조 응력, 명세 22b. 없으면 넣지 않는다) }
+ * g: { dx, dy, dz, x0, y0 }, opt: { boxes, perx (x 주기), wall: 0 미끄럼 | 1 점착 | 2 로그 법칙, cs, delta ('geo': 격자 척도를 세 간격의 기하평균으로. 검토 기록 5절의 비교를 다시 할 때만 쓴다), z0g, z0b, solid(i, j, k) (시험용 막힌 셀), nw ({ form: 'V' | 'F', C, zm }: 지면 부근의 보조 응력, 명세 22b. 없으면 넣지 않는다. 운용 계산은 mainSetup, driverSetup이 NW를 넣는다) }
  * 반환: { nx, ny, nz, dx, dy, dz, xf, yf, zf, xc, yc, zc, perx, mask (Uint8Array, 1 = 유체), l2 (혼합 길이², Float32Array), flags (Uint32Array), levels }
  */
 export function setup(g, opt = {}) {
@@ -214,7 +217,9 @@ export const logwind = (z, us = US0, z0 = Z0G) => us / KAPPA * Math.log(z / z0);
 /** 구동력 [m/s²]: 크기 u*²/L_z, 풍향 dir [도] */
 export const force = (s, dir, us = US0) => { const f = us * us / s.zf[s.nz], a = dir * Math.PI / 180; return { fx: f * Math.cos(a), fy: f * Math.sin(a) }; };
 /** 선행 영역의 표: 본 영역 격자 g와 같은 y, z. x는 주기이고, 주기 경계를 넘을 때마다 y로 영역 폭의 1/3만큼 어긋난다 */
-export const driverSetup = (g, { ddx, ...opt } = {}) => setup(driverGrid(g, ddx), { perx: true, shift: g.dy.length / 3, ...opt });
+export const driverSetup = (g, { ddx, ...opt } = {}) => setup(driverGrid(g, ddx), { perx: true, shift: g.dy.length / 3, nw: NW, ...opt });
+/** 본 영역의 표 (운용 설정: 지면 부근의 보조 응력을 넣는다) */
+export const mainSetup = (g, opt = {}) => setup(g, { nw: NW, ...opt });
 /** 수평 평균 (층마다) */
 const layers = (a, s) => { const nh = s.nx * s.ny, o = new Float64Array(s.nz); for (let k = 0; k < s.nz; k++) { let m = 0; for (let q = 0; q < nh; q++) m += a[q + nh * k]; o[k] = m / nh; } return o; };
 /** 선행 영역의 상태를 x 방향으로 되풀이해 본 영역을 채운다 (x 주기 경계를 넘을 때마다 y로 shift칸 어긋남). 닫힌 면은 0. m: 본 영역의 간격이 선행 영역의 1/m (고운 칸은 자기를 품은 거친 칸의 값) */

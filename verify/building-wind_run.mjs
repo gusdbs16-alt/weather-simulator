@@ -3,7 +3,7 @@
 import * as T from '../tests/building-wind.mjs';
 const q = JSON.parse(process.argv[2]), P = T.P, note = m => process.stderr.write(m + '\n'), r4 = a => Array.from(a, x => +x.toPrecision(5));
 const VAR = [2, 2, 2, 3, 3, 4, 4, 5, 6, 6, 5, 4, 4, 3, 3, 2, 2, 2, 2]; // B3의 2~6 m 격자 (합 64 m)
-const layout = name => name === 'drv' ? P.setup(P.driverGrid(P.mainGrid()), { perx: true, shift: 64 }) : P.setup(P.mainGrid(), { boxes: P.boxes(name === 'two' ? { layout: 'two', H: 120, W: 72, S: 16 } : {}) });
+const layout = name => name === 'drv' ? P.driverSetup(P.mainGrid()) : P.mainSetup(P.mainGrid(), { boxes: P.boxes(name === 'two' ? { layout: 'two', H: 120, W: 72, S: 16 } : {}) });
 let out;
 if (q.kind === 'tg') { const S = T.STRETCH, g = k => k ? S[k] : null; out = await T.taylorGreen(q.plane, q.n, g(q.da), g(q.db), q.dtf ?? 1); }
 else if (q.kind === 'po') out = await T.poiseuille(q.normal, q.vary ? VAR : undefined);
@@ -36,7 +36,9 @@ else if (q.kind === 'main') {
     if (q.level) { const k = s.zc.findIndex(z => z > q.level), w = (q.level - s.zc[k - 1]) / (s.zc[k] - s.zc[k - 1]), lv = { u: [], v: [] }; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { lv.u.push(cu(id(i, j, k - 1)) * (1 - w) + cu(id(i, j, k)) * w); lv.v.push(cv(i, j, k - 1) * (1 - w) + cv(i, j, k) * w); } out.level = { z: q.level, u: r4(lv.u), v: r4(lv.v) }; }
     // y 평균한 ⟨u⟩, ⟨v⟩ (x–z 단면, 면의 값), 그리고 y = 0 (두 칸 평균)의 ⟨u⟩, ⟨w⟩
     const ym = k => { const o = new Float64Array(nx * nz); for (let kk = 0; kk < nz; kk++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) o[i + nx * kk] += m[k][id(i, j, kk)] / ny; return o; };
-    out.ymean = { u: r4(ym('u')), v: r4(ym('v')) };
+    out.ymean = { u: r4(ym('u')), v: r4(ym('v')), w: r4(ym('w')) };
+    // 지면 응력의 y 평균 (x마다): 첫 층 검사체적 아랫면의 값
+    out.ground = { tx: r4(ym('tx').slice(0, nx)), ty: r4(ym('ty').slice(0, nx)) };
     // U_r: 유입면(y 평균)의 고도 100 m 평균 풍속 (셀 중심 값의 선형 보간)
     { const k = s.zc.findIndex(z => z > 100), w = (100 - s.zc[k - 1]) / (s.zc[k] - s.zc[k - 1]), at = a => a[nx * (k - 1)] * (1 - w) + a[nx * k] * w; out.ur = Math.hypot(at(out.ymean.u), at(out.ymean.v)); }
     const j0 = ny / 2, sec = k => { const o = []; for (let kk = 0; kk < nz; kk++) for (let i = 0; i < nx; i++) o.push(0.5 * (m[k][id(i, j0 - 1, kk)] + m[k][id(i, j0, kk)])); return r4(o); };
@@ -45,7 +47,8 @@ else if (q.kind === 'main') {
     const col = i => { const o = { su: [], sv: [], sw: [], uw: [] }; for (let k = 0; k < nz; k++) { let a = 0, b = 0, c2 = 0, d = 0; for (let j = 0; j < ny; j++) { const c = id(i, j, k), u = cu(c), v = cv(i, j, k), w = 0.5 * (m.w[c] + (k + 1 < nz ? m.w[c + nx * ny] : 0)); a += m.uu[c] - u * u; b += m.vv[c] - v * v; c2 += m.ww[c] - w * w; d += m.uw[c] - u * w; } o.su.push(Math.sqrt(Math.max(a / ny, 0))); o.sv.push(Math.sqrt(Math.max(b / ny, 0))); o.sw.push(Math.sqrt(Math.max(c2 / ny, 0))); o.uw.push(d / ny); } return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, r4(v)])); };
     const ix = s.xf.findIndex(x => Math.abs(x) < 1e-6); out.inflow = col(0); out.x0 = col(ix); out.ix = ix;
     // 고도 40 m (38, 42 m 칸의 평균), x = 0 옆 칸의 ⟨u⟩(y)
-    const ks = [...s.zc.keys()].sort((a, b) => Math.abs(s.zc[a] - 40) - Math.abs(s.zc[b] - 40)).slice(0, 2); out.uy = r4(Array.from({ length: ny }, (_, j) => ks.reduce((a, k) => a + cu(id(ix, j, k)) / 2, 0)));
+    const ks = [...s.zc.keys()].sort((a, b) => Math.abs(s.zc[a] - 40) - Math.abs(s.zc[b] - 40)).slice(0, 2); const uy = f => Array.from({ length: ny }, (_, j) => ks.reduce((a, k) => a + 0.25 * (f.u[id(ix, j, k)] + f.u[id(ix + 1, j, k)]), 0)); out.uy = r4(uy(m));
+    if (r.half) { const a = uy(r.half), b = uy(m); out.uyh = [r4(a), r4(a.map((x, j) => 2 * b[j] - x))]; } // 평균 시간의 앞 절반과 뒤 절반
   }
 }
 else throw new Error(`모르는 kind: ${q.kind}`);
