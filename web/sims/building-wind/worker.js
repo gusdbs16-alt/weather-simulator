@@ -12,7 +12,7 @@ const json = async f => { const r = await fetch(url(f)); if (!r.ok) throw new Er
 const stop = () => { play?.ctl.abort(); play = null; live?.drv.destroy(); live?.mn.destroy(); live = null; };
 const send = (f, msg) => postMessage({ type: 'frame', t: 0, f, P: new Float32Array(0), diag: {}, health: { ok: true, cfl: cur.cfl }, note: cur.note, run, ...msg }, Object.values(f).map(a => a.buffer));
 const sect = () => ({ su: cur.s.su.slice(), sw: cur.s.sw.slice(), sW: cur.s.sW.slice() }); // y = 0 연직 단면의 시간 평균 바람 (순간 계산 중에도 평균을 보인다)
-const mean = msg => send({ R: cur.g.R.slice(), u: cur.g.u.slice(), v: cur.g.v.slice(), ...sect() }, msg);
+const mean = msg => send({ R: cur.g.R.slice(), u: cur.g.u.slice(), v: cur.g.v.slice(), ...sect() }, { tag: '평균 바람', ...msg });
 
 async function init(d) {
   run = d.run; stop(); const c = combo(d.params), j = await json(`${fileOf(c)}.json`), g = unpack(j);
@@ -44,7 +44,7 @@ async function instant(msg) {
   for (const j of J) for (const i of I) { const c = i + nx * j, a = 0.5 * (U[c] + U[c + 1]), b = 0.5 * (V[c] + V[i + nx * ((j + 1) % ny)]), s = Math.hypot(a, b) / s0; if (!Number.isFinite(s)) ok = false; u[o] = a; v[o] = b; R[o++] = s; if (s > rmax) rmax = s; }
   if (live.n++ % 8 === 0) { const d = await mn.diag(); live.cfl = Math.max(live.cfl, d.cfl, d.diff); }
   const dead = !ok ? '수치해가 발산하여 적분을 중단했습니다. 이 설정의 결과는 유효하지 않습니다.' : live.cfl > 1 ? `쿠랑 수 또는 확산 수가 ${live.cfl.toFixed(2)}로 안정 한계 1을 넘어 적분을 중단했습니다.` : null;
-  send({ R, u, v, ...sect() }, { t: mn.t, diag: { rmax }, health: { ok: ok && live.cfl <= 1, cfl: live.cfl }, note: `이 기기에서 계산한 순간 바람 (시간 간격 ${mn.dt} s)`, ...(dead ? { dead } : {}), ...msg });
+  send({ R, u, v, ...sect() }, { tag: '순간 바람', t: mn.t, diag: { rmax }, health: { ok: ok && live.cfl <= 1, cfl: live.cfl }, note: `이 기기에서 계산한 순간 바람 (시간 간격 ${mn.dt} s)`, ...(dead ? { dead } : {}), ...msg });
 }
 
 /** 순간 바람의 기록을 받기 시작한다. 앞에서부터 풀어 frames에 쌓으므로 다 받기 전에 재생할 수 있다 */
@@ -66,7 +66,7 @@ async function played(msg) {
   if (p.err || frames.length <= b) throw p.err ?? new Error('순간 바람의 기록이 모자랍니다');
   const A = frames[a], B = frames[b], s0 = cur.j.s0, np = h.nx * h.ny, ns = h.nx * h.nz, mix = (o, n, k = 1) => { const r = new Float32Array(n); for (let i = 0; i < n; i++) r[i] = k * ((1 - w) * A[o + i] + w * B[o + i]); return r; };
   const u = mix(0, np), v = mix(np, np), su = mix(2 * np, ns, 1 / s0), sw = mix(2 * np + ns, ns, 1 / s0), R = new Float32Array(np); let rmax = 0; for (let i = 0; i < np; i++) { R[i] = Math.hypot(u[i], v[i]) / s0; if (R[i] > rmax) rmax = R[i]; }
-  send({ R, u, v, su, sw, sW: sw.slice() }, { t: play.t, diag: { rmax }, health: { ok: true, cfl: h.cfl }, note: '서버에서 계산한 순간 바람의 재생', ...msg });
+  send({ R, u, v, su, sw, sW: sw.slice() }, { tag: '순간 바람', t: play.t, diag: { rmax }, health: { ok: true, cfl: h.cfl }, note: '서버에서 계산한 순간 바람의 재생', ...msg });
 }
 
 async function step(d) {
