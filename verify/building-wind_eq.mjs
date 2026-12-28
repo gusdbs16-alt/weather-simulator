@@ -15,6 +15,7 @@ export function equilRows(sp, q, dir, ddx) {
   let rmax = 0, zr = 0; for (let k = 0; k < nz; k++) if (z[k] >= 2.5 - 1e-9 && z[k] <= 60) { const r = q.Us[k] / P.logwind(z[k]) - 1; if (Math.abs(r) > Math.abs(rmax)) { rmax = r; zr = z[k]; } }
   rows.push(row(`B3c 평균 풍속 / 로그 법칙 − 1 (${at}, ${T_EQ} s 평균, z = 2.5~60 m에서 가장 큰 값, 그 고도${dir === 0 ? '. 계수를 0°로 맞추었으므로 예측의 검증이 아니라 확인' : ''}). 고도 ${[2, 7, 16, 31].map(k => z[k].toFixed(1)).join(', ')} m의 풍속 ${[2, 7, 16, 31].map(k => f2(q.Us[k])).join(', ')} m/s`, '0', `${p1(rmax)} (${zr.toFixed(1)} m)`, '±15 %', Math.abs(rmax) <= 0.15));
   rows.push(row(`B3c 고도 40 m 평균 풍속의 y 방향 편차 (${at}, ${P.T_AVG} s 평균, 최대)`, '0', p1(sp.ymax), '±5 %', sp.ymax <= 0.05));
+  if (sp.yfix && dir === 45) rows.push(row(`선행 영역의 고정된 x에서 고도 40 m 평균 풍속의 y 방향 편차 (${at}, ${P.T_AVG} s 평균. x마다 구한 최댓값, 표준편차의 x 평균)`, '0', `${p1(sp.yfix[0])}, ${p1(sp.yfix[1])}`, '–', null));
   // G1c: φ* = 실제 전단 ÷ 로그 법칙의 전단 (그 평균 구간의 실제 u*), 풍속의 단조 증가, 분해된 응력의 몫
   const us = Math.sqrt(q.wall) * P.US0, ph = []; let mono = true; for (let k = 1; k < nz; k++) if (zf[k] >= 1 - 1e-9 && zf[k] <= 60) { ph.push((q.Us[k] - q.Us[k - 1]) / (us / P.KAPPA * Math.log(z[k] / z[k - 1]))); if (!(q.Us[k] > q.Us[k - 1])) mono = false; }
   const lo = Math.min(...ph), hi = Math.max(...ph), share = h => { const k = z.findIndex(v => v > h), w = (h - z[k - 1]) / (z[k] - z[k - 1]); return (q.res[k - 1] * (1 - w) + q.res[k] * w) / us ** 2; };

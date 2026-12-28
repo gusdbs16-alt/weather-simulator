@@ -334,10 +334,17 @@ fn tlow(a: i32, p: vec3i) -> f32 {
   let q = i32(g.x); if (q >= NP) { return; } let k = q / NY; let s = X[OMX + 4 * NZ];
   for (var a = 0; a < 3; a++) { var base = 0.0; if (a == 0) { base = X[OMX + k]; } X[OIN + a * NP + q] = base + s * (X[OIN + a * NP + q] - X[OMX + (1 + a) * NZ + k]); }
 }
-// x = emit번째 칸의 면을 내보낸다 (본 영역의 유입면으로 복사된다)
+// x = emit번째 칸의 낮은 쪽 면의 값을 내보낸다 (본 영역의 유입면으로 복사된다). u는 그 면에 있고, v와 w는 칸의 평균이므로 flux와 같은 5차 상류 재구성으로 면의 값을 구한다 (명세 22b)
 @compute @workgroup_size(64) fn emit(@builtin(global_invocation_id) g: vec3u) {
   let q = i32(g.x); if (q >= NP) { return; } let c = i32(P.emit) + NX * q;
-  for (var a = 0; a < 3; a++) { X[OEM + a * NP + q] = U[a * N + c]; }
+  X[OEM + q] = U[c]; let p = pos(c);
+  for (var a = 1; a < 3; a++) { var v = 0.0;
+    if (fstate(a, p) != 0u) {
+      let w0 = dw(a, p - e(a)); let w1 = dw(a, p); let adv = (w0 * vel(0, p - e(a)) + w1 * vel(0, p)) / (w0 + w1);
+      let w = wof(0, false) + 22 * p.x + select(6, 0, adv > 0.0); for (var l = 0; l < 6; l++) { v += X[w + l] * vel(a, p + (l - 3) * e(0)); }
+    }
+    X[OEM + a * NP + q] = v;
+  }
 }
 `;
 

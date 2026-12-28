@@ -134,7 +134,7 @@ async function guard(f, worst, what, limit = 1) {
  *       wall (평균 지면 응력 ÷ u*₀²), first (첫 칸 풍속 ÷ 로그 법칙), ymax (고도 40 m 평균 풍속의 y 방향 최대 편차 비), 감시값 worst, 단계당 시간 ms. sgs: 선행 영역의 표에 더 줄 인자 (nw: null이면 보조 응력을 끈다)
  */
 export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = null, from = null, far = 1, us = P.US0, dt = P.DT, nit, sgs = {}, ddx, end = null, note = () => {} } = {}) {
-  const g = P.mainGrid({ far }), s = driver(g, { ddx, ...sgs }), { nx, ny, nz, N } = s, f = await flow(s, { dt, ...force(s, dir, us), nit }), worst = {}, c0 = Math.cos(rad(dir)), s0 = Math.sin(rad(dir));
+  const g = P.mainGrid({ far }), s = driver(g, { ddx, dir, ...sgs }), { nx, ny, nz, N } = s, f = await flow(s, { dt, ...force(s, dir, us), nit }), worst = {}, c0 = Math.cos(rad(dir)), s0 = Math.sin(rad(dir));
   f.load(...(from ? readState(from, N) : logInit(s, dir, us)));
   const t0 = Date.now(), run = async (sec, stat) => {
     const n = Math.round(sec / dt);
@@ -151,7 +151,9 @@ export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = nul
     const ks = [...s.zc.keys()].sort((a, b) => Math.abs(s.zc[a] - 40) - Math.abs(s.zc[b] - 40)).slice(0, 2), uy = new Float64Array(ny);
     for (const k of ks) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const c = i + nx * (j + ny * k); uy[j] += (c0 * m.u[c] + s0 * m.v[c]) / (2 * nx); }
     const ym = uy.reduce((a, b) => a + b) / ny;
-    out = { ...out, z: s.zc, zf: s.zf, U: [...U], V: [...V], Us: [...Us], res: [...res], sgs: [...sgs], su: sd(uu, U), sv: sd(vv, V), sw: sd(ww, W.map(() => 0)),
+    // 고정된 x에서의 y 편차 (명세 22b): x마다 구한 최댓값과 표준편차의 x 평균. x로도 평균한 uy는 비스듬한 줄무늬를 지운다
+    const yfix = [0, 0]; for (let i = 0; i < nx; i++) { const q = Array.from({ length: ny }, (_, j) => ks.reduce((a, k) => a + 0.5 * (c0 * m.u[i + nx * (j + ny * k)] + s0 * m.v[i + nx * (j + ny * k)]), 0)), qm = q.reduce((a, b) => a + b) / ny, d = q.map(x => x / qm - 1); yfix[0] += Math.max(...d.map(Math.abs)) / nx; yfix[1] += Math.sqrt(d.reduce((a, x) => a + x * x, 0) / ny) / nx; }
+    out = { ...out, yfix, z: s.zc, zf: s.zf, U: [...U], V: [...V], Us: [...Us], res: [...res], sgs: [...sgs], su: sd(uu, U), sv: sd(vv, V), sw: sd(ww, W.map(() => 0)),
       wall: sgs[0] / us ** 2, first: Us[0] / P.logwind(s.zc[0], us, s.z0g), ymax: Math.max(...uy.map(x => Math.abs(x / ym - 1))), uy: [...uy] };
   }
   if (end) writeState(end, await f.velocity()); // 평균까지 마친 상태 (이어서 평균할 때)
@@ -163,11 +165,10 @@ export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = nul
  * every 단계마다 한 번, u, v, w 각 NY·NZ개 (Float32). 처음(t = 0) 값도 쓴다. 반환: 표본 수
  */
 export async function planes({ dir = 0, state, T = P.T_ADJ + P.T_AVG, every = 5, file, far = 1, nit, emit = 0 }) {
-  const g = P.mainGrid({ far }), s = driver(g), f = await flow(s, { dt: P.DT, ...force(s, dir, P.US0), nit, emit }), NP = s.ny * s.nz, n = Math.round(T / P.DT / every), fd = fs.openSync(file, 'w');
-  const st = readState(state, s.N); f.load(...st); f.par.emitOn = true;
-  const first = new Float32Array(3 * NP); for (let q = 0; q < NP; q++) for (let a = 0; a < 3; a++) first[a * NP + q] = st[a][emit + s.nx * q];
-  fs.writeSync(fd, Buffer.from(first.buffer));
-  for (let i = 0; i < n; i++) { f.step(every); const a = await f.readBuf('X', f.o.EM, 3 * NP); fs.writeSync(fd, Buffer.from(a.buffer, a.byteOffset, a.byteLength)); if (i % 200 === 199) await guard(f, {}, '선행 영역'); }
+  const g = P.mainGrid({ far }), s = driver(g, { dir }), f = await flow(s, { dt: P.DT, ...force(s, dir, P.US0), nit, emit }), NP = s.ny * s.nz, n = Math.round(T / P.DT / every), fd = fs.openSync(file, 'w');
+  const st = readState(state, s.N); f.load(...st); f.par.emitOn = true; const face = () => f.readBuf('X', f.o.EM, 3 * NP);
+  f.pass(c => f.run(c, 'emit')); { const a = await face(); fs.writeSync(fd, Buffer.from(a.buffer, a.byteOffset, a.byteLength)); }
+  for (let i = 0; i < n; i++) { f.step(every); const a = await face(); fs.writeSync(fd, Buffer.from(a.buffer, a.byteOffset, a.byteLength)); if (i % 200 === 199) await guard(f, {}, '선행 영역'); }
   fs.closeSync(fd); f.destroy(); return { n: n + 1, dt: every * P.DT };
 }
 
@@ -178,7 +179,7 @@ export async function planes({ dir = 0, state, T = P.T_ADJ + P.T_AVG, every = 5,
  * 반환: { s (본 영역의 표), mean (시간 평균, avg > 0일 때), half (평균 시간의 앞 절반만의 평균 ⟨u⟩, 건물이 없을 때), vel (마지막 순간 속도, keep일 때), worst, ms, uc }
  */
 export async function coupled({ p = null, dir = 0, state, adj = P.T_ADJ, avg = P.T_AVG, far = 1, m = 1, up = null, z0g = null, mix = null, nit, scale = 1, dt0 = P.DT, steps = null, keep = false, emit = 0, every = 100, limit = 1, ddx, nw = P.NW, note = () => {} } = {}) {
-  const ex = { nw }, g = P.mainGrid({ far }), sd = driver(g, { ddx, ...ex }), sm = P.setup(m > 1 || up != null ? P.mainGrid({ far, m, ...(up != null ? { up } : {}) }) : g, { boxes: p ? P.boxes(p) : [], ...(z0g != null ? { z0g } : {}), ...ex }), us = P.US0 * scale, dt = dt0 / scale / m;
+  const ex = { nw }, g = P.mainGrid({ far }), sd = driver(g, { ddx, dir, ...ex }), sm = P.setup(m > 1 || up != null ? P.mainGrid({ far, m, ...(up != null ? { up } : {}) }) : g, { boxes: p ? P.boxes(p) : [], ...(z0g != null ? { z0g } : {}), ...ex }), us = P.US0 * scale, dt = dt0 / scale / m;
   const st = readState(state, sd.N).map(a => scale === 1 ? a : a.map(x => x * scale));
   // 유입 합성(B7): 평균 풍속은 주어진 분포, 구동력 0, 처음에는 그 분포로 채운다
   const mU = mix ? Float32Array.from(sm.zc, z => profileAt(mix.z, mix.U, z, sm.z0g)) : null, uc = mix ? mU.reduce((a, x, k) => a + x * sm.dz[k], 0) / sm.zf[sm.nz] : bulk(st[0], sd);
@@ -244,5 +245,23 @@ export async function auxiliary({ nw = P.NW, kind = 'random', dir = 0, boxes = P
     mom = Math.max(mom, Math.abs(sum)); mag = Math.max(mag, abs);
   }
   return { err: err / top, mom: mom / mag, neg, log: lg, roof, top };
+}
+/** W4 (명세 22b): 선행 영역이 내보내는 값의 자리. v, w에 x 방향 파장 64 m인 사인파의 칸 평균을, u에 ±일정한 값을 넣고 x = 0의 정확한 값과 견준다. 반환: 최대 차 ÷ 진폭 */
+export async function inlet({ grid = {}, ddx } = {}) {
+  const s = driver(P.mainGrid(grid), { ddx }), { nx, ny, nz, N } = s, f = await flow(s, { dt: P.DT, emit: 0 }), NP = ny * nz, h = s.dx[0], K = 2 * Math.PI / 64; let err = 0;
+  for (const u0 of [5, -5]) for (const ph of [0, Math.PI / 2]) {
+    const U = [0, 1, 2].map(() => new Float32Array(N)); for (let c = 0; c < N; c++) { const v = Math.sin(K * s.xc[c % nx] + ph) * Math.sin(K * h / 2) / (K * h / 2); U[0][c] = u0; U[1][c] = v; if (c >= nx * ny) U[2][c] = v; }
+    f.load(...U); f.pass(c => f.run(c, 'emit')); const a = await f.readBuf('X', f.o.EM, 3 * NP);
+    for (let q = 0; q < NP; q++) err = Math.max(err, Math.abs(a[q] - u0), Math.abs(a[NP + q] - Math.sin(ph)), Math.abs(a[2 * NP + q] - (q < ny ? 0 : Math.sin(ph))));
+  }
+  await check(); f.destroy(); return { err };
+}
+/** W5 (명세 22b): 음수 옮김. (45°, +L_y/3)의 해를 y로 뒤집은 것과 (−45°, −L_y/3)의 해. 반환: 최대 차 ÷ U_r. sign: −45°의 옮김의 부호 (대조군은 +1) */
+export async function mirror({ grid = {}, ddx, steps = 20, sign = -1 } = {}) {
+  const g = P.mainGrid(grid), sh = g.dy.length / 3, go = async (dir, shift, init) => { const s = driver(g, { ddx, shift }), f = await flow(s, { dt: P.DT, ...force(s, dir), nit: 2 }); f.load(...init(s)); f.step(steps); const v = await f.velocity(); await check(); f.destroy(); return [s, v]; };
+  const flip = (s, v) => v.map((q, a) => Float32Array.from(q, (_, c) => { const i = c % s.nx, r = Math.floor(c / s.nx), j = r % s.ny, k = Math.floor(r / s.ny); return a === 1 ? -q[i + s.nx * ((s.ny - j) % s.ny + s.ny * k)] : q[i + s.nx * (s.ny - 1 - j + s.ny * k)]; }));
+  const init = s => logInit(s, 45, P.US0, 0.1), [s, a] = await go(45, sh, init), [, b] = await go(-45, sign * sh, q => flip(q, init(q))), m = flip(s, a); let err = 0;
+  for (let q = 0; q < 3; q++) for (let c = 0; c < s.N; c++) err = Math.max(err, Math.abs(m[q][c] - b[q][c]));
+  return { err: err / P.logwind(100) };
 }
 export { P, advance };

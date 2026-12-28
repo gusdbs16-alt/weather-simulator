@@ -20,10 +20,11 @@ if (what === 'gates') { // 명세 22b '판정의 순서' 1~3. 멈출 미달이 �
   const halt = m => { console.log('멈춤:', m); process.exit(3); };
   // 2026-12-28 사용자 결정 (명세 22b): 선행 4 m의 이 세 미달은 미달로 적되 멈추지 않는다
   const known = [/^B3c 고도 40 m .*풍향 0°, 선행 Δx 4 m/, /^G1c 무차원 전단.*풍향 45°, 선행 Δx 4 m/, /^G1c 분해된 응력.*풍향 45°, 선행 Δx 4 m, z = Δx/];
+  // 다음 시간대로 미룬다: 남은 시간(GATE_END, 유닉스 초)이 나눌 수 없는 본 영역 계산보다 짧으면 시작하지 않는다. 필요한 시간은 2026-12-28의 실측 70.2 ms/단계에 5 %를 더한 값 (비슷한 다른 저장본이 있어 바로 끝날 때에도 미룰 수 있다)
+  const room = dir => { const need = (P.T_ADJ + tMain(dir)) / DT_MAP * 0.0702 * 1.05, left = +(process.env.GATE_END || Infinity) - Date.now() / 1000; if (left < need) { console.log(`미룸: 본 영역 ${dir}°에 ${Math.round(need)} s가 필요한데 ${Math.round(left)} s가 남음`); process.exit(4); } };
   const g1 = async ddx => { let bad = false; for (const dir of [0, 45]) { const sp = await spin(dir, 1, ddx); say(`평형 ${dir}° ${ddx} m`); const q = eq[`${dir}-${ddx}`] = await equilibrium(sp, dir, ddx); say(`평균 ${dir}° ${ddx} m`); bad = put(equilRows(sp, q, dir, ddx)) || bad; } return bad; };
   if (await g1(4)) halt('선행 4 m의 G1 미달');
-  let bad = false; for (const dir of [0, 45]) { const r = await main(await spin(dir), { p: null, dir, dt0: DT_MAP }); say(`본 영역 ${dir}°, S₀ ${s0of(r).toFixed(3)} m/s, ${r.ms.toFixed(1)} ms/단계`); bad = put(emptyRows(r, dir, tMain(dir))) || bad; }
-  if (bad) halt('G2 미달');
+  let bad = false; for (const dir of [45, 0]) { const sp = await spin(dir); room(dir); const r = await main(sp, { p: null, dir, dt0: DT_MAP }); say(`본 영역 ${dir}°, S₀ ${s0of(r).toFixed(3)} m/s, ${r.ms.toFixed(1)} ms/단계`); if (put(emptyRows(r, dir, tMain(dir)))) halt(`G2 미달 (${dir}°)`); } // 45°를 먼저 (명세 22b '유입의 결함')
   bad = await g1(8); if (put([0, 45].map(dir => gridRow(eq[`${dir}-8`], eq[`${dir}-4`], dir))) || bad) halt('선행 8 m의 G1 또는 G1b 미달');
   console.log('G1, G2를 모두 지남');
 }

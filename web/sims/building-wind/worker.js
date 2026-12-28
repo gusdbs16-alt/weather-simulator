@@ -26,7 +26,7 @@ async function start() {
   if (dev === undefined) { try { dev = await device(self.navigator.gpu); } catch { dev = null; } }
   if (!dev) return '이 브라우저에서는 WebGPU를 사용할 수 없어 순간 바람을 계산할 수 없습니다. 서버에서 계산한 시간 평균 바람장을 표시합니다.';
   const { c, j } = cur; index ??= await json('index.json'); const meta = index.state?.[c.dir]; if (!meta) return '선행 영역의 저장된 상태가 없어 순간 바람을 계산할 수 없습니다.';
-  const g = P.mainGrid(), sd = P.driverSetup(g), sm = P.mainSetup(g, { boxes: P.boxes(c) }), r = await fetch(url(`state-${c.dir}.i16`)); if (!r.ok) return '선행 영역의 저장된 상태를 불러오지 못했습니다.';
+  const g = P.mainGrid(), sd = P.driverSetup(g, { dir: c.dir }), sm = P.mainSetup(g, { boxes: P.boxes(c) }), r = await fetch(url(`state-${c.dir}.i16`)); if (!r.ok) return '선행 영역의 저장된 상태를 불러오지 못했습니다.';
   const st = unpackState(await r.arrayBuffer(), meta.m, sd.N), fo = P.force(sd, c.dir), opt = { dt: j.dt, ...fo, nit: NIT, stats: false }; let drv, mn;
   dev.pushErrorScope('out-of-memory'); dev.pushErrorScope('validation');
   try { drv = new Flow(dev, sd, opt); mn = new Flow(dev, sm, { ...opt, uc: P.bulk(st[0], sd) }); } catch (e) { console.error(e); }

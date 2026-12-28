@@ -216,8 +216,14 @@ export const logwind = (z, us = US0, z0 = Z0G) => us / KAPPA * Math.log(z / z0);
 // ── 선행 영역과 본 영역의 결합 (검증 계산과 브라우저의 순간 계산이 함께 쓴다) ───────────────────
 /** 구동력 [m/s²]: 크기 u*²/L_z, 풍향 dir [도] */
 export const force = (s, dir, us = US0) => { const f = us * us / s.zf[s.nz], a = dir * Math.PI / 180; return { fx: f * Math.cos(a), fy: f * Math.sin(a) }; };
-/** 선행 영역의 표: 본 영역 격자 g와 같은 y, z. x는 주기이고, 주기 경계를 넘을 때마다 y로 영역 폭의 1/3만큼 어긋난다 */
-export const driverSetup = (g, { ddx, ...opt } = {}) => setup(driverGrid(g, ddx), { perx: true, shift: g.dy.length / 3, nw: NW, ...opt });
+/**
+ * 선행 영역의 x 주기 경계를 넘을 때 y로 어긋나는 칸 수: 영역 폭의 1/3. 풍향 dir 45°에서는 반대쪽으로 어긋나게 한다: 바람이 한 바퀴에 y로 512 m 나아가므로 +256 m면 768 m = 영역의 폭이 되어 줄무늬가 제자리에 머문다 (명세 22b)
+ */
+export const driverShift = (g, dir = 0) => (dir === 45 ? -1 : 1) * g.dy.length / 3;
+/** 선행 영역의 표: 본 영역 격자 g와 같은 y, z. x는 주기이다 */
+export const driverSetup = (g, { ddx, dir = 0, ...opt } = {}) => setup(driverGrid(g, ddx), { perx: true, shift: driverShift(g, dir), nw: NW, ...opt });
+/** 바람을 따라간 줄무늬가 선행 영역에서 제자리로 돌아오는 바퀴 수 (g: 본 영역의 격자, y는 균일) */
+export const laps = (g, dir, shift = driverShift(g, dir)) => { const d = Math.round(driverGrid(g).dx.reduce((a, x) => a + x, 0) * Math.tan(dir * Math.PI / 180) / g.dy[0]) + shift; let n = 1; while (n * d % g.dy.length !== 0) n++; return n; };
 /** 본 영역의 표 (운용 설정: 지면 부근의 보조 응력을 넣는다) */
 export const mainSetup = (g, opt = {}) => setup(g, { nw: NW, ...opt });
 /** 수평 평균 (층마다) */

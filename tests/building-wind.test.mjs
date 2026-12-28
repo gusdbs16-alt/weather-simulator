@@ -51,6 +51,13 @@ test('빌딩풍: 지면 부근의 보조 응력 (명세 22b W2, 줄인 본 영�
   for (const q of [{ kind: 'random' }, { kind: 'log', dir: 45 }]) { const r = await T.auxiliary({ ...q, grid }); below(r.err, 1e-5, '가속도'); below(r.mom, 1e-5, '기둥 합'); assert.equal(r.neg, 0, '소산이 음수인 면'); assert.equal(r.roof, 0, '건물 위'); if (q.kind === 'log') below(r.log, 1e-5, '로그 분포의 응력'); }
 });
 
+test('빌딩풍: 유입 (명세 22b W4 유입면의 값의 자리, W5 음수 옮김, W6 줄무늬가 제자리로 돌아오는 바퀴 수)', async () => {
+  const grid = { far: 0.5 }; below((await T.inlet({ grid })).err, 1e-3, '유입면의 값');
+  below((await T.mirror({ grid, ddx: 8, steps: 10 })).err, 1e-4, '거울 대칭');
+  for (const far of [1, 1.5]) for (const dir of [0, 45]) { const n = P.laps(P.mainGrid({ far }), dir); assert.ok(n >= 3, `${dir}°, ${far}배: ${n}바퀴`); }
+  assert.equal(P.laps(P.mainGrid(), 45, 64), 1, '고치기 전의 45°는 한 바퀴');
+});
+
 test('빌딩풍: 압력 풀이의 수렴 (B2b, 줄인 본 영역에 건물 하나)', async () => {
   const s = P.setup(P.mainGrid({ far: 0.5, up: 24 }), { boxes: P.boxes({}) });
   for (const kind of ['smooth', 'random']) { const r = await T.pressure(s, kind); below(r.rate, 0.3, `${kind} 감소 비`); below(r.back, 1e-6, `${kind} 후방 오차`); }

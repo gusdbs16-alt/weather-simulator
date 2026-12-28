@@ -73,6 +73,12 @@ export default async () => {
     const r = await a, ln = nm.startsWith('로그');
     rows.push(row(`W2 보조 응력의 가속도와 배정밀도로 따로 쓴 식의 차 / 최댓값 (${nm}); 기둥의 합 / 크기 합; 건물 위의 최댓값; 소산이 음수인 면의 수${ln ? '; g = 1인 기둥의 응력 / (C b u*²)와 1의 차' : ''}`, '0', `${e(r.err)}; ${e(r.mom)}; ${r.roof}; ${r.neg}${ln ? `; ${e(r.log)}` : ''}`, `10⁻⁵ 이하; 10⁻⁵ 이하; 0; 0${ln ? '; 10⁻⁵ 이하' : ''}`, r.err <= 1e-5 && r.mom <= 1e-5 && r.roof === 0 && r.neg === 0 && (!ln || r.log <= 1e-5)));
   }
+  // ── 유입 (명세 22b의 W4~W6)
+  { const a = keep(aux({ kind: 'inlet' })), b = keep(aux({ kind: 'mirror' })), r = await a, q = await b;
+    rows.push(row('W4 선행 영역이 유입면에 주는 값과 정확한 값의 차 / 진폭 (v, w가 x 방향 파장 64 m의 사인파)', '0', e(r.err), '10⁻³ 이하', r.err <= 1e-3));
+    rows.push(row('W5 음수 옮김: (45°, +L_y/3)의 해를 y로 뒤집은 것과 (−45°, −L_y/3)의 해의 최대 차 / U_r (20단계)', '0', e(q.err), '10⁻⁴ 이하', q.err <= 1e-4));
+    const n = [[0, 1], [45, 1], [0, 1.5], [45, 1.5]].map(([dir, far]) => P.laps(P.mainGrid({ far }), dir));
+    rows.push(row('W6 줄무늬가 선행 영역에서 제자리로 돌아오는 바퀴 수 (0°, 45°, 1.5배 영역의 0°, 45°)', '–', n.join(', '), '3 이상', Math.min(...n) >= 3)); }
   // ── 선행 영역의 평형 (B3b, B3c)
   const sp = await spin(0), { z, zf } = sp, nz = z.length, Lz = zf[nz];
   // OpenFOAM 사례는 CPU로 오래 걸리므로(사례마다 몇 시간) 유입면이 준비되는 대로 걸어 두고, 그동안 GPU 계산을 한다. 결과는 B6에서 받는다
