@@ -53,6 +53,8 @@ test('빌딩풍: 지면 부근의 보조 응력 (명세 22b W2, 줄인 본 영�
 
 test('빌딩풍: 유입 (명세 22b W4 유입면의 값의 자리, W5 음수 옮김, W6 줄무늬가 제자리로 돌아오는 바퀴 수)', async () => {
   const grid = { far: 0.5 }; const w = await T.inlet({ grid }); below(w.err, 1e-3, '유입면의 값'); below(w.shift, 1e-3, '옮김'); below(w.pick, 1e-5, '상류 쪽');
+  for (const dir of [0, 45]) assert.equal((await T.inletFlux({ dir, grid, steps: 2 })).err, 0, `${dir}° 유입면의 플럭스`);
+  below((await T.slide({ grid, ddx: 8, steps: 10 })).err, 1e-4, '민 해');
   below((await T.mirror({ grid, ddx: 8, steps: 10 })).err, 1e-4, '거울 대칭');
   for (const far of [1, 1.5]) for (const dir of [0, 45]) { const g = P.mainGrid({ far }), sh = P.driverShift(g, dir), n = P.laps(g, dir), d = Math.min(...[1, 2].map(m => P.drift(g, dir, sh, m))); assert.ok(n >= 3 && d >= 150, `${dir}°, ${far}배: ${n}바퀴, ${d} m`); }
   assert.equal(P.laps(P.mainGrid(), 45, 64), 1, '고치기 전의 45°는 한 바퀴');

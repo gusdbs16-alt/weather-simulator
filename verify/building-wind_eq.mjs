@@ -16,6 +16,7 @@ export function equilRows(sp, q, dir, ddx) {
   rows.push(row(`B3c 평균 풍속 / 로그 법칙 − 1 (${at}, ${T_EQ} s 평균, z = 2.5~60 m에서 가장 큰 값, 그 고도${dir === 0 ? '. 계수를 0°로 맞추었으므로 예측의 검증이 아니라 확인' : ''}). 고도 ${[2, 7, 16, 31].map(k => z[k].toFixed(1)).join(', ')} m의 풍속 ${[2, 7, 16, 31].map(k => f2(q.Us[k])).join(', ')} m/s`, '0', `${p1(rmax)} (${zr.toFixed(1)} m)`, '±15 %', Math.abs(rmax) <= 0.15));
   rows.push(row(`B3c 고도 40 m 평균 풍속의 y 방향 편차 (${at}, ${P.T_AVG} s 평균, 최대)`, '0', p1(sp.ymax), '±5 %', sp.ymax <= 0.05));
   if (sp.yfix && dir === 45) rows.push(row(`선행 영역의 고정된 x에서 고도 40 m 평균 풍속의 y 방향 편차 (${at}, ${P.T_AVG} s 평균. x마다 구한 최댓값, 표준편차의 x 평균)`, '0', `${p1(sp.yfix[0])}, ${p1(sp.yfix[1])}`, '–', null));
+  if (q.yfixes && dir === 45) rows.push(row(`위와 같은 값, 앞·뒤 ${T_EQ / 2} s 평균 (${at}). 두 최댓값이 모두 5 %를 넘으면 다음 단계 전에 멈춤`, '0', q.yfixes.map(v => `${p1(v[0])}, ${p1(v[1])}`).join('; '), '–', null));
   // G1c: φ* = 실제 전단 ÷ 로그 법칙의 전단 (그 평균 구간의 실제 u*), 풍속의 단조 증가, 분해된 응력의 몫
   const us = Math.sqrt(q.wall) * P.US0, ph = []; let mono = true; for (let k = 1; k < nz; k++) if (zf[k] >= 1 - 1e-9 && zf[k] <= 60) { ph.push((q.Us[k] - q.Us[k - 1]) / (us / P.KAPPA * Math.log(z[k] / z[k - 1]))); if (!(q.Us[k] > q.Us[k - 1])) mono = false; }
   const lo = Math.min(...ph), hi = Math.max(...ph), share = h => { const k = z.findIndex(v => v > h), w = (h - z[k - 1]) / (z[k] - z[k - 1]); return (q.res[k - 1] * (1 - w) + q.res[k] * w) / us ** 2; };
@@ -38,9 +39,9 @@ export function emptyRows(r, dir, avg, q = null) {
   rows.push(row(`B4 건물이 없는 본 영역 (${at}): x = −160~256 m, z = 2.5~200 m에서 y 평균 ⟨u⟩, ⟨v⟩와 유입면 값의 차 / U_r (U_r = ${f2(ur)} m/s, 쿠랑 수 최대 ${f2(r.worst.cfl)})`, '0', `${p1(du)}, ${p1(dv)}`, '5 % 이하', du <= 0.05 && dv <= 0.05));
   const tb = ['su', 'sv', 'sw', 'uw'].map(q => { let m = 0, h = 0; for (const k of kz) { const d = r.x0[q][k] / r.inflow[q][k] - 1; if (!(Math.abs(d) <= Math.abs(m))) { m = d; h = zc[k]; } } return [m, h]; });
   rows.push(row(`B4 x = 0의 σ_u, σ_v, σ_w, −⟨u′w′⟩ / 유입면 값 − 1 (${at}, z = 2.5~200 m에서 가장 큰 값과 그 고도)`, '0', tb.map(([m, h]) => `${p1(m)} (${h.toFixed(0)} m)`).join(', '), '±25 %', tb.every(([m]) => Math.abs(m) <= 0.25)));
-  // 비교만: 유입면 첫 칸은 경계의 영향을 받으므로, x = 0의 값을 선행 영역의 평형 통계와도 견준다 (명세 22b). 응력은 x 방향 성분
-  if (q) { const t = dir * Math.PI / 180, ref = { su: q.su, sv: q.sv, sw: q.sw, uw: q.res.map(v => -v * Math.cos(t)) }, c = (p, k0) => Object.keys(ref).map(n => { let m = 0, h = 0; for (const k of kz) { const d = p[n][k] / ref[n][k] - 1; if (Math.abs(d) > Math.abs(m)) { m = d; h = zc[k]; } } return `${p1(m)} (${h.toFixed(0)} m)`; }).join(', ');
-    rows.push(row(`σ_u, σ_v, σ_w, −⟨u′w′⟩ / 선행 영역의 평형 통계 − 1 (${at}, z = 2.5~200 m에서 가장 큰 값과 그 고도): x = 0; 유입면 첫 칸`, '0', `${c(r.x0)}; ${c(r.inflow)}`, '–', null)); }
+  // 비교만: 유입면 첫 칸은 경계의 영향을 받으므로, x = 0의 값을 선행 영역의 평형 통계와도 견준다 (명세 22b). 응력은 바람 방향 성분. 선행 영역의 분산은 층 전체에서 구한 것이라 고정된 줄무늬의 몫이 든다
+  if (q) { const t = dir * Math.PI / 180, ref = { su: q.su, sv: q.sv, sw: q.sw, st: q.res.map(v => -v) }, c = p0 => { const p = { ...p0, st: p0.uw.map((v, k) => v * Math.cos(t) + (p0.vw?.[k] ?? 0) * Math.sin(t)) }; return Object.keys(ref).map(n => { let m = 0, h = 0; for (const k of kz) { const d = p[n][k] / ref[n][k] - 1; if (Math.abs(d) > Math.abs(m)) { m = d; h = zc[k]; } } return `${p1(m)} (${h.toFixed(0)} m)`; }).join(', '); };
+    rows.push(row(`σ_u, σ_v, σ_w, 바람 방향의 −⟨u_s′w′⟩ / 선행 영역의 평형 통계 − 1 (${at}, z = 2.5~200 m에서 가장 큰 값과 그 고도): x = 0; 유입면 첫 칸`, '0', `${c(r.x0)}; ${c(r.inflow)}`, '–', null)); }
   const dev = a => { const ym = a.reduce((x, y) => x + y) / a.length; return Math.max(...a.map(x => Math.abs(x / ym - 1))); }, dy = dev(r.uy);
   rows.push(row(`B4 고도 40 m, x = 0의 ⟨u⟩(y)의 편차 (${at}, 최대${r.uyh ? `. 앞·뒤 절반만의 평균으로는 ${r.uyh.map(a => p1(dev(a))).join(', ')}` : ''})`, '0', p1(dy), '±5 %', dy <= 0.05));
   // 비교만: 유입면부터 x = 350 m까지의 y 평균 ⟨w⟩와 지면 응력의 치우침 (명세 22b)

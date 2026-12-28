@@ -56,7 +56,7 @@ export class Flow {
     const add = (name, groups, p) => { this.p[name] = p ?? pipe(name); this.wg[name] = groups; };
     for (const k of ['save', 'strain', 'nut', 'stress', 'flux', 'xr', 'rfix', 'unpin', 'stats']) add(k, nc);
     for (const k of ['pred', 'rhs', 'proj']) add(k, nc, st(k));
-    add('outflow', np, st('outflow')); add('qfix', np); add('emit', np); add('refine', np); add('mixmean', Math.ceil(nz / 64)); add('mixapply', np);
+    add('outflow', np, st('outflow')); add('qfix', np); add('emit', np); add('emitvw', np); add('refine', np); add('mixmean', Math.ceil(nz / 64)); add('mixapply', np);
     for (const k of ['ap', 'dotrz', 'rsum', 'diag']) add(k, nh);
     for (const k of ['qsum', 'scal1', 'rmean', 'pin', 'diag2']) add(k, 1);
     add('scal2', 1); add('scal2f', 1, pipe('scal2', { FIRST: 1 })); add('pupd', nc); add('pupdf', nc, pipe('pupd', { FIRST: 1 }));
@@ -125,6 +125,7 @@ export class Flow {
   stage(c, s) {
     const run = (k, q) => this.run(c, k, q);
     c.setBindGroup(0, this.bg);
+    if (this.par.emitOn) run('emitvw');
     run('strain'); run('nut'); run('stress'); run('flux');
     if (this.inflow) run('outflow', s);
     run('pred', s);
@@ -132,6 +133,8 @@ export class Flow {
     run('rhs', s); this.solve(c); run('proj', s);
     if (this.par.emitOn) run('emit');
   }
+  /** 지금 상태에서 내보낼 면의 u, v, w (각 NY·NZ개)를 읽는다 */
+  async face() { this.pass(c => { this.run(c, 'emit'); this.run(c, 'emitvw'); }); return this.readBuf('X', this.o.EM, 3 * this.NP); }
   pass(f) { const e = this.dev.createCommandEncoder(), c = e.beginComputePass(); c.setBindGroup(0, this.bg); f(c); c.end(); this.dev.queue.submit([e.finish()]); }
   /** n 단계 적분 (이 영역만). stat: 단계마다 시간 합에 더한다 */
   step(n = 1, stat = false) {

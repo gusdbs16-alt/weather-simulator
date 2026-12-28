@@ -166,9 +166,9 @@ export async function precursor({ dir = 0, T = 30000, avg = P.T_AVG, state = nul
  */
 export async function planes({ dir = 0, state, T = P.T_ADJ + P.T_AVG, every = 5, file, far = 1, nit, emit = 0 }) {
   const g = P.mainGrid({ far }), s = driver(g, { dir }), f = await flow(s, { dt: P.DT, ...force(s, dir, P.US0), nit, emit }), NP = s.ny * s.nz, n = Math.round(T / P.DT / every), fd = fs.openSync(file, 'w');
-  const st = readState(state, s.N); f.load(...st); f.par.emitOn = true; const face = () => f.readBuf('X', f.o.EM, 3 * NP);
-  f.pass(c => f.run(c, 'emit')); { const a = await face(); fs.writeSync(fd, Buffer.from(a.buffer, a.byteOffset, a.byteLength)); }
-  for (let i = 0; i < n; i++) { f.step(every); const a = await face(); fs.writeSync(fd, Buffer.from(a.buffer, a.byteOffset, a.byteLength)); if (i % 200 === 199) await guard(f, {}, '선행 영역'); }
+  const st = readState(state, s.N); f.load(...st);
+  { const a = await f.face(); fs.writeSync(fd, Buffer.from(a.buffer, a.byteOffset, a.byteLength)); }
+  for (let i = 0; i < n; i++) { f.step(every); const a = await f.face(); fs.writeSync(fd, Buffer.from(a.buffer, a.byteOffset, a.byteLength)); if (i % 200 === 199) await guard(f, {}, '선행 영역'); }
   fs.closeSync(fd); f.destroy(); return { n: n + 1, dt: every * P.DT };
 }
 
@@ -254,7 +254,7 @@ export async function inlet({ grid = {}, ddx } = {}) {
   const g = P.mainGrid(grid), Ly = -2 * g.y0, out = { err: 0, shift: 0, pick: 0 }, rnd = rng(5);
   for (const sign of [1, -1]) {
     const s = driver(g, { ddx, shift: sign * g.dy.length / 3 }), { nx, ny, nz, N } = s, f = await flow(s, { dt: P.DT, emit: 0 }), NP = ny * nz, h = s.dx[0], Lx = s.xf[nx];
-    const emit = async U => { f.load(...U); f.pass(c => f.run(c, 'emit')); return f.readBuf('X', f.o.EM, 3 * NP); }, ky = 2 * Math.PI / Ly;
+    const emit = async U => { f.load(...U); return f.face(); }, ky = 2 * Math.PI / Ly;
     for (const [kind, kx, k2] of [['err', 2 * Math.PI / 64, 0], ['shift', (ky * s.shift * s.dy[0] + 2 * Math.PI * Math.round(Lx / 64)) / Lx, ky]]) for (const u0 of [5, -5]) for (const ph of [0, Math.PI / 2]) {
       const U = [0, 1, 2].map(() => new Float32Array(N)), yv = [null, s.yf, s.yc], q = (a, x, j) => Math.sin(kx * x + k2 * yv[a][j] + ph), av = Math.sin(kx * h / 2) / (kx * h / 2);
       for (let c = 0; c < N; c++) { const i = c % nx, j = Math.floor(c / nx) % ny; U[0][c] = u0; U[1][c] = q(1, s.xc[i], j) * av; if (c >= nx * ny) U[2][c] = q(2, s.xc[i], j) * av; }
@@ -277,5 +277,20 @@ export async function mirror({ grid = {}, ddx, steps = 20, sign = -1 } = {}) {
   const init = s => logInit(s, 45, P.US0, 0.1), [s, a] = await go(45, sh, init), [, b] = await go(-45, sign * sh, q => flip(q, init(q))), m = flip(s, a); let err = 0;
   for (let q = 0; q < 3; q++) for (let c = 0; c < s.N; c++) err = Math.max(err, Math.abs(m[q][c] - b[q][c]));
   return { err: err / P.logwind(100) };
+}
+/** W4d (명세 22b): 결합 계산에서 유입면의 v, w의 이류 플럭스가 선행 영역의 같은 면의 것과 같은가. steps 단계 적분한 뒤 다음 단계의 세 부단계마다 견준다. 반환: err (최대 차 ÷ 최댓값) */
+export async function inletFlux({ dir = 0, grid = {}, steps = 5 } = {}) {
+  const g = P.mainGrid(grid), sd = driver(g, { dir }), sm = P.mainSetup(g), st = logInit(sd, dir, P.US0, 0.3), o = { dt: P.DT / 2, ...force(sd, dir), nit: 2 }, drv = await flow(sd, o), mn = await flow(sm, { ...o, uc: bulk(st[0], sd) }), F = []; drv.load(...st); mn.load(...fillMain(sm, sd, st)); advance(drv, mn, steps);
+  // 마지막 부단계의 플럭스는 버퍼에 남는다. 부단계를 하나씩 돌려 셋 모두 본다
+  const cp = () => { const e = drv.dev.createCommandEncoder(); e.copyBufferToBuffer(drv.b.X, 4 * drv.o.EM, mn.b.X, 4 * mn.o.IN, 12 * mn.NP); drv.dev.queue.submit([e.finish()]); }; let err = 0, top = 0;
+  for (const f of [drv, mn]) f.pass(c => f.run(c, 'save'));
+  for (const s of [0, 1, 2]) { drv.pass(c => drv.stage(c, s)); cp(); mn.pass(c => mn.stage(c, s)); for (const a of [1, 2]) { const A = await drv.readBuf('F', 3 * a * sd.N, sd.N), B = await mn.readBuf('F', 3 * a * sm.N, sm.N); for (let q = 0; q < mn.NP; q++) { err = Math.max(err, Math.abs(A[q * sd.nx] - B[q * sm.nx])); top = Math.max(top, Math.abs(A[q * sd.nx])); } } }
+  await check(); drv.destroy(); mn.destroy(); return { err: err / top, top };
+}
+/** W5b (명세 22b): 옮김의 정의(바람은 (L_x, y)에서 나가 (0, y + 옮김)으로 들어온다)대로 이어서 x로 n칸 민 상태의 해가, 민 해와 같은가. wrong: 다시 맞출 때가 아니라 밀 때 쓰는 옮김의 배수 (대조군은 −1이나 0) */
+export async function slide({ dir = 45, grid = {}, ddx, steps = 20, n = 64 / (ddx ?? 4), wrong = 1 } = {}) {
+  const g = P.mainGrid(grid), s = driver(g, { ddx, dir }), { nx, ny, N } = s, push = v => v.map(q => Float32Array.from(q, (_, c) => { let i = c % nx - n, r = Math.floor(c / nx), j = r % ny; const k = Math.floor(r / ny); if (i < 0) { i += nx; j -= wrong * s.shift; } return q[i + nx * (((j % ny) + ny) % ny + ny * k)]; }));
+  const f = await flow(s, { dt: P.DT, ...force(s, dir), nit: 8 }), go = async U => { f.load(...U); f.step(steps); return (await f.velocity()).map(q => q.slice()); }, U = logInit(s, dir, P.US0, 0.1), A = push(await go(U)), B = await go(push(U)); await check(); f.destroy();
+  let err = 0; for (let q = 0; q < 3; q++) for (let c = 0; c < N; c++) err = Math.max(err, Math.abs(A[q][c] - B[q][c])); return { err: err / P.logwind(100) };
 }
 export { P, advance };

@@ -74,7 +74,9 @@ export default async () => {
     rows.push(row(`W2 보조 응력의 가속도와 배정밀도로 따로 쓴 식의 차 / 최댓값 (${nm}); 기둥의 합 / 크기 합; 건물 위의 최댓값; 소산이 음수인 면의 수${ln ? '; g = 1인 기둥의 응력 / (C b u*²)와 1의 차' : ''}`, '0', `${e(r.err)}; ${e(r.mom)}; ${r.roof}; ${r.neg}${ln ? `; ${e(r.log)}` : ''}`, `10⁻⁵ 이하; 10⁻⁵ 이하; 0; 0${ln ? '; 10⁻⁵ 이하' : ''}`, r.err <= 1e-5 && r.mom <= 1e-5 && r.roof === 0 && r.neg === 0 && (!ln || r.log <= 1e-5)));
   }
   // ── 유입 (명세 22b의 W4~W6)
-  { const a = keep(aux({ kind: 'inlet' })), b = keep(aux({ kind: 'mirror' })), r = await a, q = await b;
+  { const a = keep(aux({ kind: 'inlet' })), b = keep(aux({ kind: 'mirror' })), c0 = [0, 45].map(dir => keep(aux({ kind: 'flux', dir }))), c1 = [0, 45].map(dir => keep(aux({ kind: 'slide', dir }))), r = await a, q = await b, fl = await Promise.all(c0), sl = await Promise.all(c1);
+    rows.push(row('W4d 결합 계산의 세 부단계에서 유입면의 v, w의 이류 플럭스와 선행 영역의 것의 차 / 최댓값 (풍향 0°, 45°)', '0', fl.map(x => e(x.err)).join(', '), '0', fl.every(x => x.err === 0)));
+    rows.push(row('W5b 옮김의 정의대로 이어서 x로 64 m 민 상태의 해와 민 해의 최대 차 / U_r (20단계, 압력 풀이 8회, 풍향 0°, 45°)', '0', sl.map(x => e(x.err)).join(', '), '10⁻⁴ 이하', sl.every(x => x.err <= 1e-4)));
     rows.push(row('W4 선행 영역이 유입면에 주는 값과 정확한 값의 차 / 진폭 (v, w가 x 방향 파장 64 m의 사인파)', '0', e(r.err), '10⁻³ 이하', r.err <= 1e-3));
     rows.push(row('W4b 옮김 ±L_y/3의 경계에서 이어지는 기운 파동에서 같은 차 / 진폭; W4c 무작위 속도에서 배정밀도로 따로 쓴 식과의 차 / 최댓값', '0; 0', `${e(r.shift)}; ${e(r.pick)}`, '10⁻³ 이하; 10⁻⁵ 이하', r.shift <= 1e-3 && r.pick <= 1e-5));
     rows.push(row('W5 음수 옮김: (45°, +L_y/3)의 해를 y로 뒤집은 것과 (−45°, −L_y/3)의 해의 최대 차 / U_r (20단계)', '0', e(q.err), '10⁻⁴ 이하', q.err <= 1e-4));

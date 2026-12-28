@@ -15,7 +15,7 @@ export const adapter = async () => gpuName ??= await sub({ kind: 'adapter' });
 export const sub = q => promisify(execFile)(process.execPath, ['verify/building-wind_run.mjs', JSON.stringify(q)], { maxBuffer: 1 << 28 }).then(r => JSON.parse(r.stdout));
 const queue = f => { const job = busy.then(f); busy = job.catch(() => {}); return job; };
 export const mine = (q, opt) => memo('bw-run', { files: ['verify/building-wind_run.mjs'], args: q, env: gpuName }, () => queue(() => sub(q)), opt);
-/** W2, W4, W5 (명세 22b): 보조 응력만의 가속도, 유입면의 값의 자리, 음수 옮김 */
+/** W2, W4~W5b (명세 22b): 보조 응력만의 가속도, 유입면의 값의 자리, 음수 옮김 */
 export const aux = q => memo('bw-aux', { files: ['verify/building-wind_aux.mjs'], args: q, env: gpuName }, () => queue(() => promisify(execFile)(process.execPath, ['verify/building-wind_aux.mjs', JSON.stringify(q)], { maxBuffer: 1 << 28 }).then(r => JSON.parse(r.stdout))));
 export const sha = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 16);
 /** 계산이 만든 파일(상태, 유입면 시간열)을 결과와 함께 다시 쓴다: 파일이 없거나 바뀌었으면 다시 계산한다 */
@@ -43,7 +43,7 @@ export const T_EQ = 12000;
 export async function equilibrium(sp, dir, ddx = 4) {
   const end = tmpf(`bw-state-${tag(dir, 1, ddx)}-eq1.bin`), q = { kind: 'spin', dir, T: 0, avg: T_EQ / 2, nit: NIT, ...more(1, ddx) };
   const a = await withFile('bw-spin', { ...q, from: sp.state, sha: sp.sha, end }, end), b = await mine({ ...q, from: end, sha: a.sha });
-  const av = k => a[k].map((x, i) => 0.5 * (x + b[k][i])), out = { ...a, worst: worse(a.worst, b.worst), halves: [a, b].map(({ wall, first, Us }) => ({ wall, first, Us })), wall: 0.5 * (a.wall + b.wall), first: 0.5 * (a.first + b.first) };
+  const av = k => a[k].map((x, i) => 0.5 * (x + b[k][i])), out = { ...a, worst: worse(a.worst, b.worst), halves: [a, b].map(({ wall, first, Us }) => ({ wall, first, Us })), ...(a.yfix && b.yfix ? { yfixes: [a.yfix, b.yfix] } : {}), wall: 0.5 * (a.wall + b.wall), first: 0.5 * (a.first + b.first) };
   for (const k of ['U', 'V', 'Us', 'res', 'sgs']) out[k] = av(k);
   for (const [k, m] of [['su', 'U'], ['sv', 'V'], ['sw', null]]) out[k] = a[k].map((x, i) => Math.sqrt(0.5 * (x * x + b[k][i] ** 2) + (m ? 0.25 * (a[m][i] - b[m][i]) ** 2 : 0)));
   for (const k of ['uy', 'ymax', 'sha']) delete out[k]; return out;
