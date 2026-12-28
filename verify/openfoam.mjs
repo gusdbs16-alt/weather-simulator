@@ -165,6 +165,7 @@ functions {
 /**
  * 유입 자료: 이 모델의 선행 영역 면을 OpenFOAM의 timeVaryingMappedFixedValue 형식으로 쓴다.
  * file: 면의 시간열 (Float32, 표본마다 u, v, w 각 NY·NZ개), s: 본 영역의 표, dtS: 표본 간격 [s]
+ * v는 y 면, w는 z 면의 값이므로 양쪽 면의 평균으로 점(칸의 중심)의 값을 만든다 (명세 22b '유입의 결함'). y는 주기, 윗면의 w는 0
  */
 export function inflow(dir, file, s, dtS) {
   const { ny, nz } = s, NP = ny * nz, d = `${dir}/constant/boundaryData/inlet`, fd = fs.openSync(file, 'r'), n = fs.fstatSync(fd).size / (12 * NP), buf = Buffer.alloc(12 * NP);
@@ -172,7 +173,7 @@ export function inflow(dir, file, s, dtS) {
   fs.writeFileSync(`${d}/points`, `${NP}\n(\n${pts.join('\n')}\n)\n`);
   for (let i = 0; i < n; i++) {
     fs.readSync(fd, buf, 0, 12 * NP, 12 * NP * i); const a = new Float32Array(buf.buffer, buf.byteOffset, 3 * NP), L = new Array(NP);
-    for (let q = 0; q < NP; q++) L[q] = `(${a[q].toFixed(4)} ${a[NP + q].toFixed(4)} ${a[2 * NP + q].toFixed(4)})`;
+    for (let q = 0; q < NP; q++) { const j = q % ny, v = 0.5 * (a[NP + q] + a[NP + q - j + (j + 1) % ny]), w = 0.5 * (a[2 * NP + q] + (q + ny < NP ? a[2 * NP + q + ny] : 0)); L[q] = `(${a[q].toFixed(4)} ${v.toFixed(4)} ${w.toFixed(4)})`; }
     const t = +(i * dtS).toFixed(6); fs.mkdirSync(`${d}/${t}`, { recursive: true }); fs.writeFileSync(`${d}/${t}/U`, `${NP}\n(\n${L.join('\n')}\n)\n`);
   }
   fs.closeSync(fd); return n;

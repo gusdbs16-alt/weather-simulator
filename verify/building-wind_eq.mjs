@@ -28,8 +28,8 @@ export function equilRows(sp, q, dir, ddx) {
 /** G1b: 두 격자(8 m, 4 m)의 고도 2.5 m 평균 풍속의 비 */
 export const gridRow = (q8, q4, dir) => { const r = q4.Us[2] / q8.Us[2]; return row(`G1b 고도 2.5 m 평균 풍속의 비, 선행 Δx 4 m ÷ 8 m (풍향 ${dir}°, ${T_EQ} s 평균)`, '1', f3(r), '1 ± 0.05', Math.abs(r - 1) <= 0.05); };
 
-/** 건물이 없는 본 영역(B4)의 행. r: 본 영역 계산의 결과, avg: 평균 시간 [s] */
-export function emptyRows(r, dir, avg) {
+/** 건물이 없는 본 영역(B4)의 행. r: 본 영역 계산의 결과, avg: 평균 시간 [s], q: 같은 풍향의 선행 영역 12,000 s 평형 통계 */
+export function emptyRows(r, dir, avg, q = null) {
   const rows = [], { nx, zc, ur } = r, at = `풍향 ${dir}°, ${avg} s 평균, Δt ${+r.dt.toFixed(4)} s`, kz = [...zc.keys()].filter(k => zc[k] >= 2.5 - 1e-9 && zc[k] <= 200); let du = 0, dv = 0;
   for (const k of kz) for (let i = 0; i < nx; i++) {
     if (r.xf[i] >= -160 && r.xf[i] <= 256) du = Math.max(du, Math.abs(r.ymean.u[i + nx * k] - r.ymean.u[nx * k]) / ur);
@@ -38,6 +38,9 @@ export function emptyRows(r, dir, avg) {
   rows.push(row(`B4 건물이 없는 본 영역 (${at}): x = −160~256 m, z = 2.5~200 m에서 y 평균 ⟨u⟩, ⟨v⟩와 유입면 값의 차 / U_r (U_r = ${f2(ur)} m/s, 쿠랑 수 최대 ${f2(r.worst.cfl)})`, '0', `${p1(du)}, ${p1(dv)}`, '5 % 이하', du <= 0.05 && dv <= 0.05));
   const tb = ['su', 'sv', 'sw', 'uw'].map(q => { let m = 0, h = 0; for (const k of kz) { const d = r.x0[q][k] / r.inflow[q][k] - 1; if (!(Math.abs(d) <= Math.abs(m))) { m = d; h = zc[k]; } } return [m, h]; });
   rows.push(row(`B4 x = 0의 σ_u, σ_v, σ_w, −⟨u′w′⟩ / 유입면 값 − 1 (${at}, z = 2.5~200 m에서 가장 큰 값과 그 고도)`, '0', tb.map(([m, h]) => `${p1(m)} (${h.toFixed(0)} m)`).join(', '), '±25 %', tb.every(([m]) => Math.abs(m) <= 0.25)));
+  // 비교만: 유입면 첫 칸은 경계의 영향을 받으므로, x = 0의 값을 선행 영역의 평형 통계와도 견준다 (명세 22b). 응력은 x 방향 성분
+  if (q) { const t = dir * Math.PI / 180, ref = { su: q.su, sv: q.sv, sw: q.sw, uw: q.res.map(v => -v * Math.cos(t)) }, c = (p, k0) => Object.keys(ref).map(n => { let m = 0, h = 0; for (const k of kz) { const d = p[n][k] / ref[n][k] - 1; if (Math.abs(d) > Math.abs(m)) { m = d; h = zc[k]; } } return `${p1(m)} (${h.toFixed(0)} m)`; }).join(', ');
+    rows.push(row(`σ_u, σ_v, σ_w, −⟨u′w′⟩ / 선행 영역의 평형 통계 − 1 (${at}, z = 2.5~200 m에서 가장 큰 값과 그 고도): x = 0; 유입면 첫 칸`, '0', `${c(r.x0)}; ${c(r.inflow)}`, '–', null)); }
   const dev = a => { const ym = a.reduce((x, y) => x + y) / a.length; return Math.max(...a.map(x => Math.abs(x / ym - 1))); }, dy = dev(r.uy);
   rows.push(row(`B4 고도 40 m, x = 0의 ⟨u⟩(y)의 편차 (${at}, 최대${r.uyh ? `. 앞·뒤 절반만의 평균으로는 ${r.uyh.map(a => p1(dev(a))).join(', ')}` : ''})`, '0', p1(dy), '±5 %', dy <= 0.05));
   // 비교만: 유입면부터 x = 350 m까지의 y 평균 ⟨w⟩와 지면 응력의 치우침 (명세 22b)

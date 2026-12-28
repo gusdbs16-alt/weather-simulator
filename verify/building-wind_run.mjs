@@ -3,14 +3,14 @@
 import * as T from '../tests/building-wind.mjs';
 const q = JSON.parse(process.argv[2]), P = T.P, note = m => process.stderr.write(m + '\n'), r4 = a => Array.from(a, x => +x.toPrecision(5));
 const VAR = [2, 2, 2, 3, 3, 4, 4, 5, 6, 6, 5, 4, 4, 3, 3, 2, 2, 2, 2]; // B3의 2~6 m 격자 (합 64 m)
-const layout = name => name === 'drv' ? P.driverSetup(P.mainGrid()) : P.mainSetup(P.mainGrid(), { boxes: P.boxes(name === 'two' ? { layout: 'two', H: 120, W: 72, S: 16 } : {}) });
+const layout = name => name.startsWith('drv') ? P.driverSetup(P.mainGrid(), { dir: name === 'drv45' ? 45 : 0 }) : P.mainSetup(P.mainGrid(), { boxes: P.boxes(name === 'two' ? { layout: 'two', H: 120, W: 72, S: 16 } : {}) });
 let out;
 if (q.kind === 'tg') { const S = T.STRETCH, g = k => k ? S[k] : null; out = await T.taylorGreen(q.plane, q.n, g(q.da), g(q.db), q.dtf ?? 1); }
 else if (q.kind === 'po') out = await T.poiseuille(q.normal, q.vary ? VAR : undefined);
 else if (q.kind === 'adapter') out = await T.adapter();
 else if (q.kind === 'pr') { // rhs: 'smooth' | 'op' (state에서 시작한 운용 중의 우변)
   const s = layout(q.grid); let kind = q.rhs;
-  if (q.rhs === 'op') { const sd = T.driver(P.mainGrid()), st = T.readState(q.state, sd.N); kind = q.grid === 'drv' ? { init: st } : { init: T.fillMain(s, sd, st), uc: T.bulk(st[0], sd) }; }
+  if (q.rhs === 'op') { const sd = T.driver(P.mainGrid()), st = T.readState(q.state, sd.N); kind = q.grid.startsWith('drv') ? { init: st } : { init: T.fillMain(s, sd, st), uc: T.bulk(st[0], sd) }; }
   const r = await T.pressure(s, kind); out = { rate: r.rate, back: r.back, fin: r.fin, r: r.r };
 }
 else if (q.kind === 'spin') out = await T.precursor({ ...q, note });

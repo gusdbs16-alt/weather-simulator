@@ -76,9 +76,10 @@ export default async () => {
   // ── 유입 (명세 22b의 W4~W6)
   { const a = keep(aux({ kind: 'inlet' })), b = keep(aux({ kind: 'mirror' })), r = await a, q = await b;
     rows.push(row('W4 선행 영역이 유입면에 주는 값과 정확한 값의 차 / 진폭 (v, w가 x 방향 파장 64 m의 사인파)', '0', e(r.err), '10⁻³ 이하', r.err <= 1e-3));
+    rows.push(row('W4b 옮김 ±L_y/3의 경계에서 이어지는 기운 파동에서 같은 차 / 진폭; W4c 무작위 속도에서 배정밀도로 따로 쓴 식과의 차 / 최댓값', '0; 0', `${e(r.shift)}; ${e(r.pick)}`, '10⁻³ 이하; 10⁻⁵ 이하', r.shift <= 1e-3 && r.pick <= 1e-5));
     rows.push(row('W5 음수 옮김: (45°, +L_y/3)의 해를 y로 뒤집은 것과 (−45°, −L_y/3)의 해의 최대 차 / U_r (20단계)', '0', e(q.err), '10⁻⁴ 이하', q.err <= 1e-4));
-    const n = [[0, 1], [45, 1], [0, 1.5], [45, 1.5]].map(([dir, far]) => P.laps(P.mainGrid({ far }), dir));
-    rows.push(row('W6 줄무늬가 선행 영역에서 제자리로 돌아오는 바퀴 수 (0°, 45°, 1.5배 영역의 0°, 45°)', '–', n.join(', '), '3 이상', Math.min(...n) >= 3)); }
+    const c = [[0, 1], [45, 1], [0, 1.5], [45, 1.5]].map(([dir, far]) => [P.mainGrid({ far }), dir]), n = c.map(([g, dir]) => P.laps(g, dir)), d = c.map(([g, dir]) => Math.min(...[1, 2].map(m => P.drift(g, dir, P.driverShift(g, dir), m))));
+    rows.push(row('W6 줄무늬가 선행 영역에서 제자리로 돌아오는 바퀴 수 (0°, 45°, 1.5배 영역의 0°, 45°); 처음 두 바퀴 동안 바람에 수직인 어긋남의 최솟값 [m]', '–', `${n.join(', ')}; ${d.map(v => v.toFixed(0)).join(', ')}`, '3 이상; 150 이상', Math.min(...n) >= 3 && Math.min(...d) >= 150)); }
   // ── 선행 영역의 평형 (B3b, B3c)
   const sp = await spin(0), { z, zf } = sp, nz = z.length, Lz = zf[nz];
   // OpenFOAM 사례는 CPU로 오래 걸리므로(사례마다 몇 시간) 유입면이 준비되는 대로 걸어 두고, 그동안 GPU 계산을 한다. 결과는 B6에서 받는다
@@ -87,11 +88,11 @@ export default async () => {
     ['저층부 위 고층', 'podium', { layout: 'podium' }, 0], ['블록 배열', 'array', { layout: 'array' }, 0], ['기본 배치, 풍향 45°', 'base45', {}, 45]].filter(([, , p]) => open(p));
   const startOF = (s0, dir) => { if (!haveOF) return; const pl = keep(planes(s0, dir)); for (const [, id, p, d] of OFC) if (d === dir) foams.set(id, keep(pl.then(f => foam(id, p, dir, f)))); };
   startOF(sp, 0);
-  const equil = async (sp, dir) => { const q = await equilibrium(sp, dir), s8 = await spin(dir, 1, 8), q8 = await equilibrium(s8, dir, 8); rows.push(...equilRows(sp, q, dir, 4), ...equilRows(s8, q8, dir, 8), gridRow(q8, q, dir)); }; // 8 m는 격자 의존을 보는 데에만 쓴다 (명세 22b의 G1)
-  await equil(sp, 0);
+  const equil = async (sp, dir) => { const q = await equilibrium(sp, dir), s8 = await spin(dir, 1, 8), q8 = await equilibrium(s8, dir, 8); rows.push(...equilRows(sp, q, dir, 4), ...equilRows(s8, q8, dir, 8), gridRow(q8, q, dir)); return q; }; // 8 m는 격자 의존을 보는 데에만 쓴다 (명세 22b의 G1)
+  const EQ = { 0: await equil(sp, 0) };
   // ── 압력 풀이 (B2b)와 발산 (B2)
-  const pr = []; for (const grid of ['drv', 'base', 'two']) for (const rhs of ['smooth', 'op']) pr.push([grid, rhs, mine({ kind: 'pr', grid, rhs, ...(rhs === 'op' ? { state: sp.state, sha: sp.sha } : {}) })]);
-  const names = { drv: '선행 영역', base: '기본 배치', two: '두 건물 (H 120 m, W 72 m, S 16 m)' };
+  const pr = []; for (const grid of ['drv', 'drv45', 'base', 'two']) for (const rhs of ['smooth', 'op']) pr.push([grid, rhs, (grid === 'drv45' && rhs === 'op' ? spin(45) : Promise.resolve(sp)).then(q => mine({ kind: 'pr', grid, rhs, ...(rhs === 'op' ? { state: q.state, sha: q.sha } : {}) }))]);
+  const names = { drv: '선행 영역', drv45: '선행 영역, 풍향 45°', base: '기본 배치', two: '두 건물 (H 120 m, W 72 m, S 16 m)' };
   for (const [grid, rhs, a] of pr) {
     const r = await a;
     rows.push(row(`B2b 압력 풀이의 수렴 (${names[grid]}, ${rhs === 'op' ? '운용 중의 우변' : '매끄러운 우변'}): 되풀이 5~15번째 잔차 감소 비의 기하평균 (잔차 ${e(r.r[5])} → ${e(r.r[15])}); 후방 오차`, '–', `${f3(r.rate)}; ${e(r.back)}`, '0.3 이하; 10⁻⁶ 이하', r.rate <= 0.3 && r.back <= 1e-6));
@@ -99,11 +100,11 @@ export default async () => {
   const b2 = [['기본 배치', {}], ['두 건물 (H 120 m, W 72 m, S 16 m)', { layout: 'two', H: 120, W: 72, S: 16 }]].map(([nm, p]) => [nm, mine({ kind: 'main', p, state: sp.state, sha: sp.sha, steps: 1000, every: 100, nit: NIT, limit: 9 })]);
   for (const [nm, a] of b2) { const r = await a; rows.push(row(`B2 투영 뒤의 발산 (${nm}, 난류 유입, 1,000단계): max|Σ A u|Δt/V (쿠랑 수 최대 ${f2(r.worst.cfl)})`, '0', e(r.worst.div), '10⁻⁴ 이하', r.worst.div <= 1e-4)); }
   // ── 건물이 없는 본 영역 (B4): 풍향 0°와 45°
-  const sp45 = await spin(45); startOF(sp45, 45); await equil(sp45, 45); // 풍향 45°의 선행 영역도 같은 기준으로 본다 (2026-12-22 덧붙임)
+  const sp45 = await spin(45); startOF(sp45, 45); EQ[45] = await equil(sp45, 45); // 풍향 45°의 선행 영역도 같은 기준으로 본다 (2026-12-22 덧붙임)
   const empty = [[0, keep(main(sp, { p: null, dir: 0 }))], [45, keep(main(sp45, { p: null, dir: 45 }))]], S0 = {}, SP = { 0: sp, 45: sp45 }; // S0[풍향]: 풍속비의 분모 (Δt = 0.1 s의 건물 없는 계산)
   const s0m = (dir, r) => s0for(SP[dir], r, S0[dir], { p: null, dir }); // 계산 r과 같은 Δt의 건물 없는 계산에서 구한 분모 (유입 바람의 시간열이 같다)
   for (const [dir, a] of empty) {
-    S0[dir] = s0of(await a); rows.push(...emptyRows(await main(SP[dir], { p: null, dir, dt0: DT_MAP }), dir, tMain(dir))); // B4는 화면에 싣는 계산과 같은 Δt로 본다 (명세 22b의 G2)
+    S0[dir] = s0of(await a); rows.push(...emptyRows(await main(SP[dir], { p: null, dir, dt0: DT_MAP }), dir, tMain(dir), EQ[dir])); // B4는 화면에 싣는 계산과 같은 Δt로 본다 (명세 22b의 G2)
   }
   // ── 평균 시간 (B10): 기본 배치의 2,400 s 평균과 4,800 s 평균
   const base = keep(main(sp, { p: {}, dir: 0 }));
@@ -125,6 +126,7 @@ export default async () => {
   {
     const cases = [['두 건물 (H 120 m, W 72 m, S 16 m)', { layout: 'two', H: 120, W: 72, S: 16 }, 0], ['기본 배치', {}, 0], ['블록 배열 (W 56 m, S 40 m), 풍향 45°', { layout: 'array', W: 56, S: 40 }, 45]].filter(([, p]) => open(p)), dirs = [0, 45].filter(d => cases.some(q => q[2] === d));
     const big = Object.fromEntries(dirs.map(d => [d, keep(spin(d, 1.5))])), std = { 0: sp, 45: sp45 }, bigS0 = {};
+    if (big[45]) { const q = await big[45]; rows.push(row(`1.5배 선행 영역의 고정된 x에서 고도 40 m 평균 풍속의 y 방향 편차 (풍향 45°, ${P.T_AVG} s 평균. x마다 구한 최댓값, 표준편차의 x 평균. 최댓값이 5 %를 넘으면 B9를 판정하기 전에 알린다)`, '0', q.yfix.map(p1).join(', '), '–', null)); }
     for (const dir of dirs) bigS0[dir] = s0of(await main(await big[dir], { p: null, dir, far: 1.5 })); // 큰 영역의 풍속비는 큰 영역의 건물 없는 계산으로 나눈다
     for (const [nm, p, dir] of cases) {
       const a = await (nm === '기본 배치' ? base : main(std[dir], { p, dir })), b = await main(await big[dir], { p, dir, far: 1.5 }), c = compare(fieldOf(a, p, await s0m(dir, a)), fieldOf(b, p, await s0for(await big[dir], b, bigS0[dir], { p: null, dir, far: 1.5 })));

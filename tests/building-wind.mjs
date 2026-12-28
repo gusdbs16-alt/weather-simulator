@@ -246,15 +246,29 @@ export async function auxiliary({ nw = P.NW, kind = 'random', dir = 0, boxes = P
   }
   return { err: err / top, mom: mom / mag, neg, log: lg, roof, top };
 }
-/** W4 (명세 22b): 선행 영역이 내보내는 값의 자리. v, w에 x 방향 파장 64 m인 사인파의 칸 평균을, u에 ±일정한 값을 넣고 x = 0의 정확한 값과 견준다. 반환: 최대 차 ÷ 진폭 */
+/**
+ * W4 (명세 22b): 선행 영역이 내보내는 값의 자리. 셀 평균으로 준 파동을 x = 0의 정확한 값과 견준다. 반환: 최대 차 ÷ 진폭
+ * err: x 방향 파장 64 m, u = ±일정. shift: 옮김 경계에서 이어지는 기운 파동 (바람은 (L_x, y)에서 나가 (0, y + 옮김)으로 들어온다: q(x − L_x, y) = q(x, y − 옮김)), 옮김 ±L_y/3. pick: 칸마다 부호가 다른 무작위 속도와 배정밀도로 따로 쓴 식의 차 ÷ 최댓값
+ */
 export async function inlet({ grid = {}, ddx } = {}) {
-  const s = driver(P.mainGrid(grid), { ddx }), { nx, ny, nz, N } = s, f = await flow(s, { dt: P.DT, emit: 0 }), NP = ny * nz, h = s.dx[0], K = 2 * Math.PI / 64; let err = 0;
-  for (const u0 of [5, -5]) for (const ph of [0, Math.PI / 2]) {
-    const U = [0, 1, 2].map(() => new Float32Array(N)); for (let c = 0; c < N; c++) { const v = Math.sin(K * s.xc[c % nx] + ph) * Math.sin(K * h / 2) / (K * h / 2); U[0][c] = u0; U[1][c] = v; if (c >= nx * ny) U[2][c] = v; }
-    f.load(...U); f.pass(c => f.run(c, 'emit')); const a = await f.readBuf('X', f.o.EM, 3 * NP);
-    for (let q = 0; q < NP; q++) err = Math.max(err, Math.abs(a[q] - u0), Math.abs(a[NP + q] - Math.sin(ph)), Math.abs(a[2 * NP + q] - (q < ny ? 0 : Math.sin(ph))));
+  const g = P.mainGrid(grid), Ly = -2 * g.y0, out = { err: 0, shift: 0, pick: 0 }, rnd = rng(5);
+  for (const sign of [1, -1]) {
+    const s = driver(g, { ddx, shift: sign * g.dy.length / 3 }), { nx, ny, nz, N } = s, f = await flow(s, { dt: P.DT, emit: 0 }), NP = ny * nz, h = s.dx[0], Lx = s.xf[nx];
+    const emit = async U => { f.load(...U); f.pass(c => f.run(c, 'emit')); return f.readBuf('X', f.o.EM, 3 * NP); }, ky = 2 * Math.PI / Ly;
+    for (const [kind, kx, k2] of [['err', 2 * Math.PI / 64, 0], ['shift', (ky * s.shift * s.dy[0] + 2 * Math.PI * Math.round(Lx / 64)) / Lx, ky]]) for (const u0 of [5, -5]) for (const ph of [0, Math.PI / 2]) {
+      const U = [0, 1, 2].map(() => new Float32Array(N)), yv = [null, s.yf, s.yc], q = (a, x, j) => Math.sin(kx * x + k2 * yv[a][j] + ph), av = Math.sin(kx * h / 2) / (kx * h / 2);
+      for (let c = 0; c < N; c++) { const i = c % nx, j = Math.floor(c / nx) % ny; U[0][c] = u0; U[1][c] = q(1, s.xc[i], j) * av; if (c >= nx * ny) U[2][c] = q(2, s.xc[i], j) * av; }
+      const a = await emit(U); for (let m = 0; m < NP; m++) { const j = m % ny; out[kind] = Math.max(out[kind], Math.abs(a[m] - u0), Math.abs(a[NP + m] - q(1, 0, j)), Math.abs(a[2 * NP + m] - (m < ny ? 0 : q(2, 0, j)))); }
+    }
+    const U = [0, 1, 2].map(a => Float32Array.from({ length: N }, (_, c) => a === 2 && c < nx * ny ? 0 : 2 * rnd() - 1)), a = await emit(U), C = [2, -13, 47, 27, -3].map(x => x / 60);
+    const at = (q, i, j, k) => { if (i < 0) { i += nx; j -= s.shift; } return U[q][i + nx * (((j % ny) + ny) % ny + ny * k)]; };
+    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (const q of [1, 2]) {
+      if (q === 2 && k === 0) continue; const adv = q === 1 ? at(0, 0, j - 1, k) + at(0, 0, j, k) : (s.dz[k - 1] * at(0, 0, j, k - 1) + s.dz[k] * at(0, 0, j, k)), v = C.reduce((t, x, l) => t + x * at(q, adv > 0 ? l - 3 : 2 - l, j, k), 0);
+      out.pick = Math.max(out.pick, Math.abs(a[q * NP + j + ny * k] - v));
+    }
+    await check(); f.destroy();
   }
-  await check(); f.destroy(); return { err };
+  return out;
 }
 /** W5 (명세 22b): 음수 옮김. (45°, +L_y/3)의 해를 y로 뒤집은 것과 (−45°, −L_y/3)의 해. 반환: 최대 차 ÷ U_r. sign: −45°의 옮김의 부호 (대조군은 +1) */
 export async function mirror({ grid = {}, ddx, steps = 20, sign = -1 } = {}) {
