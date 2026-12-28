@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 const root = path.resolve(import.meta.dirname, '..'); process.chdir(root);
 const errs = [], err = (m, fix) => errs.push(`✗ ${m}\n    → ${fix}`), read = f => fs.readFileSync(f, 'utf8');
 const files = execSync('git ls-files -co --exclude-standard', { encoding: 'utf8' }).split('\n').filter(f => f && fs.existsSync(f));
@@ -25,6 +26,12 @@ for (const f of files.filter(f => /^web\/.*\.(js|html|css)$/.test(f))) { const t
 
 // 페이지를 열 때 최신인지 확인하는 파일 목록이 실제 파일과 같아야 한다
 { const list = (read('web/index.html').match(/FILES = `([^`]*)`/)?.[1] || '').split(' '), real = files.filter(f => /^web\/.*\.(js|css)$/.test(f)).map(f => f.slice(4)), d = [...real.filter(f => !list.includes(f)), ...list.filter(f => !real.includes(f))]; if (d.length) err(`index.html의 FILES가 실제 파일과 다름: ${d.join(', ')}`, 'web/index.html의 목록을 고치세요.'); }
+
+// 페이지마다 콘텐츠 보안 정책(CSP)이 있고, 허용하는 인라인 스크립트의 해시가 실제 내용과 같아야 한다 (다르면 브라우저가 스크립트를 막아 화면이 비어 보인다)
+for (const f of files.filter(f => /^web\/.*\.html$/.test(f))) { const t = read(f), hash = [...t.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+  const want = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' ${hash.join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">`;
+  if (!t.includes(`<meta charset="utf-8">\n${want}\n`)) err(`${f}: 콘텐츠 보안 정책이 없거나 인라인 스크립트의 해시와 다름`, `<meta charset="utf-8"> 다음 줄을 이것으로 바꾸세요 (web/radar는 81.PAR_MAKE의 sim/build_web.py로 다시 만듭니다): ${want}`);
+  if (/<[a-z][^>]*\son[a-z]+\s*=/i.test(t.replace(/<script[^>]*>[\s\S]*?<\/script>/g, ''))) err(`${f}: HTML 속성에 쓴 스크립트(onclick 등)`, '정책이 막습니다. addEventListener로 옮기세요.'); }
 
 // 색은 tokens.css에서만 정한다 (docs/design.md)
 { const m = read('web/css/style.css').match(/#[0-9a-f]{3,8}\b(?=[^{]*})|oklch\(|rgba?\(/i); if (m) err(`style.css에 색을 직접 씀: ${m[0]}`, 'web/css/tokens.css에 토큰으로 옮기세요.'); }

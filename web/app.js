@@ -14,6 +14,8 @@ import { inline, plain } from './ui/inline.js';
 const num = (v, p) => typeof v === 'function' ? v(p) : v, show = (q, v) => q.fmt ? q.fmt(v) : `${v}${q.unit ? ' ' + q.unit : ''}`;
 const $ = (q, r = document) => r.querySelector(q), main = $('#main');
 let lab = null, leave = null;
+/** 검증 보고서(data/*.json)의 글자를 HTML에 넣기 전에 바꾼다 */
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 const tabs = cur => { $('#tabs').innerHTML = SCALES.map(g => `<a href="#${g.id}" ${g.id === cur ? 'aria-current="true"' : ''}>${g.title}</a>`).join('') + '<a href="radar/">레이더</a>'; }; // 레이더는 따로 만든 페이지다 (web/radar/index.html)
 /** 같은 규모의 현상 목록 */
@@ -120,7 +122,7 @@ function trial(rep, known = []) {
   if (!rep) return '<p class="trial"><b>검증이 완료되지 않은 실험입니다.</b> 검증 보고서가 없습니다.</p>';
   const { bad, unknown } = misses(rep, known); if (!bad.length) return '';
   if (!unknown.length) return `<p class="trial"><b>검증 항목 ${rep.rows.filter(r => r.pass !== null).length}개 가운데 ${bad.length}개가 합격 기준에 미치지 못합니다.</b> ${known.map(m => m.text).join(', ')}. 결과에 주는 영향은 페이지 아래의 ‘모델의 한계’에, 값은 ‘자세히 보기’에 있습니다.</p>`;
-  return `<p class="trial"><b>검증이 완료되지 않은 실험입니다.</b> 검증 항목 ${bad.length}개가 허용 범위를 벗어났습니다: ${bad.map(r => r.name).join(' / ')}. 상세한 값은 페이지 하단의 ‘자세히 보기’에 있습니다.</p>`;
+  return `<p class="trial"><b>검증이 완료되지 않은 실험입니다.</b> 검증 항목 ${bad.length}개가 허용 범위를 벗어났습니다: ${bad.map(r => esc(r.name)).join(' / ')}. 상세한 값은 페이지 하단의 ‘자세히 보기’에 있습니다.</p>`;
 }
 
 /** 검증 요약 한 줄. 누르면 설명과 표가 펼쳐진다 */
@@ -132,7 +134,7 @@ function proof(rep, trust) {
 
 function table(rep) {
   const mark = r => r.pass === null ? '<span class="ref">비교</span>' : r.pass ? '<span class="ok">✓ 통과</span>' : '<span class="no">✗ 미달</span>';
-  return `<div class="tw"><table><thead><tr><th>검증 항목</th><th>기준값</th><th>모의값</th><th>허용 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${r.name}</td><td>${r.ref}</td><td>${r.got}</td><td>${r.tol}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${rep.date} 수행. 허용 범위는 계산 이전에 설정했습니다.</p>`;
+  return `<div class="tw"><table><thead><tr><th>검증 항목</th><th>기준값</th><th>모의값</th><th>허용 범위</th><th>판정</th></tr></thead><tbody>${rep.rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.ref)}</td><td>${esc(r.got)}</td><td>${esc(r.tol)}</td><td>${mark(r)}</td></tr>`).join('')}</tbody></table></div><p class="note">${esc(rep.date)} 수행. 허용 범위는 계산 이전에 설정했습니다.</p>`;
 }
 
 const load = (f, n = 1) => fetch(f, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => n ? new Promise(ok => setTimeout(ok, 300)).then(() => load(f, n - 1)) : null), report = id => load(`data/${id}.json`);
