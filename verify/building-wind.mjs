@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import * as OF from './openfoam.mjs';
 import { DIR, log } from '../scripts/cache.mjs';
-import { NIT, T_MAIN, DT_MAP, tMain, adapter, mine, spin, equilibrium, planes, foam, setFoam, main, keep, s0of, s0for } from './building-wind_jobs.mjs';
+import { NIT, T_MAIN, DT_MAP, tMain, adapter, mine, aux, spin, equilibrium, planes, foam, setFoam, main, keep, s0of, s0for } from './building-wind_jobs.mjs';
 import { equilRows, gridRow, emptyRows } from './building-wind_eq.mjs';
 import { row } from './util.mjs';
 import * as P from '../web/sims/building-wind/physics.js';
@@ -68,6 +68,11 @@ export default async () => {
     const r = await a, sum = (r.lo + r.hi) / r.fh - 1;
     rows.push(row(`B3 층류 채널 (벽이 ${normal}에 수직, ${vary ? '2~6 m 격자' : '4 m 균일'}): max|u − 푸아죄유 해| / 중심 속도; 두 벽의 응력 합 / (f h) − 1`, '0; 0', `${e(r.err)}; ${e(sum)} (${f3(r.lo)}, ${f3(r.hi)} m² s⁻²)`, '2 % 이하; ±1 %', r.err <= 0.02 && Math.abs(sum) <= 0.01 && r.lo > 0 && r.hi > 0));
   }
+  // ── 지면 부근의 보조 응력 (명세 22b의 W2). W3는 아래의 B5, B11이다 (이 항을 켠 운용 설정으로 돈다)
+  for (const [nm, a] of [['무작위 속도', aux({ kind: 'random' })], ['로그 분포, 풍향 0°', aux({ kind: 'log', dir: 0 })], ['로그 분포, 풍향 45°', aux({ kind: 'log', dir: 45 })]].map(([n, q]) => [n, keep(q)])) {
+    const r = await a, ln = nm.startsWith('로그');
+    rows.push(row(`W2 보조 응력의 가속도와 배정밀도로 따로 쓴 식의 차 / 최댓값 (${nm}); 기둥의 합 / 크기 합; 건물 위의 최댓값; 소산이 음수인 면의 수${ln ? '; g = 1인 기둥의 응력 / (C b u*²)와 1의 차' : ''}`, '0', `${e(r.err)}; ${e(r.mom)}; ${r.roof}; ${r.neg}${ln ? `; ${e(r.log)}` : ''}`, `10⁻⁵ 이하; 10⁻⁵ 이하; 0; 0${ln ? '; 10⁻⁵ 이하' : ''}`, r.err <= 1e-5 && r.mom <= 1e-5 && r.roof === 0 && r.neg === 0 && (!ln || r.log <= 1e-5)));
+  }
   // ── 선행 영역의 평형 (B3b, B3c)
   const sp = await spin(0), { z, zf } = sp, nz = z.length, Lz = zf[nz];
   // OpenFOAM 사례는 CPU로 오래 걸리므로(사례마다 몇 시간) 유입면이 준비되는 대로 걸어 두고, 그동안 GPU 계산을 한다. 결과는 B6에서 받는다
@@ -127,7 +132,7 @@ export default async () => {
     const A = JSON.parse(fs.readFileSync(AIJ, 'utf8')), b = P.D, lin = (arr, zq) => { const k = z.findIndex(x => x > zq), w = (zq - z[k - 1]) / (z[k] - z[k - 1]); return arr[k - 1] * (1 - w) + arr[k] * w; };
     // 속도 척도: 측정 분포에 일정한 수 c를 곱해 z = 2b의 풍속을 선행 영역과 같게 한다 (M은 비이므로 c에 무관). 변동의 배수 s: z = 2b에서 σ_u/U = 0.180
     const i2 = A.inflow.zb.findIndex(x => Math.abs(x - 2) < 1e-9), Ud = lin(sp.Us, 2 * b), c = Ud / A.inflow.U[i2], s = 0.180 * Ud / lin(sp.su, 2 * b);
-    const q = { dir: 0, avg: P.T_AVG, up: 10, z0g: +(5.3e-5 * b).toFixed(5), mix: { z: A.inflow.zb.map(x => x * b), U: A.inflow.U.map(u => +(u * c).toFixed(4)), s: +s.toFixed(4) }, level: 0.125 * b };
+    const q = { dir: 0, avg: P.T_AVG, up: 16, z0g: +(5.3e-5 * b).toFixed(5), mix: { z: A.inflow.zb.map(x => x * b), U: A.inflow.U.map(u => +(u * c).toFixed(4)), s: +s.toFixed(4) }, level: 0.125 * b };
     const full = await main(sp, { p: {}, ...q }), emp = await main(sp, { p: null, ...q, ...(full.dt > 0.99 * P.DT ? {} : { dt0: full.dt }) }); // 건물 없는 계산도 같은 Δt로
     // 수평면 값의 이중 선형 보간 (셀 중심 값), 평균 속도 벡터의 크기
     const mag = (r, x, y) => {

@@ -1,9 +1,11 @@
-// 명세 22b의 관문 계산 (서버 GPU). 사용: node verify/bw_wall.mjs gates | cal <꼴:C:ζ_m:Δx,…>
+// 명세 22b의 관문 계산 (서버 GPU). 사용: node verify/bw_wall.mjs gates | s0 | cal <꼴:C:ζ_m:Δx,…>
 // gates (G1, G2)는 검증 표와 같은 계산이며 끝난 토막은 tmp/verify-cache/의 것을 다시 쓴다. cal은 계수 정하기(2026-12-27에 끝남)로 tmp/cal/에 있으면 다시 하지 않는다
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { log } from '../scripts/cache.mjs';
-import { adapter, spin, equilibrium, main, s0of, tMain, DT_MAP } from './building-wind_jobs.mjs';
+import * as OF from './openfoam.mjs';
+import * as P from '../web/sims/building-wind/physics.js';
+import { adapter, spin, equilibrium, main, s0of, tMain, DT_MAP, planes, foam, setFoam } from './building-wind_jobs.mjs';
 import { equilRows, gridRow, emptyRows } from './building-wind_eq.mjs';
 const [, , what, list = ''] = process.argv, D = 'tmp/cal/', ST = '../wt-bw/tmp/verify-cache/bw-state-', sub = q => JSON.parse(execFileSync(process.execPath, ['verify/building-wind_run.mjs', JSON.stringify(q)], { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'inherit'] }));
 const once = (name, q) => { const f = `${D}${name}.json`; if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f)).out; const t = Date.now(), out = sub(q); fs.writeFileSync(f, JSON.stringify({ q, sec: Math.round((Date.now() - t) / 1000), out })); console.log(new Date().toISOString(), name, Math.round((Date.now() - t) / 1000), 's'); return out; };
@@ -24,4 +26,18 @@ if (what === 'gates') { // 명세 22b '판정의 순서' 1~3. 멈출 미달이 �
   if (bad) halt('G2 미달');
   bad = await g1(8); if (put([0, 45].map(dir => gridRow(eq[`${dir}-8`], eq[`${dir}-4`], dir))) || bad) halt('선행 8 m의 G1 또는 G1b 미달');
   console.log('G1, G2를 모두 지남');
+}
+if (what === 's0') { // 명세 22b '판정의 순서' 4: 건물 없는 계산에서 OpenFOAM과 이 모델의 평가 고도 풍속의 비. 둘 다 B6 영역의 수평 평균, 1,200 s, 같은 유입(Δt 0.1 s)
+  await adapter(); setFoam(await OF.version()); const inB6 = (x, y) => x >= -80 && x <= 200 && Math.abs(y) <= 120, rows = [];
+  for (const dir of [0, 45]) {
+    const sp = await spin(dir), pl = await planes(sp, dir), job = foam('null', null, dir, pl); job.catch(() => {});
+    const r = await main(sp, { p: null, dir, avg: P.T_AVG }), n = r.plane.x.length, bin = a => a.map(([s, m]) => s / m), add = (a, x, v) => { const q = a[Math.min(3, Math.floor((x + 80) / 70))]; q[0] += v; q[1]++; }, A = [0, 1, 2, 3].map(() => [0, 0]), B = [0, 1, 2, 3].map(() => [0, 0]);
+    r.plane.spd.forEach((v, c) => { const x = r.plane.x[c % n], y = r.plane.y[Math.floor(c / n)]; if (inB6(x, y)) add(A, x, v); }); say(`이 모델 ${dir}°`);
+    const o = await job; o.spd.forEach((v, c) => { if (inB6(o.x[c], o.y[c])) add(B, o.x[c], v); }); say(`OpenFOAM ${dir}°`);
+    const all = a => a.reduce((t, q) => t + q[0], 0) / a.reduce((t, q) => t + q[1], 0), q = all(B) / all(A), at = a => o.prof.z.map(z => a(r.zc.findIndex(v => Math.abs(v - z) < 0.01)));
+    // x = 0의 연직 분포 (평균 바람의 크기, 난류강도 σ/U): 건물에 부딪는 바람이 두 모델에서 같은가
+    const U = at(k => Math.hypot(r.ymean.u[r.ix + r.nx * k], r.ymean.v[r.ix + r.nx * k])), Uo = o.prof.z.map((_, i) => Math.hypot(o.prof.U[i], o.prof.V[i])), dU = U.map((v, i) => Uo[i] / v - 1), m = dU.reduce((b, v, i) => Math.abs(v) > Math.abs(dU[b]) ? i : b, 0), I = f => ['su', 'sw'].map(k => f(k));
+    rows.push({ dir, ratio: q, ours: all(A), of: all(B), s0: s0of(r), byX: bin(B).map((v, i) => v / bin(A)[i]), z: o.prof.z, U, Uo, I: I(k => at(j => r.x0[k][j]).map((v, i) => v / U[i])), Io: I(k => o.prof[k].map((v, i) => v / Uo[i])) }); fs.writeFileSync('tmp/s0.json', JSON.stringify(rows, null, 1));
+    console.log(Math.abs(q - 1) <= 0.05 && Math.abs(dU[m]) <= 0.05 ? '5 % 안' : '5 % 넘음: G3 전에 사용자에게 묻는다', `| ${dir}° 평가 고도 OpenFOAM ${all(B).toFixed(3)} / 이 모델 ${all(A).toFixed(3)} m/s = ${q.toFixed(3)} | x 네 구간(−80~200 m) ${rows.at(-1).byX.map(v => v.toFixed(3)).join(', ')} | x = 0, z ≤ 60 m의 풍속 차 최대 ${(100 * dU[m]).toFixed(1)} % (${o.prof.z[m].toFixed(1)} m)`);
+  }
 }

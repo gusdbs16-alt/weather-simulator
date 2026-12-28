@@ -11,11 +11,15 @@ times = sorted((float(t), t) for t in os.listdir(root) if float(t) >= t0 - 1e-9)
 acc = {}
 keys = None
 n = 0
+prof = None  # 평가 고도(2.5 m) 말고 다른 고도의 점 (건물 없는 계산): 점마다 속도의 합과 제곱합
 for _, t in times:
     f = os.path.join(root, t, 'p_U.xy')
     if not os.path.exists(f):
         continue
     a = np.loadtxt(f, comments='#', ndmin=2)  # x y z Ux Uy Uz
+    hi = np.abs(a[:, 2] - 2.5) > 0.01
+    if hi.any():
+        q = a[hi]; prof = prof or [q[:, 2].round(4), 0., 0.]; prof[1] = prof[1] + q[:, 3:6]; prof[2] = prof[2] + q[:, 3:6]**2; a = a[~hi]
     cx = np.round((np.floor(a[:, 0] / h) + 0.5) * h, 6)  # 점이 속한 이 모델 셀의 중심 (셀 면은 간격의 배수)
     cy = np.round((np.floor(a[:, 1] / h) + 0.5) * h, 6)
     k = np.stack([cx, cy], axis=1)
@@ -35,4 +39,8 @@ for _, t in times:
     S += np.hypot(u, v); U += u; V += v; n += 1
 if n == 0:
     raise SystemExit('표본이 없다')
-print(json.dumps({'x': keys[:, 0].tolist(), 'y': keys[:, 1].tolist(), 'spd': (S / n).round(5).tolist(), 'u': (U / n).round(5).tolist(), 'v': (V / n).round(5).tolist(), 'n': n, 'per': int(cnt[0])}))
+out = {}
+if prof:
+    zq = np.unique(prof[0]); m = prof[1] / n; var = np.maximum(prof[2] / n - m**2, 0); av = lambda v: [[float(v[prof[0] == z, i].mean()) for z in zq] for i in range(3)]
+    M, V2 = av(m), av(var); out['prof'] = {'z': zq.tolist(), 'U': M[0], 'V': M[1], 'su': np.sqrt(V2[0]).tolist(), 'sv': np.sqrt(V2[1]).tolist(), 'sw': np.sqrt(V2[2]).tolist()}
+print(json.dumps({**out, 'x': keys[:, 0].tolist(), 'y': keys[:, 1].tolist(), 'spd': (S / n).round(5).tolist(), 'u': (U / n).round(5).tolist(), 'v': (V / n).round(5).tolist(), 'n': n, 'per': int(cnt[0])}))

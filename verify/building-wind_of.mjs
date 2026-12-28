@@ -13,6 +13,8 @@ for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
   if (s.xc[i] < -80 || s.xc[i] > 200 || Math.abs(s.yc[j]) > 120 || !s.mask[i + nx * (j + ny * k0)]) continue;
   for (const a of [-1, 1]) for (const b of [-1, 1]) pts.push([s.xc[i] + a * h / 4, s.yc[j] + b * h / 4, P.ZE]);
 }
+// 건물 없는 계산(명세 22b의 순서 4): x = 0 옆 칸의 중심에서 고도 60 m까지의 연직 분포도 잰다
+if (!q.p) { const ix = s.xf.findIndex(x => Math.abs(x) < 1e-6); for (let k = k0 + 1; k < nz && s.zc[k] <= 60; k++) for (let j = 0; j < ny; j++) if (Math.abs(s.yc[j]) <= 120) pts.push([s.xc[ix], s.yc[j], s.zc[k]]); }
 if (!fs.existsSync(`${dir}/done`) && !fs.existsSync(`${dir}/processor0`)) {
   fs.rmSync(dir, { recursive: true, force: true });
   OF.writeCase(dir, s, { fx: +(f * Math.cos(th)).toExponential(6), fy: +(f * Math.sin(th)).toExponential(6), uc: +uc.toFixed(3), box: [-100, -140, 220, 140, 136], tEnd, t0, dtMax: 0.05, pts, sample: q.sample ?? 1, np: q.np ?? 28 });
