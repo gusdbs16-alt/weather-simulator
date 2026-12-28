@@ -19,8 +19,8 @@ export function equilRows(sp, q, dir, ddx) {
   const us = Math.sqrt(q.wall) * P.US0, ph = []; let mono = true; for (let k = 1; k < nz; k++) if (zf[k] >= 1 - 1e-9 && zf[k] <= 60) { ph.push((q.Us[k] - q.Us[k - 1]) / (us / P.KAPPA * Math.log(z[k] / z[k - 1]))); if (!(q.Us[k] > q.Us[k - 1])) mono = false; }
   const lo = Math.min(...ph), hi = Math.max(...ph), share = h => { const k = z.findIndex(v => v > h), w = (h - z[k - 1]) / (z[k] - z[k - 1]); return (q.res[k - 1] * (1 - w) + q.res[k] * w) / us ** 2; };
   rows.push(row(`G1c 무차원 전단 φ* (${at}, z = 1~60 m의 최솟값~최댓값), 풍속의 단조 증가`, '1', `${f2(lo)}~${f2(hi)}, ${mono ? '단조' : '단조 아님'}`, '0.7~1.4, 단조', lo >= 0.7 && hi <= 1.4 && mono));
-  rows.push(row(`G1c 분해된 응력 / u*² (${at}, z = Δx = ${ddx} m)`, '–', f2(share(ddx)), '0.6 이상', share(ddx) >= 0.6));
-  rows.push(row(`G1c 분해된 응력 / u*² (${at}, z = 2Δx = ${2 * ddx} m)`, '–', f2(share(2 * ddx)), '0.8 이상', share(2 * ddx) >= 0.8));
+  rows.push(row(`G1c 분해된 응력 / u*² (${at}, z = Δx = ${ddx} m)`, '–', f3(share(ddx)), '0.6 이상', share(ddx) >= 0.6));
+  rows.push(row(`G1c 분해된 응력 / u*² (${at}, z = 2Δx = ${2 * ddx} m)`, '–', f3(share(2 * ddx)), '0.8 이상', share(2 * ddx) >= 0.8));
   rows.push(row(`선행 영역의 쿠랑 수, 확산 수 (${at}, 최댓값)`, '–', `${f2(sp.worst.cfl)}, ${f2(sp.worst.diff)}`, '1 이하', sp.worst.cfl <= 1 && sp.worst.diff <= 1));
   return rows;
 }
