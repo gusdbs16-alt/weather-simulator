@@ -40,8 +40,8 @@ export function emptyRows(r, dir, avg) {
   const dev = a => { const ym = a.reduce((x, y) => x + y) / a.length; return Math.max(...a.map(x => Math.abs(x / ym - 1))); }, dy = dev(r.uy);
   rows.push(row(`B4 고도 40 m, x = 0의 ⟨u⟩(y)의 편차 (${at}, 최대${r.uyh ? `. 앞·뒤 절반만의 평균으로는 ${r.uyh.map(a => p1(dev(a))).join(', ')}` : ''})`, '0', p1(dy), '±5 %', dy <= 0.05));
   // 비교만: 유입면부터 x = 350 m까지의 y 평균 ⟨w⟩와 지면 응력의 치우침 (명세 22b)
-  let wm = 0; const g = []; for (let i = 0; i < nx; i++) if (r.xc[i] <= 350) { for (const k of kz) wm = Math.max(wm, Math.abs(r.ymean.w[i + nx * k]) / ur); g.push(Math.hypot(r.ground.tx[i], r.ground.ty[i]) / US2); }
-  rows.push(row(`건물이 없는 본 영역의 유입면~x = 350 m (${at}): max|y 평균 ⟨w⟩| / U_r; y 평균 지면 응력 / u*₀²의 범위`, '0; 1', `${p1(wm)}; ${f2(Math.min(...g))}~${f2(Math.max(...g))}`, '–', null));
+  let wm = 0; const g = []; for (let i = 1; i < nx; i++) if (r.xc[i] <= 350) { for (const k of kz) wm = Math.max(wm, Math.abs(r.ymean.w[i + nx * k]) / ur); g.push(Math.hypot(r.ground.tx[i], r.ground.ty[i]) / US2); }
+  rows.push(row(`건물이 없는 본 영역의 유입면 다음 칸~x = 350 m (${at}): max|y 평균 ⟨w⟩| / U_r; y 평균 지면 응력 / u*₀²의 범위`, '0; 1', `${p1(wm)}; ${f2(Math.min(...g))}~${f2(Math.max(...g))}`, '–', null));
   // 비교만: B4는 유입면에 견준 변화만 보므로, 유입 자체의 치우침(G1c)이 건물 자리에 그대로 있는지 절대값으로도 적는다
   { const { ix } = r, us2 = Math.hypot(r.ground.tx[ix], r.ground.ty[ix]), sp = k => Math.hypot(r.ymean.u[ix + nx * k], r.ymean.v[ix + nx * k]), ph = kz.filter(k => zc[k] <= 60).map(k => (sp(k) - sp(k - 1)) / (Math.sqrt(us2) / P.KAPPA * Math.log(zc[k] / zc[k - 1]))), k = zc.findIndex(v => v > 4), w = (4 - zc[k - 1]) / (zc[k] - zc[k - 1]), uw = Math.abs(r.x0.uw[k - 1] * (1 - w) + r.x0.uw[k] * w) / (us2 * Math.cos(dir * Math.PI / 180));
     rows.push(row(`건물이 없는 본 영역의 x = 0 (${at}): 무차원 전단 φ* (z = 2~60 m); 분해된 x 방향 응력 / (u*² cos θ), z = 4 m; 고도 2.5 m의 풍속 / 로그 법칙`, '1; –; 1', `${f2(Math.min(...ph))}~${f2(Math.max(...ph))}; ${f2(uw)}; ${f3(sp(2) / P.logwind(zc[2]))}`, '–', null)); }
