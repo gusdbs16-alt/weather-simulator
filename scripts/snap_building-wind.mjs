@@ -8,6 +8,8 @@ import { H_LIST, W_LIST, S_LIST, ZE, boxes } from '../web/sims/building-wind/phy
 import { adapter, spin, main, s0of, keep, canon, DT_MAP } from '../verify/building-wind_jobs.mjs';
 const r = x => +x.toPrecision(5);
 const pack16 = a => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); m = +m.toPrecision(6) * (1 + 1e-5) || 1; return { m, b: 16, d: Buffer.from(Int16Array.from(a, v => Math.round(v / m * 32767)).buffer).toString('base64') }; };
+/** 평균장에 좌우 대칭 평균을 쓰는 조합: 풍향 0°이고 배치가 y에 대칭일 때만 (명세 22b) */
+export const useMirror = c => c.dir === 0 && symmetric(boxes(c));
 /** 공개한 배치(OPEN)에서 조절값이 만들 수 있는 모든 조합 (중복 없이) */
 export function combos() {
   const out = new Map();
@@ -28,7 +30,7 @@ export async function snapshot(m, w) {
   const jobs = [...list].map(([name, c]) => [name, c, keep(run(c.dir, canon(c)))]);
   const p0 = combo({ ...Object.fromEntries(m.params.map(q => [q.key, q.def])), ...w.set }), home = fileOf(p0); let fig = null;
   for (const [name, c, job] of jobs) {
-    const q = await job, { nx, nz, xc, zc } = q, s0 = S0[c.dir], sym = c.dir === 0 && symmetric(boxes(c)), pl = sym ? mirrorMean(q.plane) : q.plane; // 풍향 0°의 대칭인 배치는 y와 −y를 평균한다 (명세 22b)
+    const q = await job, { nx, nz, xc, zc } = q, s0 = S0[c.dir], sym = useMirror(c), pl = sym ? mirrorMean(q.plane) : q.plane;
     // y = 0 단면: 면의 값을 셀 중심으로
     const u = new Float32Array(nx * nz), ww = new Float32Array(nx * nz);
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const a = i + nx * k; u[a] = 0.5 * (q.section.u[a] + q.section.u[i < nx - 1 ? a + 1 : a]); ww[a] = 0.5 * (q.section.w[a] + (k < nz - 1 ? q.section.w[a + nx] : 0)); }
