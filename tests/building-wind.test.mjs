@@ -38,7 +38,7 @@ test('빌딩풍: 좌우 대칭 평균 (명세 22b의 W7, W7b)', () => {
   const g = P.mainGrid(), nx = 7, ny = g.dy.length, y = []; let e = g.y0; for (const d of g.dy) { y.push(e + d / 2); e += d; }
   const rnd = () => Array.from({ length: nx * ny }, () => 10 * Math.random() - 3), a = { spd: rnd(), u: rnd(), v: rnd(), x: Array.from({ length: nx }, (_, i) => i), y }, m = mirrorMean(a), mm = mirrorMean(m), at = (f, i, j) => f[i + nx * j], tol = 1e-12 * Math.max(...a.spd.map(Math.abs), ...a.u.map(Math.abs), ...a.v.map(Math.abs));
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const c = i + nx * j, k = ny - 1 - j; near(m.spd[c], 0.5 * (at(a.spd, i, j) + at(a.spd, i, k)), tol, 'S'); near(m.v[c], 0.5 * (at(a.v, i, j) - at(a.v, i, k)), tol, 'v');
+    const c = i + nx * j, k = ny - 1 - j; near(m.spd[c], 0.5 * (at(a.spd, i, j) + at(a.spd, i, k)), tol, 'S'); near(m.u[c], 0.5 * (at(a.u, i, j) + at(a.u, i, k)), tol, 'u'); near(m.v[c], 0.5 * (at(a.v, i, j) - at(a.v, i, k)), tol, 'v');
     near(m.spd[c], at(m.spd, i, k), tol, 'S 대칭'); near(m.u[c], at(m.u, i, k), tol, 'u 대칭'); near(m.v[c], -at(m.v, i, k), tol, 'v 반대칭'); for (const q of ['spd', 'u', 'v']) near(mm[q][c], m[q][c], tol, '두 번');
   }
   const mean = f => f.reduce((s, v) => s + v, 0) / f.length; near(mean(m.spd), mean(a.spd), tol, 'S₀에 쓰는 합'); assert.deepEqual([m.x, m.y], [a.x, a.y]);

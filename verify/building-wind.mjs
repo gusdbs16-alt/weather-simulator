@@ -7,7 +7,7 @@ import { equilRows, gridRow, emptyRows } from './building-wind_eq.mjs';
 import { row } from './util.mjs';
 import * as P from '../web/sims/building-wind/physics.js';
 import { LAYOUTS, OPEN } from '../web/sims/building-wind/model.js';
-import { mirrorMean, symmetric } from '../web/sims/building-wind/frame.js';
+import { symmetric } from '../web/sims/building-wind/frame.js';
 /** 공개한 단계의 배치만 검증한다 (계획 8절의 단계별 공개). 배치를 더 열면 그 배치의 B6, B9가 표에 들어온다 */
 const open = p => LAYOUTS.slice(0, OPEN).some(([l]) => l === (p.layout ?? 'single'));
 export const title = '빌딩풍';
@@ -28,6 +28,8 @@ function field(f, s0, p) {
   return out;
 }
 const fieldOf = (r, p, s0) => field(r.plane, s0, p);
+/** field()의 결과를 y와 −y에서 평균한 것 (풍향 0°, 대칭인 배치. 명세 22b) */
+const mirrorField = f => new Map([...f].map(([k, v]) => { const w = f.get(key(v.x, -v.y)); if (!w) throw new Error(`칸 ${k}의 맞은편이 없다`); return [k, { ...v, R: 0.5 * (v.R + w.R), u: 0.5 * (v.u + w.u) }]; }));
 /** 두 장의 견줌 (b가 기준): 적중률(|a − b| ≤ 0.25|b| 또는 ≤ 0.10), 풍속비 최댓값과 그 비, 차의 제곱평균제곱근과 최댓값 */
 function compare(a, b) {
   if (a.size !== b.size) throw new Error(`견줄 칸 수가 다르다: ${a.size}, ${b.size}`);
@@ -117,10 +119,10 @@ export default async () => {
     // 평균장의 y 대칭 (비교만): 표본 오차(B10)와 견주어 압력 풀이의 비대칭이 평균에 남는지 본다
     { const f = fieldOf(r, {}, sb); let s2 = 0, mx = 0, n = 0; for (const v of f.values()) { const w = f.get(key(v.x, -v.y)); if (!w) continue; const d = Math.abs(v.R - w.R); s2 += d * d; mx = Math.max(mx, d); n++; }
       rows.push(row(`기본 배치의 평균 풍속비 R(x, y)와 R(x, −y)의 차 (B6 영역 ${n}칸): 제곱평균제곱근; 최댓값`, '–', `${f3(Math.sqrt(s2 / n))}; ${f3(mx)}`, '–', null)); }
-    // 표본 오차 (비교만, 명세 22b): 같은 상태에서 시작한 두 평균의 차로 그다음 T_MAIN 동안의 평균을 만들어, 겹치지 않는 구간끼리 견준다
+    // 표본의 재현성 (비교만, 명세 22b): 같은 상태에서 시작한 두 평균의 차로 그다음 T_MAIN 동안의 평균을 만들어, 겹치지 않는 구간끼리 견준다
     if (Math.abs(r2.dt / r.dt - 1) < 1e-6) {
-      const lin = k => r2.plane[k].map((v, i) => 2 * v - r.plane[k][i]), next = { ...r.plane, spd: lin('spd'), u: lin('u'), v: lin('v') }, F = pl => field(pl, sb, {}), a = compare(F(r.plane), F(next)), b = compare(F(mirrorMean(r.plane)), F(mirrorMean(next)));
-      rows.push(row(`표본 오차: ${T_MAIN} s 평균과 겹치지 않는 다음 ${T_MAIN} s 평균의 풍속비 차 (기본 배치, B6 영역 ${a.n}칸, 같은 S₀): 제곱평균제곱근; 최댓값. 보통 평균 | 화면에 싣는 좌우 대칭 평균`, '–', `${f3(a.rms)}; ${f3(a.max)} | ${f3(b.rms)}; ${f3(b.max)}`, '–', null));
+      const lin = k => r2.plane[k].map((v, i) => 2 * v - r.plane[k][i]), next = { ...r.plane, spd: lin('spd'), u: lin('u'), v: lin('v') }, f1 = field(r.plane, sb, {}), f2nd = field(next, sb, {}), a = compare(f1, f2nd), b = compare(mirrorField(f1), mirrorField(f2nd));
+      rows.push(row(`표본의 재현성: ${T_MAIN} s 평균과 겹치지 않는 다음 ${T_MAIN} s 평균의 풍속비 차 (기본 배치, B6 영역 ${a.n}칸, 같은 S₀): 제곱평균제곱근; 최댓값. 보통 평균 | 화면에 싣는 좌우 대칭 평균`, '–', `${f3(a.rms)}; ${f3(a.max)} | ${f3(b.rms)}; ${f3(b.max)}`, '–', null));
     }
     rows.push(row(`B10 평균 시간 2배 (${T_MAIN} s와 ${2 * T_MAIN} s, 기본 배치, B6 영역 ${c.n}칸${dts(r)}): 풍속비 차의 제곱평균제곱근; 최댓값`, '0', `${f3(c.rms)}; ${f3(c.max)}`, '0.03 이하; 0.15 이하', c.rms <= 0.03 && c.max <= 0.15));
   }
@@ -185,7 +187,7 @@ export default async () => {
     for (const [nm, id, p, dir, ma, fa] of jobs) {
       const r = await ma, o = await fa, a = fieldOf(r, p, await s0m(dir, r)), b = field(o, SO[dir], p), c = compare(a, b); // OpenFOAM의 유입은 Δt = 0.1 s 선행 영역의 면이므로 분모도 그 계산의 S₀ (1,200 s 평균)
       mine6.push(row(`B6 OpenFOAM ${o.version}과 비교 (${nm}${dts(r)}; OpenFOAM ${o.cells.toLocaleString('en-US')}칸, 표본 ${o.n}개; B6 영역 ${c.n}칸): 적중률; 풍속비 최댓값 (이 모델 ${f2(c.ma)}, OpenFOAM ${f2(c.mb)})의 차`, '1; 0', `${f3(c.hit)}; ${p1(c.peak)}`, '0.80 이상; ±10 %', c.hit >= 0.8 && Math.abs(c.peak) <= 0.1));
-      if (dir === 0 && symmetric(P.boxes(p))) { const q = compare(field(mirrorMean(r.plane), await s0m(dir, r), p), b); mine6.push(row(`B6과 같은 비교를 화면에 싣는 좌우 대칭 평균으로 (${nm}; OpenFOAM은 보통 평균): 적중률; 풍속비 최댓값 (${f2(q.ma)})의 차`, '1; 0', `${f3(q.hit)}; ${p1(q.peak)}`, '–', null)); }
+      if (dir === 0 && symmetric(P.boxes(p))) { const q = compare(mirrorField(a), mirrorField(b)); mine6.push(row(`B6과 같은 비교를 화면에 싣는 좌우 대칭 평균으로 (${nm}; 두 모델 모두 대칭 평균): 적중률; 풍속비 최댓값 (이 모델 ${f2(q.ma)}, OpenFOAM ${f2(q.mb)})의 차`, '1; 0', `${f3(q.hit)}; ${p1(q.peak)}`, '–', null)); }
       if (dir === 0 && (p.layout ?? 'single') === 'single') { const la = wake(a), lb = wake(b); mine6.push(row(`B6 후류 길이 L_r (${nm}): 이 모델 / OpenFOAM − 1 (${la.toFixed(1)} m, ${lb.toFixed(1)} m)`, '0', p1(la / lb - 1), '±25 %', Math.abs(la / lb - 1) <= 0.25)); }
       if (p.layout === 'two') gaps.push([p.S, gap(a), gap(b)]);
     }
