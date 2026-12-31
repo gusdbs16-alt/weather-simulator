@@ -28,7 +28,7 @@ export function grading(d) {
 
 /**
  * 사례 폴더를 쓴다.
- * s: 이 모델의 표 (physics.js setup()의 결과, 본 영역), q: { fx, fy (구동력 m/s²), uc (초기 풍속), box: [x0, y0, x1, y1, z1] (세분 상자), tEnd, t0 (평균 시작), dtMax, pts (표본점 [[x, y, z], …]), sample (표본 간격 s) }
+ * s: 이 모델의 표 (physics.js setup()의 결과, 본 영역), q: { fx, fy (구동력 m/s²), uc (초기 풍속), box: [x0, y0, x1, y1, z1] (세분 상자), tEnd, t0 (평균 시작), dtMax, pts (표본점 [[x, y, z], …]), pts3 (시간 평균 바람을 끝에 한 번 뽑을 점. 명세 22d), sample (표본 간격 s) }
  * 유입 자료(constant/boundaryData/inlet)는 inflow()가 따로 쓴다
  */
 export function writeCase(dir, s, q) {
@@ -157,7 +157,13 @@ functions {
     type sets; libs (sampling); writeControl adjustable; writeInterval ${q.sample}; timeStart ${q.t0};
     interpolationScheme cellPoint; setFormat raw; fields (U);
     sets { p { type cloud; axis xyz; points ( ${q.pts.map(v3).join(' ')} ); } }
-  }
+  }${q.pts3 ? `
+  avg { type fieldAverage; libs (fieldFunctionObjects); timeStart ${q.t0}; writeControl writeTime; fields ( U { mean on; prime2Mean off; base time; } ); }
+  vol {
+    type sets; libs (sampling); writeControl writeTime; timeStart ${q.t0};
+    interpolationScheme cellPoint; setFormat raw; fields (UMean);
+    sets { q { type cloud; axis xyz; points ( ${q.pts3.map(v3).join('\n')} ); } }
+  }` : ''}
 }
 `);
 }

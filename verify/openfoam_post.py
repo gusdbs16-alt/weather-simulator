@@ -43,4 +43,13 @@ out = {}
 if prof:
     zq = np.unique(prof[0]); m = prof[1] / n; var = np.maximum(prof[2] / n - m**2, 0); av = lambda v: [[float(v[prof[0] == z, i].mean()) for z in zq] for i in range(3)]
     M, V2 = av(m), av(var); out['prof'] = {'z': zq.tolist(), 'U': M[0], 'V': M[1], 'su': np.sqrt(V2[0]).tolist(), 'sv': np.sqrt(V2[1]).tolist(), 'sw': np.sqrt(V2[2]).tolist()}
+vol = os.path.join(case, 'postProcessing', 'vol')
+if os.path.isdir(vol):  # 시간 평균 바람 (명세 22d): 끝에 한 번 뽑은 점을 셀마다 네 점으로 평균한다
+    a = np.loadtxt(os.path.join(vol, max(os.listdir(vol), key=float), 'q_UMean.xy'), comments='#', ndmin=2)
+    k3 = np.stack([np.round((np.floor(a[:, 0] / h) + 0.5) * h, 6), np.round((np.floor(a[:, 1] / h) + 0.5) * h, 6), a[:, 2].round(3)], axis=1)
+    c3, inv = np.unique(k3, axis=0, return_inverse=True); inv = inv.ravel(); m = np.bincount(inv, minlength=len(c3))
+    if not np.all(m == 4):
+        raise SystemExit(f'평균 바람의 셀마다 표본점 수가 다르다: {np.unique(m)}')
+    V = [np.bincount(inv, weights=a[:, 3 + i], minlength=len(c3)) / m for i in range(3)]
+    out['vol'] = {**{n_: c3[:, i].tolist() for i, n_ in enumerate('xyz')}, **{n_: V[i].round(4).tolist() for i, n_ in enumerate('uvw')}}
 print(json.dumps({**out, 'x': keys[:, 0].tolist(), 'y': keys[:, 1].tolist(), 'spd': (S / n).round(5).tolist(), 'u': (U / n).round(5).tolist(), 'v': (V / n).round(5).tolist(), 'n': n, 'per': int(cnt[0])}))
