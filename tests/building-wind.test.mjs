@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as T from './building-wind.mjs';
 import model, { OPEN, LAYOUTS, combo } from '../web/sims/building-wind/model.js';
 import { combos } from '../scripts/snap_building-wind.mjs';
+import { mirrorMean, symmetric } from '../web/sims/building-wind/frame.js';
 const P = T.P, below = (v, max, what) => assert.ok(v <= max, `${what}: ${v} > ${max}`), near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} ≠ ${b}`);
 after(() => T.close());
 
@@ -31,6 +32,18 @@ test('빌딩풍: 격자와 배치 (영역 크기, 건물 면이 격자 면과 �
   const s = P.setup(P.driverGrid(small), { perx: true, shift: 32 });
   assert.equal(s.levels[0].shift, 32); assert.ok(s.levels.every(l => l.n[0] % 2 === 0 && l.n[1] % 2 === 0), '주기 방향의 칸 수는 짝수');
   assert.ok(s.levels[s.levels.length - 1].n.reduce((a, b) => a * b) <= 512);
+});
+
+test('빌딩풍: 좌우 대칭 평균 (명세 22b의 W7, W7b)', () => {
+  const g = P.mainGrid(), nx = 7, ny = g.dy.length, y = []; let e = g.y0; for (const d of g.dy) { y.push(e + d / 2); e += d; }
+  const rnd = () => Array.from({ length: nx * ny }, () => 10 * Math.random() - 3), a = { spd: rnd(), u: rnd(), v: rnd(), x: Array.from({ length: nx }, (_, i) => i), y }, m = mirrorMean(a), mm = mirrorMean(m), at = (f, i, j) => f[i + nx * j], tol = 1e-11;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const c = i + nx * j, k = ny - 1 - j; near(m.spd[c], 0.5 * (at(a.spd, i, j) + at(a.spd, i, k)), tol, 'S'); near(m.v[c], 0.5 * (at(a.v, i, j) - at(a.v, i, k)), tol, 'v');
+    near(m.spd[c], at(m.spd, i, k), tol, 'S 대칭'); near(m.u[c], at(m.u, i, k), tol, 'u 대칭'); near(m.v[c], -at(m.v, i, k), tol, 'v 반대칭'); for (const q of ['spd', 'u', 'v']) near(mm[q][c], m[q][c], tol, '두 번');
+  }
+  const mean = f => f.reduce((s, v) => s + v, 0) / f.length; near(mean(m.spd), mean(a.spd), tol, 'S₀에 쓰는 합'); assert.deepEqual([m.x, m.y], [a.x, a.y]);
+  for (const layout of LAYOUTS.map(l => l[0])) assert.ok(symmetric(P.boxes({ layout, H: 80 })), layout); assert.ok(!symmetric([{ x0: -20, x1: 20, y0: -16, y1: 24, h: 80 }]), '치우친 건물'); assert.ok(!symmetric([{ x0: 0, x1: 20, y0: -20, y1: 0, h: 80 }, { x0: 0, x1: 20, y0: 0, y1: 20, h: 40 }]), '높이가 다른 두 건물');
+  assert.throws(() => mirrorMean({ ...a, y: y.map(v => v + 1) }), /대칭/);
 });
 
 test('빌딩풍: 화면에서 고를 수 있는 조합은 모두 미리 계산하는 조합에 있다 (공개한 배치만)', () => {

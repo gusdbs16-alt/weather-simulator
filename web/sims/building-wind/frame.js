@@ -3,6 +3,17 @@ export const VIEW = { x: [-160, 256], y: [-192, 192] };
 const RMAX = 3, b64 = a => { let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000)); return btoa(s); }, raw = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 /** 조합의 파일 이름. q: { layout, H, W, S, dir } */
 export const fileOf = q => `${q.layout}-h${q.H}-w${q.W}${q.layout === 'two' || q.layout === 'array' ? `-s${q.S}` : ''}-d${q.dir}`;
+/** 건물 목록이 y의 뒤집기에 대해 그대로인가 */
+export const symmetric = bx => { const k = (b, m) => [b.x0, b.x1, ...(m ? [-b.y1, -b.y0] : [b.y0, b.y1]), b.h].map(v => (v + 0).toFixed(6)).join(), a = bx.map(b => k(b)).sort(); return bx.map(b => k(b, true)).sort().every((v, i) => v === a[i]); };
+/**
+ * 평가 고도의 평균장을 y와 −y에서 평균한다 (풍향 0°, 대칭인 배치에만. 명세 22b). plane: { spd (풍속의 시간 평균), u, v, x, y }, y가 축인 격자 꼴.
+ * v는 뒤집을 때 부호가 바뀐다. y 격자가 0에 대해 대칭이 아니면 오류를 낸다
+ */
+export function mirrorMean(plane) {
+  const { x, y } = plane, nx = x.length, ny = y.length; if (Array.from(y).some((v, j) => Math.abs(v + y[ny - 1 - j]) > 1e-6)) throw new Error('y 격자가 대칭이 아니어서 좌우 대칭 평균을 할 수 없습니다');
+  const f = (a, s) => Array.from(a, (v, c) => { const i = c % nx; return 0.5 * (v + s * a[i + nx * (ny - 1 - (c - i) / nx)]); });
+  return { ...plane, spd: f(plane.spd, 1), u: f(plane.u, 1), v: f(plane.v, -1) };
+}
 /**
  * plane: { spd, u, v } (본 영역 평가 고도의 nx × ny 값, m/s), xc, yc: 셀 중심, s0: 건물이 없을 때의 평균 수평 풍속 [m/s].
  * 풍속비 R = spd/s0은 0~3을 8비트로(간격 0.012), 평균 바람 u/s0, v/s0은 ±3을 8비트로 담는다

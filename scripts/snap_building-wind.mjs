@@ -3,7 +3,7 @@
 // 조합 하나는 서버 GPU에서 약 52분이다 (추정. 선행 영역의 평형 상태에서 시작해 300 s 뒤 2,400 s 평균, Δt 0.05 s)
 import fs from 'node:fs';
 import { OPEN, combo } from '../web/sims/building-wind/model.js';
-import { pack, packSection, packState, fileOf, VIEW } from '../web/sims/building-wind/frame.js';
+import { pack, packSection, packState, fileOf, mirrorMean, symmetric, VIEW } from '../web/sims/building-wind/frame.js';
 import { H_LIST, W_LIST, S_LIST, ZE, boxes } from '../web/sims/building-wind/physics.js';
 import { adapter, spin, main, s0of, keep, canon, DT_MAP } from '../verify/building-wind_jobs.mjs';
 const r = x => +x.toPrecision(5);
@@ -28,16 +28,16 @@ export async function snapshot(m, w) {
   const jobs = [...list].map(([name, c]) => [name, c, keep(run(c.dir, canon(c)))]);
   const p0 = combo({ ...Object.fromEntries(m.params.map(q => [q.key, q.def])), ...w.set }), home = fileOf(p0); let fig = null;
   for (const [name, c, job] of jobs) {
-    const q = await job, { nx, nz, xc, zc } = q, s0 = S0[c.dir];
+    const q = await job, { nx, nz, xc, zc } = q, s0 = S0[c.dir], sym = c.dir === 0 && symmetric(boxes(c)), pl = sym ? mirrorMean(q.plane) : q.plane; // 풍향 0°의 대칭인 배치는 y와 −y를 평균한다 (명세 22b)
     // y = 0 단면: 면의 값을 셀 중심으로
     const u = new Float32Array(nx * nz), ww = new Float32Array(nx * nz);
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const a = i + nx * k; u[a] = 0.5 * (q.section.u[a] + q.section.u[i < nx - 1 ? a + 1 : a]); ww[a] = 0.5 * (q.section.w[a] + (k < nz - 1 ? q.section.w[a + nx] : 0)); }
-    const f = pack(q.plane, q.plane.x, q.plane.y, s0, { cfl: +q.worst.cfl.toFixed(2), dt: q.dt, avg: Math.round(q.t - 300), ze: ZE });
+    const f = pack(pl, pl.x, pl.y, s0, { cfl: +q.worst.cfl.toFixed(2), dt: q.dt, avg: Math.round(q.t - 300), ze: ZE, ...(sym ? { sym: true } : {}) });
     f.sec = packSection(u, ww, xc, zc, s0); files[`web/data/bw/${name}.json`] = f;
     if (name === home) { // 첫 화면 그림: 풍속비와 평균 바람 (탭의 그림과 같은 범위, 같은 그리기)
-      const I = [...q.plane.x.keys()].filter(i => q.plane.x[i] > VIEW.x[0] && q.plane.x[i] < VIEW.x[1]), J = [...q.plane.y.keys()].filter(j => q.plane.y[j] > VIEW.y[0] && q.plane.y[j] < VIEW.y[1]), n0 = q.plane.x.length;
+      const I = [...pl.x.keys()].filter(i => pl.x[i] > VIEW.x[0] && pl.x[i] < VIEW.x[1]), J = [...pl.y.keys()].filter(j => pl.y[j] > VIEW.y[0] && pl.y[j] < VIEW.y[1]), n0 = pl.x.length;
       const cut = a => J.flatMap(j => I.map(i => a[i + n0 * j]));
-      fig = { grid: { nx: I.length, nz: J.length, xc: I.map(i => r(q.plane.x[i])), zc: J.map(j => r(q.plane.y[j])), boxes: boxes(c) }, R: cut(q.plane.spd).map(v => v / s0), u: cut(q.plane.u), v: cut(q.plane.v) };
+      fig = { grid: { nx: I.length, nz: J.length, xc: I.map(i => r(pl.x[i])), zc: J.map(j => r(pl.y[j])), boxes: boxes(c) }, R: cut(pl.spd).map(v => v / s0), u: cut(pl.u), v: cut(pl.v) };
     }
   }
   if (!fig) throw new Error(`building-wind: 첫 화면의 조합 ${home}이 없습니다`);
