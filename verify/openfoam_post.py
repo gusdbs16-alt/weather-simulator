@@ -50,6 +50,6 @@ if os.path.isdir(vol):  # 시간 평균 바람 (명세 22d): 끝에 한 번 뽑�
     c3, inv = np.unique(k3, axis=0, return_inverse=True); inv = inv.ravel(); m = np.bincount(inv, minlength=len(c3))
     if not np.all(m == 4):
         raise SystemExit(f'평균 바람의 셀마다 표본점 수가 다르다: {np.unique(m)}')
-    V = [np.bincount(inv, weights=a[:, 3 + i], minlength=len(c3)) / m for i in range(3)]
-    out['vol'] = {**{n_: c3[:, i].tolist() for i, n_ in enumerate('xyz')}, **{n_: V[i].round(4).tolist() for i, n_ in enumerate('uvw')}}
+    mean3 = [np.bincount(inv, weights=a[:, 3 + i], minlength=len(c3)) / m for i in range(3)]
+    out['vol'] = {**{n_: c3[:, i].tolist() for i, n_ in enumerate('xyz')}, **{n_: mean3[i].round(4).tolist() for i, n_ in enumerate('uvw')}}
 print(json.dumps({**out, 'x': keys[:, 0].tolist(), 'y': keys[:, 1].tolist(), 'spd': (S / n).round(5).tolist(), 'u': (U / n).round(5).tolist(), 'v': (V / n).round(5).tolist(), 'n': n, 'per': int(cnt[0])}))
