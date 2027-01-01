@@ -14,7 +14,8 @@ web/sims/thermal/physics.js  열기포의 물리 설정 (공통 솔버의 축대
 web/sims/enso/physics.js     적도 해양–대기 결합 모델 (모드 전개, 이 탭 전용)
 web/sims/turbulence/gpu.js   3차원 유사 스펙트럼 솔버 (WebGPU). 화면을 모르며 브라우저와 Node(시험)가 같은 WGSL을 쓴다
 web/sims/turbulence/worker.js 난류 탭의 작업자. core/worker.js와 같은 메시지. WebGPU가 없으면 저장된 기본 실험을 재생
-web/sims/<id>/content.js  설명, 색 필드, 그래프, 실험 과제, 한계, 참고문헌
+web/sims/<id>/content.js  설명, 색 필드, 그래프, 계산 방법과 해석(how), 실험 과제, 한계, 참고문헌
+web/sims/eq.js        how의 식을 짧은 표기에서 MathML로 바꾼다
 web/ui/               첫 화면과 그리기 (색, 단면·지도, 지구본, 등치선, 시계열, 3차원 볼륨, 스펙트럼)
 web/css/tokens.css    색·글꼴·간격. 다른 파일에는 값을 직접 쓰지 않는다 (docs/design.md)
 web/app.js            화면 전환과 실험 화면

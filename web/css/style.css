@@ -108,6 +108,8 @@ figcaption, .cap { margin: 0 0 var(--space-2xs); font-size: var(--text-axis); li
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xl) var(--space-2xl); }
 .two p { max-width: 60ch; } .two h3 + p, .two p + p { margin-top: var(--space-xs); }
 .eq { margin-block: var(--space-sm); overflow-x: auto; overflow-y: hidden; } .eq math { width: fit-content; margin: 0; }
+.two p + h3 { margin-top: var(--space-lg); } .two .use { font-size: var(--text-sm); color: var(--color-muted); } .use b { font-weight: 600; color: var(--color-ink); }
+.read { margin-top: var(--space-xl); } .reads { margin: var(--space-sm) 0 0; padding-left: 1.9em; display: grid; gap: var(--space-xs); max-width: 88ch; } .reads li { padding-left: var(--space-2xs); } .reads li::marker { font-family: var(--font-num); font-weight: 600; color: var(--color-ink); }
 .two ul { margin: var(--space-xs) 0 0; padding-left: 1.2em; } .two li { margin-top: var(--space-xs); max-width: 60ch; } .two li::marker { color: var(--color-rule-2); }
 .proof { margin-top: var(--space-xl); } .proof summary { width: fit-content; padding-block: var(--space-sm); cursor: pointer; font-size: var(--text-sm); color: var(--color-ink-2); list-style: none; } .proof summary::-webkit-details-marker { display: none; }
 .more { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; } .more::after { content: "자세히 보기"; } .proof[open] .more::after { content: "접기"; } .proof summary:hover .more { color: var(--color-accent-2); }

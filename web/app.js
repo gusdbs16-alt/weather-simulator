@@ -17,6 +17,9 @@ let lab = null, leave = null;
 /** 검증 보고서(data/*.json)의 글자를 HTML에 넣기 전에 바꾼다 */
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
+/** 「역학적 해석」의 식이 계산에 쓰이는지 알리는 한 줄. use가 아래 이름이 아니면 '이 식의 쓰임:' 뒤에 그대로 적는다 */
+const USE = { solve: '모델이 푸는 식입니다.', theory: '해석용 이론식이며 계산에는 쓰지 않습니다.', diag: '계산 결과에서 구하는 진단식입니다.' }, use = k => `<b>이 식의 쓰임:</b> ${USE[k] || k}`;
+
 const tabs = cur => { $('#tabs').innerHTML = SCALES.map(g => `<a href="#${g.id}" ${g.id === cur ? 'aria-current="true"' : ''}>${g.title}</a>`).join('') + '<a href="radar/">레이더</a>'; }; // 레이더는 따로 만든 페이지다 (web/radar/index.html)
 /** 같은 규모의 현상 목록 */
 function siblings(sim) {
@@ -61,8 +64,11 @@ class Lab {
     <aside class="side"><h2>실험 변수</h2><div id="ctl"></div>
       <div class="row"><button type="button" class="btn" id="apply">변경값 적용</button><button type="button" class="btn" id="def">기본값</button></div></aside></div>
     <div class="charts" id="charts"></div><p class="csv"><button type="button" class="btn" id="csv">시계열을 CSV로 저장</button></p>
+    <section class="part"><h2>계산 방법과 해석</h2><div class="two"><section><h3>모델이 푸는 방정식</h3>${c.how.eq}</section>
+      <section><h3>미리 정한 조건</h3><p>${c.how.given}</p><h3>계산으로 얻는 결과</h3><p>${c.how.found}</p></section></div>
+      <h3 class="read">결과를 해석하는 순서</h3><ol class="reads">${c.how.read.map(x => `<li>${x}</li>`).join('')}</ol></section>
     <section class="part"><h2>수치 실험</h2><ol class="steps">${c.lessons.map((l, i) => `<li><h3>${l.title}</h3><p>${l.text}</p>${l.set ? `<button type="button" class="btn" data-l="${i}">${l.btn || '이 설정으로 실행'}</button>` : ''}</li>`).join('')}</ol></section>
-    <section class="part"><h2>역학적 해석</h2><div class="two">${c.why.map(w => `<section><h3>${w.title}</h3>${w.html}</section>`).join('')}</div></section>
+    <section class="part"><h2>역학적 해석</h2><div class="two">${c.why.map(w => `<section><h3>${w.title}</h3>${w.html}${w.use ? `<p class="use">${use(w.use)}</p>` : ''}</section>`).join('')}</div></section>
     <section class="part"><h2>한계와 참고문헌</h2><div class="two"><section><h3>모델의 한계</h3><ul>${c.limits.map(x => `<li>${x}</li>`).join('')}</ul></section>
       <section><h3>참고문헌</h3><ul>${c.refs.map(x => `<li>${x}</li>`).join('')}</ul></section></div>${proof(rep, c.trust)}</section>`;
     inline(main); $('#play').onclick = () => this.toggle(); $('#reset').onclick = () => this.restart(false); $('#apply').onclick = () => this.restart(true);
